@@ -1,17 +1,15 @@
 FIX
-* add exponentiation bob ** 3
+* switch cpp backend to lock-free based system i.e. lock free queues and stuff maybe using CAS or best system
+* add a condition variable timeout, like kill if variable ever goes true
 * !! make receive a future instead that you can timeout or await
 * add a "non spawnable" flag to things like receive
 * allow timeout on message receive function
-* add a await x, y, z
 * !! no compiler error: let List<List<String>> q = [[1,2,3],[4,5,6],[7,8,9]]
     * only c++ error
 * make bud consts generate cpp consts for better optimization. need to const many runtime methods
 * add cppFunction(returnType, Name, argType, argType, argType)
 * restricteds should be atomics maybe
-* add continue keyword
 * !! add a waitUntil(condition) -> auto cv's
-* double printing should std::setprecision(std::numeric_limits<double>::max_digits10) 
 * !! Do shared reads really need to mutexed on read???
     -> think yes, data race
     -> maybe type "restructed" will be like this? Probably no still
@@ -21,7 +19,6 @@ FIX
     -> allows only scope who declared it to modify it
 * warnins show line number
 * !! export variable isnt imported correctly - always has libname. before still
-* allow export of variable identifier, just exports vairable. e.g. let bob = 100; export bob
 * !! passing shared struct to parameter type const struct = cpp error
 * highlighter, everything starting with cap is red
 * update docs with Byte, why const/shared is recommended for arugment passing, modulo, repeat statement (once cleaned up)
@@ -29,12 +26,6 @@ FIX
 * add const declration to methods so only certain methods can be called on consts. i.e. .push on a const list should throw fail
 * add test @@@FAILS@@@ to test cases that should fail
 
-* add a genlist<type>(size)
-* all shared reads should be mutexed inline, i.e:
-    lock x;
-    bob = x;
-    unlock x;
-    * this is to prevent read then modify on next line race conditions
 * add an await_mine()
     -> needs to also store all created handles locally
 
@@ -52,7 +43,6 @@ FIX
 * should be file.delete not remove
 * improve templating to allow templated typedefs. type Bob<T,Q> = {List<T> a, List<Q> b}
 * allow printing struct
-* get rid of $ for shared
 * !! Add handler.onFinish(function<handler type>), should execute before the await finishes or after?
 * make sure explicit List<List<String>> works
 * make sure a thread calling another method normally, that method can still call send and receive()
@@ -100,8 +90,6 @@ FEATURES:
 * allow comma or semi-c to separate lines in lambda, then multi-lines requires a return statement
 * !! add export and import similar to ts (maybe use c++20 modules?)
 * function explicit type Function<RETURN, ARG1, ARG2,...> i.e. Function<Int, String, String>
-* add try-catch
-    -> needs to handle _CancelledException()
 * add .sort like in js
 * add a binary semaphores that can be used across threads to signal ready between threads, signal:wait(mySignal) and signal:send(mySignal)
 * DONT use atomic type instead of sharedptr for primitives, but keep sharedptr in all other types for reference counting across threads
@@ -110,3 +98,29 @@ FEATURES:
 * !! templates params when untyped
 * dont think parenthesis are passed to generated - things like binary ops should just wrap codegen in ()
 * semi colon insertion is lazy, worst case use clang tidy? or preproc that inserts semic into .bud and walker reads that and just adds semic in generator
+
+OPEN ISSUES FROM AUDIT
+* diamond import duplicates module code (C++ redefinition error) - walker.ts visitImportStatement
+* shared struct field read is not locked - generator.ts propertyAccess
+* Handler held in a global and never awaited is not joined at exit - Spawn.hpp, cli.ts main
+* Signal::wait() is not woken when its thread is cancelled by timeout - Shared.hpp
+* list.pop() / popFront() on an empty list is undefined behaviour - methods.hpp
+* Handler done() before spawn returns false - decide if this should be an error - Spawn.hpp
+* generic-type registry (_generics in DTypes.ts): check it still works
+* examples/libs/exec.bud needs the bud command on PATH
+* untracked lib/Pool.bud: keep or delete
+* docs disagree on Integer: check for any remaining mention of unsigned
+* docs/ HTML is not regenerated from docgen/
+
+DONE (details in CHANGES.md)
+* exponentiation (**) - CHANGES.md: Language features added
+* continue keyword - CHANGES.md: Language features added
+* try/catch, runtime errors only (cancellation is never caught) - CHANGES.md: Language features added
+* genlist<T>(n) - CHANGES.md: Language features added
+* await a, b, c - CHANGES.md: Language features added
+* export of an identifier declared earlier - CHANGES.md: Language features added
+* get rid of $ for shared - CHANGES.md: Decisions
+* double printing precision (17 significant digits) - CHANGES.md: Runtime (C++)
+* fetch shell safety (URL single-quoted) - CHANGES.md: Audit fixes
+* Signal wakeup on notify-before-wait - CHANGES.md: Runtime (C++)
+* shared variable reads and writes under lock - CHANGES.md: Runtime (C++)

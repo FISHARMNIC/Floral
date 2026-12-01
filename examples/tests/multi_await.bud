@@ -1,0 +1,14 @@
+// await a, b, c waits for each handler in turn
+def v(Int n) -> Int:
+    return n * 10
+let a = spawn v(1)
+let b = spawn v(2)
+let c = spawn v(3)
+await a, b, c
+print(a.done() && b.done() && c.done())
+
+/*
+@@@EXPECTS@@@
+true
+@@@END@@@
+*/

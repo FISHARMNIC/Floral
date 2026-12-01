@@ -1,0 +1,11 @@
+let c = 1
+if(c == 1):
+    print("crlf ok")
+print("after")
+
+/*
+@@@EXPECTS@@@
+crlf ok
+after
+@@@END@@@
+*/

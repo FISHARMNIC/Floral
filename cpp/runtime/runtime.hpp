@@ -7,8 +7,3 @@
 #include "types/Shared.hpp"
 #include "types/Local.hpp"
 #include "util/methods.hpp"
-
-
-
-// std::vector<Daisy::String> _split(const Daisy::String &str, const
-// Daisy::String &delim);

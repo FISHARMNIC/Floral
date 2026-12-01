@@ -1,0 +1,10 @@
+// exponentiation with **, right associative and binds tighter than unary minus
+print(2 ** 3 ** 2)
+print(-2 ** 2)
+
+/*
+@@@EXPECTS@@@
+512
+-4
+@@@END@@@
+*/

@@ -1,0 +1,14 @@
+// continue skips the rest of one loop pass
+repeat(i, 5):
+    if(i == 2):
+        continue
+    print(i)
+
+/*
+@@@EXPECTS@@@
+0
+1
+3
+4
+@@@END@@@
+*/

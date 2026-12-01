@@ -152,6 +152,7 @@ CALLABLE_METHOD(List<String>, list, const String &path)
 namespace process {
 CALLABLE_METHOD(String, exec, const String& path)
     FILE *pipe = popen(path.c_str(), "r");
+    if (!pipe) return "";
     String result;
     char tmp[256];
     while (fgets(tmp, sizeof(tmp), pipe)) {
@@ -164,7 +165,14 @@ CALLABLE_METHOD(String, exec, const String& path)
 
 namespace web {
 CALLABLE_METHOD(String, fetch, const String &url)
-    return Daisy::builtin::process::exec("curl -s " + url); // @todo slow and unsafe
+    // single quotes stop the shell from running anything inside the url
+    String quoted = "'";
+    for (char c : url) {
+        if (c == '\'') quoted += "'\\''";
+        else quoted += c;
+    }
+    quoted += "'";
+    return Daisy::builtin::process::exec("curl -s -- " + quoted);
 }
 }
 } // namespace builtin

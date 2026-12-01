@@ -1,0 +1,5 @@
+// helper module for module_import_*.bud (no EXPECTS block, so the runner skips it)
+export type Pair = {Int a, Int b}
+export let greeting = "hi"
+export def add(Int x, Int y) -> Int:
+    return x + y

@@ -111,6 +111,9 @@ export namespace Generator {
                 wrappedValue = value.type.wrapType === "shared" ? value.name : `Daisy::NewShared(${raw})`;
             } else if (target.wrapType === "local" && (DTypes.isStruct(target) || DTypes.isList(target))) {
                 wrappedValue = value.type.wrapType === "local" ? value.name : `${DTypes.toCpp(target)}(${raw})`;
+            } else if (DTypes.isPrimitive(target) && DTypes.isPrimitive(value.type)) {
+                // `let Float x = 7` must hold a real Float, not an Integer
+                wrappedValue = `static_cast<${DTypes.toCpp(target)}>(${raw})`;
             } else {
                 wrappedValue = raw;
             }
@@ -133,14 +136,11 @@ export namespace Generator {
             };
         }
 
-        export function read(name: string, type: DTypes.Type): DTypes.TypedValue {
-            return TypeString(type, name);
-        }
     }
 
     export namespace Statements {
         export function return_(expr: DTypes.TypedValue): DTypes.TypedValue {
-            const code = `return ${expr.name};\n`;
+            const code = `return ${Unwrap(expr)};\n`;
             return TypeString(expr.type, code);
         }
 
@@ -163,15 +163,15 @@ export namespace Generator {
         }
 
         export function while_(condition: DTypes.TypedValue, body: string): DTypes.TypedValue {
-            const code = `while (${condition.name}) {\n${body}}\n`;
+            const code = `while (${Unwrap(condition)}) {\n${body}}\n`;
             return TypeString({ kind: "primitive", type: DTypes.Primitive.None }, code);
         }
 
         export function if_(condition: DTypes.TypedValue, thenBody: string, elifBranches: Array<{ condition: DTypes.TypedValue, body: string }>, elseBody?: string): DTypes.TypedValue {
-            let code = `if (${condition.name}) {\n${thenBody}}\n`;
+            let code = `if (${Unwrap(condition)}) {\n${thenBody}}\n`;
 
             for (const elifBranch of elifBranches) {
-                code += `else if (${elifBranch.condition.name}) {\n${elifBranch.body}}\n`;
+                code += `else if (${Unwrap(elifBranch.condition)}) {\n${elifBranch.body}}\n`;
             }
 
             if (elseBody) {
@@ -197,6 +197,13 @@ export namespace Generator {
         export function binaryOp(left: DTypes.TypedValue, op: string, right: DTypes.TypedValue): DTypes.TypedValue {
             const leftExpr = Unwrap(left);
             const rightExpr = Unwrap(right);
+            if (op === '**') {
+                // Integer ** Integer stays an Integer, anything with a Float becomes a Float
+                const bothInt = DTypes.isInteger(left.type) && DTypes.isInteger(right.type);
+                return bothInt
+                    ? TypeString(DTypes.resolve("Integer"), `Daisy::util::ipow(${leftExpr}, ${rightExpr})`)
+                    : TypeString(DTypes.resolve("Float"), `static_cast<Daisy::Float>(std::pow(${leftExpr}, ${rightExpr}))`);
+            }
             const code = `${leftExpr} ${op} ${rightExpr}`;
             const isCmp = ['==','!=','<','>','<=','>='].includes(op);
             if (isCmp) return TypeString(DTypes.resolve("Bool"), code);
@@ -210,7 +217,10 @@ export namespace Generator {
             const argsStr = (RemoveType(args) as string[]).join(", ");
             if (method.isPseudomethod) {
                 if (method.cname) {
-                    const code = `${method.cname}(${argsStr})`;
+                    // A shared receiver is passed to the builtin under its lock, so the call is atomic
+                    const code = object.type.wrapType === "shared"
+                        ? `${object.name}->with([&](auto& __self){ return ${method.cname}(${argsStr}); })`
+                        : `${method.cname}(${argsStr})`;
                     return TypeString(methodDef.returnType, code);
                 } else {
                     // Imported user-defined function - needs SlaveChannel via Daisy::Threads::call
@@ -271,19 +281,27 @@ export namespace Generator {
             return TypeString(fnType, `[&](${paramList}){ return ${body.name}; }`);
         }
 
-        export function floatLiteral(value: number): DTypes.TypedValue {
+        export function floatLiteral(value: string): DTypes.TypedValue {
             const code = `static_cast<${DTypes.Primitive.Float}>(${value})`;
             return TypeString(DTypes.resolve("Float"), code);
         }
 
-        export function integerLiteral(value: number): DTypes.TypedValue {
+        // Kept as source text, so big integers are not rounded through a double
+        export function integerLiteral(value: string): DTypes.TypedValue {
             const code = `static_cast<${DTypes.Primitive.Integer}>(${value})`;
             return TypeString(DTypes.resolve("Integer"), code);
         }
 
+        // value is the raw text between the quotes. Escapes are kept, bare quotes and newlines are escaped
         export function stringLiteral(value: string): DTypes.TypedValue {
-            const code = `"${value}"`; // @todo escape quotes in string maybe
-            return TypeString(DTypes.resolve("String"), code);
+            const escaped = value.replace(/\\[\s\S]|"|\n/g, m => m === '"' ? '\\"' : m === '\n' ? '\\n' : m);
+            return TypeString(DTypes.resolve("String"), `Daisy::String("${escaped}")`);
+        }
+
+        export function genList(itemType: DTypes.Type, size: string): DTypes.TypedValue {
+            const inner = DTypes.toCpp(itemType);
+            const listType: DTypes.Type = { ...DTypes.resolveGeneric("List", itemType), wrapType: "local" };
+            return TypeString(listType, `Daisy::LocalList<${inner}>(Daisy::List<${inner}>(static_cast<std::size_t>(${size})))`);
         }
 
         export function arrayLiteral(entries: DTypes.TypedValue[]): DTypes.TypedValue {
@@ -346,11 +364,6 @@ export namespace Generator {
             }
 
             return TypeString(handlerType, `Daisy::Threads::spawn(${func.name}${argsStr.length === 0 ? "" : `, ${argsStr}`})`);
-        }
-
-        export function threadCall(func: DTypes.Function, args: DTypes.TypedValue[]): DTypes.TypedValue {
-            const argsStr = (RemoveType(args) as string[]).join(", ");
-            return TypeString(func.returnType, `Daisy::Threads::call(${func.name}, ${argsStr})`);
         }
     }
 }

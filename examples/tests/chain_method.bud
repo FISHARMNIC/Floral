@@ -1,0 +1,9 @@
+// method calls chain on results of method calls
+let s = "hello"
+print(s.toString().slice(1, 4))
+
+/*
+@@@EXPECTS@@@
+ell
+@@@END@@@
+*/

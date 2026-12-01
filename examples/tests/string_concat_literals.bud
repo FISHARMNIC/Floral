@@ -1,0 +1,8 @@
+// + joins two string literals
+print("a" + "bc")
+
+/*
+@@@EXPECTS@@@
+abc
+@@@END@@@
+*/

@@ -99,7 +99,7 @@ ${walker.globalCode}
 
 extern "C++" {
 int main() {
-Daisy::builtin::file::_exe_path = "${session.inputFileStack.getActive().replace(/\\/g, '\\\\')}";
+Daisy::builtin::file::_exe_path = ${JSON.stringify(session.inputFileStack.getActive())};
 
 ${walker.executableCode}
 
@@ -109,10 +109,8 @@ return 0;
 }
 `;
 
-const buildDir = path.join(os.tmpdir(), 'floral-build');
-if (!fs.existsSync(buildDir)) {
-    fs.mkdirSync(buildDir, { recursive: true });
-}
+// A fresh folder per compile, so two compiles at the same time never overwrite each other
+const buildDir = fs.mkdtempSync(path.join(os.tmpdir(), 'floral-build-'));
 
 for (const { src, basename } of walker.localIncludes) {
     try {
@@ -136,14 +134,22 @@ if (shouldGenerate) {
 (async () => {
     try {
         const binPath = path.join(buildDir, baseName);
-        const cmd = `clang++ -std=c++20 -pthread ${shouldSanitize ? "-fsanitize=address" : ""} ${extraCflags} "${cppFile}" "${UTIL_CPP}" -I"${PACKAGE_ROOT}" -I"${PACKAGE_ROOT}/cpp" -o "${binPath}"`;
+        // arguments are passed as a list, so paths with spaces or quotes are safe
+        const clangArgs = [
+            '-std=c++20', '-pthread',
+            ...(shouldSanitize ? ['-fsanitize=address'] : []),
+            ...extraCflags.split(/\s+/).filter(Boolean),
+            cppFile, UTIL_CPP,
+            `-I${PACKAGE_ROOT}`, `-I${PACKAGE_ROOT}/cpp`,
+            '-o', binPath,
+        ];
 
         const spinner = ora(`${BLUE}Compiling...${RESET}`)
         spinner.spinner = "sand";
         spinner.start()
 
         await new Promise<void>((resolve, reject) => {
-            const proc = spawn('bash', ['-c', cmd], { cwd: buildDir });
+            const proc = spawn('clang++', clangArgs, { cwd: buildDir });
             proc.stdout?.pipe(process.stdout);
             proc.stderr?.pipe(process.stderr);
             proc.on('close', (code) => {

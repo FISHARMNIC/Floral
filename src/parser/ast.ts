@@ -8,30 +8,29 @@ export interface Program {
   statements: Statement[];
 }
 
+interface Base { line?: number }
+
 export type Statement =
   | FunctionDef
-  | LetStatement
-  | ConstDecl
+  | Declaration
   | ReturnStatement
-  | IncludeStatement
   | TypeDef
-  | SharedDecl
-  | RestrictedDecl
   | WhileStatement
   | RepeatStatement
   | IfStatement
+  | TryStatement
   | BreakStatement
+  | ContinueStatement
   | ExpressionStatement
   | ImportStatement
   | ExportDeclaration;
 
-export interface FunctionDef {
+export interface FunctionDef extends Base {
   type: 'FunctionDef';
   name: string;
   params: Param[];
   returnType: DTypes.Type;
   body: Statement[];
-  line?: number;
 }
 
 export interface Param {
@@ -39,39 +38,23 @@ export interface Param {
   type?: DTypes.Type;
 }
 
-export interface LetStatement {
-  type: 'LetStatement';
+export interface Declaration extends Base {
+  type: 'Declaration';
+  kind: 'let' | 'shared' | 'restricted' | 'const';
   name: string;
   value?: Expression;
   varType?: DTypes.Type;
-  line?: number;
 }
 
-export interface ConstDecl {
-  type: 'ConstDecl';
-  name: string;
-  value?: Expression;
-  varType?: DTypes.Type;
-  line?: number;
-}
-
-export interface ReturnStatement {
+export interface ReturnStatement extends Base {
   type: 'ReturnStatement';
-  expression: Expression;
-  line?: number;
+  expression?: Expression;
 }
 
-export interface IncludeStatement {
-  type: 'IncludeStatement';
-  includes: string[];
-  line?: number;
-}
-
-export interface TypeDef {
+export interface TypeDef extends Base {
   type: 'TypeDef';
   name: string;
   fields: TypeField[];
-  line?: number;
 }
 
 export interface TypeField {
@@ -79,44 +62,26 @@ export interface TypeField {
   fieldType: DTypes.Type;
 }
 
-export interface SharedDecl {
-  type: 'SharedDecl';
-  name: string;
-  value?: Expression;
-  varType?: DTypes.Type;
-  line?: number;
-}
-
-export interface RestrictedDecl {
-  type: 'RestrictedDecl';
-  name: string;
-  value?: Expression;
-  varType?: DTypes.Type;
-  line?: number;
-}
-
-export interface WhileStatement {
+export interface WhileStatement extends Base {
   type: 'WhileStatement';
   condition: Expression;
   body: Statement[];
-  line?: number;
 }
 
-export interface RepeatStatement {
+export interface RepeatStatement extends Base {
   type: 'RepeatStatement';
   counter: string;
+  start?: Expression;
   times: Expression;
   body: Statement[];
-  line?: number;
 }
 
-export interface IfStatement {
+export interface IfStatement extends Base {
   type: 'IfStatement';
   condition: Expression;
   thenBranch: Statement[];
   elifBranches: ElifBranch[];
   elseBranch?: Statement[];
-  line?: number;
 }
 
 export interface ElifBranch {
@@ -124,203 +89,99 @@ export interface ElifBranch {
   body: Statement[];
 }
 
-export interface BreakStatement {
-  type: 'BreakStatement';
-  line?: number;
+export interface TryStatement extends Base {
+  type: 'TryStatement';
+  body: Statement[];
+  errorName: string;
+  handler: Statement[];
 }
 
-export interface ExpressionStatement {
+export interface BreakStatement extends Base { type: 'BreakStatement' }
+export interface ContinueStatement extends Base { type: 'ContinueStatement' }
+
+export interface ExpressionStatement extends Base {
   type: 'ExpressionStatement';
   expression: Expression;
-  line?: number;
+}
+
+export interface ImportStatement extends Base {
+  type: 'ImportStatement';
+  path: string;
+  namespace: string;
+}
+
+export interface ExportDeclaration extends Base {
+  type: 'ExportDeclaration';
+  declaration: FunctionDef | Declaration | TypeDef | Identifier;
 }
 
 export type Expression =
-  | Identifier
-  | IntegerLiteral
-  | StringLiteral
-  | FloatLiteral
-  | BooleanLiteral
-  | MethodCall
-  | FunctionCall
-  | ExprCall
-  | FieldAccess
-  | LambdaExpr
   | BinaryOp
   | SpawnExpr
   | AwaitExpr
   | NotExpr
   | NegExpr
   | NoneExpr
-  | AssignmentExpr
-  | ListLiteral
+  | FunctionCall
+  | MethodCall
+  | ExprCall
+  | FieldAccess
   | IndexAccess
-  | StructLiteral
+  | LambdaExpr
+  | Identifier
+  | IntegerLiteral
+  | StringLiteral
+  | FloatLiteral
+  | BooleanLiteral
+  | TypeRef
   | InterpolatedString
+  | ListLiteral
+  | GenList
   | GroupExpr
-  | TypeRef;
+  | StructLiteral
+  | AssignmentExpr;
 
-export interface Identifier {
-  type: 'Identifier';
-  name: string;
-  line?: number;
-}
+export interface BinaryOp extends Base { type: 'BinaryOp'; left: Expression; op: string; right: Expression }
+export interface SpawnExpr extends Base { type: 'SpawnExpr'; expression: Expression }
+export interface AwaitExpr extends Base { type: 'AwaitExpr'; expression: Expression }
+export interface NotExpr extends Base { type: 'NotExpr'; expression: Expression }
+export interface NegExpr extends Base { type: 'NegExpr'; expression: Expression }
+export interface NoneExpr extends Base { type: 'NoneExpr' }
+export interface GroupExpr extends Base { type: 'GroupExpr'; expression: Expression }
 
-export interface IntegerLiteral {
-  type: 'IntegerLiteral';
-  value: number;
-  line?: number;
-}
+export interface FunctionCall extends Base { type: 'FunctionCall'; name: string; args: Expression[] }
+export interface MethodCall extends Base { type: 'MethodCall'; object: Expression; method: string; args: Expression[] }
+export interface ExprCall extends Base { type: 'ExprCall'; callee: Expression; args: Expression[] }
+export interface FieldAccess extends Base { type: 'FieldAccess'; object: Expression; field: string }
+export interface IndexAccess extends Base { type: 'IndexAccess'; object: Expression; index: Expression }
 
-export interface StringLiteral {
-  type: 'StringLiteral';
-  value: string;
-  line?: number;
-}
-
-export interface InterpolatedString {
-  type: 'InterpolatedString';
-  // Alternating string segments and interpolated expressions, e.g. ["Hello ", expr, "!"]
-  parts: Array<string | Expression>;
-  line?: number;
-}
-
-export interface FloatLiteral {
-  type: 'FloatLiteral';
-  value: number;
-  line?: number;
-}
-
-export interface BooleanLiteral {
-  type: 'BooleanLiteral';
-  value: boolean;
-  line?: number;
-}
-
-export interface MethodCall {
-  type: 'MethodCall';
-  object: Expression;
-  method: string;
-  args: Expression[];
-  line?: number;
-}
-
-export interface FunctionCall {
-  type: 'FunctionCall';
-  name: string;
-  args: Expression[];
-  line?: number;
-}
-
-export interface ExprCall {
-  type: 'ExprCall';
-  callee: Expression;
-  args: Expression[];
-  line?: number;
-}
-
-export interface LambdaExpr {
+export interface LambdaExpr extends Base {
   type: 'LambdaExpr';
   params: Param[];
   body: Expression;
   returnType?: DTypes.Type;
-  line?: number;
 }
 
-export interface BinaryOp {
-  type: 'BinaryOp';
-  left: Expression;
-  op: string;
-  right: Expression;
-  line?: number;
-}
+export interface Identifier extends Base { type: 'Identifier'; name: string }
+// The literal's source text, so large integers keep their precision
+export interface IntegerLiteral extends Base { type: 'IntegerLiteral'; value: string }
+export interface FloatLiteral extends Base { type: 'FloatLiteral'; value: string }
+// `value` is the body of a C++ string literal: escapes are kept as written
+export interface StringLiteral extends Base { type: 'StringLiteral'; value: string }
+export interface BooleanLiteral extends Base { type: 'BooleanLiteral'; value: boolean }
+export interface TypeRef extends Base { type: 'TypeRef'; name: string }
+export interface InterpolatedString extends Base { type: 'InterpolatedString'; parts: Array<string | Expression> }
+export interface ListLiteral extends Base { type: 'ListLiteral'; elements: Expression[] }
+export interface GenList extends Base { type: 'GenList'; itemType: DTypes.Type; size: Expression }
 
-export interface SpawnExpr {
-  type: 'SpawnExpr';
-  expression: Expression;
-  line?: number;
-}
-
-export interface AwaitExpr {
-  type: 'AwaitExpr';
-  expression: Expression;
-  line?: number;
-}
-
-export interface NotExpr {
-  type: 'NotExpr';
-  expression: Expression;
-  line?: number;
-}
-
-export interface NegExpr {
-  type: 'NegExpr';
-  expression: Expression;
-  line?: number;
-}
-
-export interface FieldAccess {
-  type: 'FieldAccess';
-  object: Expression;
-  field: string;
-  line?: number;
-}
-
-export interface NoneExpr {
-  type: 'NoneExpr';
-  line?: number;
-}
-
-export interface AssignmentExpr {
-  type: 'AssignmentExpr';
-  target: Identifier | IndexAccess | FieldAccess;
-  value: Expression;
-  line?: number;
-}
-
-export interface ListLiteral {
-  type: 'ListLiteral';
-  elements: Expression[];
-  line?: number;
-}
-
-export interface IndexAccess {
-  type: 'IndexAccess';
-  object: Expression;
-  index: Expression;
-  line?: number;
-}
-
-export interface GroupExpr {
-  type: 'GroupExpr';
-  expression: Expression;
-  line?: number;
-}
-
-export interface TypeRef {
-  type: 'TypeRef';
-  name: string;
-  line?: number;
-}
-
-export interface StructLiteral {
+export interface StructLiteral extends Base {
   type: 'StructLiteral';
   structName: string;
   fields: { name: string; value: Expression }[];
-  line?: number;
 }
 
-export interface ImportStatement {
-  type: 'ImportStatement';
-  path: string;
-  namespace: string;
-  line?: number;
-}
-
-export type ExportableDeclaration = FunctionDef | LetStatement | ConstDecl | SharedDecl | TypeDef;
-
-export interface ExportDeclaration {
-  type: 'ExportDeclaration';
-  declaration: ExportableDeclaration;
-  line?: number;
+export interface AssignmentExpr extends Base {
+  type: 'AssignmentExpr';
+  target: Identifier | IndexAccess | FieldAccess;
+  value: Expression;
 }

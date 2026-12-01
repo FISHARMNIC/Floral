@@ -1,12 +1,11 @@
 #pragma once
 
+#include <mutex>
 #include <type_traits>
 #include <vector>
 
 #include "Types.hpp"
 #include "../threading/Channel.hpp"
-
-// #define DAISY_TCANCEL "__DTHREAD_CANCELLED__"
 
 template<typename>
 struct is_std_vector : std::false_type {};
@@ -21,63 +20,87 @@ struct Signal
 {
     std::mutex cv_mutex;
     std::condition_variable cv;
-    std::conditional_t<!std::is_same_v<T, void>, T, std::monostate> val;
+    std::conditional_t<!std::is_same_v<T, void>, T, std::monostate> val{};
+    unsigned long gen = 0; // bumped by notify() to release the blocked waiters
+    int waiting = 0;       // waiters blocked in block()
+    bool pending = false;  // notify() with nobody waiting; the next wait() consumes it
 
-    // @todo cleanup
+    // Both helpers require cv_mutex to be held
+    void block(std::unique_lock<std::mutex> &lock)
+    {
+        if (pending) {
+            pending = false;
+            return;
+        }
+        unsigned long start = gen;
+        ++waiting;
+        cv.wait(lock, [&] { return gen != start; });
+        --waiting;
+    }
+
+    void release()
+    {
+        if (waiting == 0) pending = true;
+        else ++gen;
+        cv.notify_all();
+    }
+
     template <typename U = T>
-    std::enable_if<!std::is_same<U, void>::value, U>::type wait()
+    std::enable_if_t<!std::is_same_v<U, void>, U> wait()
     {
         Threads::checkAlive();
         std::unique_lock<std::mutex> lock(cv_mutex);
-        cv.wait(lock);
+        block(lock);
         return val;
     }
 
     template <typename U = T>
-    typename std::enable_if<std::is_same<U, void>::value>::type wait()
+    std::enable_if_t<std::is_same_v<U, void>> wait()
     {
         Threads::checkAlive();
         std::unique_lock<std::mutex> lock(cv_mutex);
-        cv.wait(lock);
+        block(lock);
     }
 
     template <typename U = T>
-    typename std::enable_if<!std::is_same<U, void>::value>::type notify(U nv = U{})
+    std::enable_if_t<!std::is_same_v<U, void>> notify(U nv = U{})
     {
         Threads::checkAlive();
         std::lock_guard<std::mutex> lock(cv_mutex);
         val = nv;
-        cv.notify_all();
+        release();
     }
 
     template <typename U = T>
-    typename std::enable_if<std::is_same<U, void>::value>::type notify()
+    std::enable_if_t<std::is_same_v<U, void>> notify()
     {
         Threads::checkAlive();
         std::lock_guard<std::mutex> lock(cv_mutex);
-        cv.notify_all();
+        release();
     }
 };
 
 
 template <typename T> struct _SharedData {
     T value;
-    std::mutex mtx;
+    // recursive: `s = "${s}b"` reads s while modify() already holds the lock
+    std::recursive_mutex mtx;
 
     _SharedData(T val) : value(val) {}
 
     void set(const T &newValue)
     {
         Threads::checkAlive();
-        std::lock_guard<std::mutex> lock(mtx);
+        std::lock_guard<std::recursive_mutex> lock(mtx);
 
         value = newValue;
     }
 
-    T& get()
+    // Returns a copy: a reference would be read after the lock is released
+    T get()
     {
         Threads::checkAlive();
-        std::lock_guard<std::mutex> lock(mtx);
+        std::lock_guard<std::recursive_mutex> lock(mtx);
 
         return value;
     }
@@ -86,9 +109,18 @@ template <typename T> struct _SharedData {
     void modify(F fn)
     {
         Threads::checkAlive();
-        std::lock_guard<std::mutex> lock(mtx);
-        
+        std::lock_guard<std::recursive_mutex> lock(mtx);
+
         value = fn(value);
+    }
+
+    // Runs fn on the value while holding the lock. Used for builtins such as push
+    template <typename F>
+    decltype(auto) with(F fn)
+    {
+        Threads::checkAlive();
+        std::lock_guard<std::recursive_mutex> lock(mtx);
+        return fn(value);
     }
 
     template <typename U = T, typename F>
@@ -96,7 +128,7 @@ template <typename T> struct _SharedData {
         requires std::ranges::range<U>
     {
         Threads::checkAlive();
-        std::lock_guard<std::mutex> lock(mtx);
+        std::lock_guard<std::recursive_mutex> lock(mtx);
 
         value[i] = fn(value[i]);
     }
@@ -106,17 +138,11 @@ template <typename T> struct _SharedData {
         requires std::is_class_v<T> && std::is_member_pointer_v<MemberPtr>
     {
         Threads::checkAlive();
-        std::lock_guard<std::mutex> lock(mtx);
+        std::lock_guard<std::recursive_mutex> lock(mtx);
 
         value.*field = fn(value.*field);
     }
 
-    // typename T::value_type getAt(size_t i)
-    //     requires std::ranges::range<T>
-    // {
-    //     std::lock_guard lock(mtx);
-    //     return value[i];
-    // }
 };
 
 template <typename T> using _Shared = std::shared_ptr<_SharedData<T>>;
@@ -141,5 +167,3 @@ template <typename T> auto NewShared(const T &value)
     }
 }
 } // namespace Daisy
-
-// #define DAISY_NEWVAR() // @todo

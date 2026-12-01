@@ -27,6 +27,8 @@ inline TimeoutResponse<T> timeout(Threads::Handler<T>&& child, Daisy::Integer ti
     TimeoutResponse<T> res;
     if (status == std::future_status::timeout) {
         child.channel.channel->killchild->store(true);
+        // wake the child if it is waiting in receive()
+        child.channel.channel->cv_m2s.notify_all();
         res.fail = true;
     }
     else {

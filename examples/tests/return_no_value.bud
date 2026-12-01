@@ -1,0 +1,18 @@
+// a bare return in a function with no return type exits early without a value
+def show(Int x):
+    if(x < 0):
+        return
+    print(x)
+
+show(5)
+show(-1)
+show(7)
+print("done")
+
+/*
+@@@EXPECTS@@@
+5
+7
+done
+@@@END@@@
+*/

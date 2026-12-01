@@ -1,6 +1,16 @@
-# List methods
+# Lists
 
 Methods are called with dot syntax: `list.method(args)`.
+
+## Creating lists
+
+`genlist<T>(n)` makes a list of `n` zero values of type `T` (`0` for `Int`, `""` for `String`, `false` for `Bool`):
+
+```
+let zeros = genlist<Int>(5)   // [0, 0, 0, 0, 0]
+```
+
+An empty list needs a type: `let List<Int> a = []`.
 
 ## length
 
@@ -19,7 +29,7 @@ let nums   = [1, 2, 3]
 let doubled = nums.map(lambda(Int x) -> Int: x * 2)
 
 let strings = ["1", "2", "3"]
-let parsed  = strings.map(toInt)
+let parsed  = strings.map(toInteger)
 ```
 
 ## filter
@@ -27,7 +37,7 @@ let parsed  = strings.map(toInt)
 Returns a new list containing only elements for which the callback returns true.
 
 ```
-let evens = [1, 2, 3, 4].filter(lambda(Int x) -> Boolean: x % 2 == 0)
+let evens = [1, 2, 3, 4].filter(lambda(Int x) -> Bool: x % 2 == 0)
 ```
 
 ## reduce

@@ -5,7 +5,9 @@
 
 #include <filesystem>
 #include <fstream>
+#include <iomanip>
 #include <iostream>
+#include <limits>
 #include <memory>
 #include <mutex>
 #include <sstream>
@@ -19,12 +21,6 @@
 
 namespace Daisy {
 
-template <typename T> struct IsShared : std::false_type {};
-template <typename T> struct IsShared<std::shared_ptr<_SharedData<T>>> : std::true_type {};
-
-template <typename T> struct IsVector : std::false_type {};
-template <typename T> struct IsVector<std::vector<T>> : std::true_type {};
-
 template <typename T>
 struct IsString : std::integral_constant<bool, std::is_same_v<std::string, std::decay_t<T>>> {};
 
@@ -33,7 +29,11 @@ namespace util {
 struct _toString {
     String operator()(Integer v)       const { return std::to_string(v); }
     String operator()(Byte v)          const { return std::to_string(v); }
-    String operator()(Float v)         const { return std::to_string(v); }
+    String operator()(Float v)         const {
+        std::ostringstream oss;
+        oss << std::setprecision(std::numeric_limits<Float>::max_digits10) << v;
+        return oss.str();
+    }
     String operator()(const char* v)   const { return String(v); }
     String operator()(Bool v)          const { return v ? "true" : "false"; }
     String operator()(const String& v) const { return v; }
@@ -102,11 +102,19 @@ Integer strlength(const String &s);
 String strslice(const String &s, Integer start, Integer end = -1);
 Integer strindexof(const String &s, const String &find);
 String strat(const String &s, Integer i);
-Integer strtoint(const String &s);
-Float strtofloat(const String &s);
 
-// Integer
-Float inttofloat(Integer i);
+// Integer power by squaring, exponent must not be negative (negative gives 0)
+inline Integer ipow(Integer base, Integer exp)
+{
+    if (exp < 0) return 0;
+    Integer result = 1;
+    while (exp > 0) {
+        if (exp & 1) result *= base;
+        base *= base;
+        exp >>= 1;
+    }
+    return result;
+}
 
 // List - templates must remain in the header
 

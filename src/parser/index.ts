@@ -1,37 +1,35 @@
 import { daisyLangLexer } from './lexer';
 import { parser } from './chevrotainParser';
 import { CSTPrinter } from './cstPrinter';
+import { DSError } from '../compiler/DSError';
 import * as ast from './ast';
 
 export class DaisyParser {
   parse(code: string, lineMap: number[] = []): ast.Program {
-    const lexResult = daisyLangLexer.tokenize(code);
-
-    if (lexResult.errors.length > 0) {
-      throw new Error(`Lexer errors: ${lexResult.errors.map((e: any) => e.message).join(', ')}`);
-    }
-
-    parser.input = lexResult.tokens;
-    const cst = parser.program();
-
-    if (parser.errors.length > 0) {
-      throw new Error(`Parser errors: ${parser.errors.map((e: any) => e.message).join(', ')}`);
-    }
-
-    const printer = new CSTPrinter(lineMap, this);
-    return printer.visit(cst) as ast.Program;
+    const cst = this.run(code, 'program', line => lineMap[line - 1] || undefined);
+    return new CSTPrinter(lineMap, this).visit(cst) as ast.Program;
   }
 
-  parseExpression(code: string): ast.Expression {
-    const lexResult = daisyLangLexer.tokenize(code);
-    if (lexResult.errors.length > 0) {
-      throw new Error(`Lexer errors in interpolation: ${lexResult.errors.map((e: any) => e.message).join(', ')}`);
-    }
-    parser.input = lexResult.tokens;
-    const cst = (parser as any).expression();
-    if (parser.errors.length > 0) {
-      throw new Error(`Parser errors in interpolation: ${parser.errors.map((e: any) => e.message).join(', ')}`);
-    }
+  parseExpression(code: string, line?: number): ast.Expression {
+    const cst = this.run(code, 'expression', () => line);
     return new CSTPrinter([], this).visitExpression(cst.children);
+  }
+
+  private run(code: string, rule: 'program' | 'expression', toSourceLine: (line: number) => number | undefined): any {
+    const lexResult = daisyLangLexer.tokenize(code);
+    const lexError = lexResult.errors[0];
+    if (lexError) {
+      throw new DSError(lexError.message, toSourceLine(lexError.line ?? 1));
+    }
+
+    parser.input = lexResult.tokens;
+    const cst = (parser as any)[rule]();
+
+    const error = parser.errors[0];
+    if (error) {
+      const token: any = Number.isNaN(error.token.startLine) ? (error as any).previousToken : error.token;
+      throw new DSError(`Syntax error: ${error.message.replace(/\s+/g, ' ')}`, toSourceLine(token?.startLine ?? 1));
+    }
+    return cst;
   }
 }

@@ -7,12 +7,8 @@
 #include <memory>
 #include <mutex>
 #include <queue>
-// #include <string>
-#include <future>
-#include <vector>
 
 #include "../types/Types.hpp"
-// #include "Spawn.hpp"
 
 #define __DT_NOSPAWN "__DT_NO_SPAWN"
 
@@ -28,8 +24,6 @@ struct _Channel {
 
     std::condition_variable cv_s2m;
     std::condition_variable cv_m2s;
-
-    std::vector<std::future<void>> detached_futures;
 
     // @todo does this need to be share since _Channel is only used as a sharedptr
     std::shared_ptr<std::atomic<bool>> killchild;
@@ -91,7 +85,8 @@ struct SlaveChannel {
     { // @todo def shouldnt be in here
         if (!isSpawned) return __DT_NOSPAWN;
         std::unique_lock<std::mutex> lock(channel->mtx_m2s);
-        channel->cv_m2s.wait(lock, [this] { return !channel->m2s.empty(); });
+        channel->cv_m2s.wait(lock, [this] { return !channel->m2s.empty() || channel->killchild->load(); });
+        if (channel->m2s.empty()) throw _CancelledException();
         Daisy::String msg = channel->m2s.front();
         channel->m2s.pop();
         return msg;

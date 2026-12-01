@@ -60,7 +60,9 @@ export namespace DTypes {
     export type Class = {
         properties: MarkedTypes,
         name: string,
-        methods: MarkedFunctions
+        methods: MarkedFunctions,
+        // an imported module: its properties are C++ globals, not members
+        isNamespace?: boolean
     };
 
     export type List = {
@@ -449,14 +451,6 @@ export namespace DTypes {
         }
     }
 
-    export function declareGeneric(name: string, factory: GenericFactory) {
-        if(name in _generics)
-        {
-            throw new DSError(`Generic "${name}" is already declared`)
-        }
-        _generics[name] = factory;
-    }
-
     export function resolve(name: string): Type {
         const resolved = _declared[name];
         // console.log("RESOLVED", resolved, !resolved)
@@ -479,14 +473,6 @@ export namespace DTypes {
         return resolved;
     }
 
-    export function exists(name: string): boolean {
-        return name in _declared || name in _generics;
-    }
-
-    export function isGeneric(name: string): boolean {
-        return name in _generics;
-    }
-
     export function isPrimitive(type: Type): type is { kind: "primitive"; type: Primitive } {
         return type.kind === "primitive";
     }
@@ -495,16 +481,8 @@ export namespace DTypes {
         return isPrimitive(type) && type.type === Primitive.Integer;
     }
 
-    export function isString(type: Type): boolean {
-        return isPrimitive(type) && type.type === Primitive.String;
-    }
-
     export function isFloat(type: Type): boolean {
         return isPrimitive(type) && type.type === Primitive.Float;
-    }
-
-    export function isNone(type: Type): boolean {
-        return isPrimitive(type) && type.type === Primitive.None;
     }
 
     export function isList(type: Type): type is { kind: "list"; type: List } {

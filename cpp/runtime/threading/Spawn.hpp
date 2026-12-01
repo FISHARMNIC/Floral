@@ -3,7 +3,7 @@
 #include <chrono>
 #include <exception>
 #include <future>
-#include <stdexcept>
+#include <mutex>
 #include <vector>
 
 #include "Channel.hpp"
@@ -13,12 +13,14 @@ namespace Daisy {
 namespace Threads {
 // Registry of fire-and-forget futures - joined at program exit
 inline std::vector<std::future<void>> _detached_futures;
+inline std::mutex _detached_mutex;
 
-template <typename T> inline T await(std::future<T> &f) { return f.get(); }
+// shared_future so a handle can be awaited more than once (and done() after await)
+template <typename T> inline T await(std::shared_future<T> &f) { return f.get(); }
 
-template <typename T> inline bool done(std::future<T> &f)
+template <typename T> inline bool done(std::shared_future<T> &f)
 {
-    return f.wait_for(std::chrono::seconds(0)) == std::future_status::ready;
+    return f.valid() && f.wait_for(std::chrono::seconds(0)) == std::future_status::ready;
 }
 
 template<typename T>
@@ -38,12 +40,12 @@ decltype(auto) prepare_arg(T&& arg) {
 
 
 template <typename T> struct Handler {
-    std::future<T> handle;
+    std::shared_future<T> handle;
     MasterChannel channel;
 
     Handler() = default;
     Handler(std::future<T> f, MasterChannel ch)
-        : handle(std::move(f)), channel(std::move(ch))
+        : handle(f.share()), channel(std::move(ch))
     {
     }
     Handler(Handler &&) = default;
@@ -61,9 +63,7 @@ template <typename T> struct Handler {
 
     inline T await()
     {
-        if (Threads::activeSlaveChannel.channel->killchild->load()) {
-            throw std::runtime_error("await after timeout");
-        }
+        checkAlive(); // a cancelled thread must unwind as _CancelledException, not a catchable error
         return Daisy::Threads::await(this->handle);
     }
 
@@ -73,49 +73,42 @@ template <typename T> struct Handler {
     // registry so the thread keeps running and is joined at exit.
     ~Handler()
     {
-        if (handle.valid())
+        if (handle.valid() && !done()) {
+            std::lock_guard<std::mutex> lock(_detached_mutex);
             _detached_futures.push_back(
-                std::async(std::launch::deferred,
-                           [h = std::move(const_cast<std::future<T> &>(
-                                handle))]() mutable {
-                               try {
-                                   (void)h.get();
-                               }
-                               catch (...) {
-                               }
-                           })); //@todo cleanup, just check channel before
+                std::async(std::launch::deferred, [h = handle]() {
+                    try {
+                        (void)h.get();
+                    }
+                    catch (...) {
+                    }
+                }));
+        }
     }
 };
 
 // Join all fire-and-forget threads - call at end of main
+// Threads can still register new detached threads while we wait, so keep going until none are left
 inline void join_all()
 {
-    for (auto &f : _detached_futures)
-        if (f.valid())
-            f.get();
-    _detached_futures.clear();
+    while (true) {
+        std::future<void> next;
+        {
+            std::lock_guard<std::mutex> lock(_detached_mutex);
+            if (_detached_futures.empty()) return;
+            next = std::move(_detached_futures.back());
+            _detached_futures.pop_back();
+        }
+        if (next.valid()) next.get();
+    }
 }
 
 // run on new thread
 template <typename FuncT, typename... ArgsT>
 auto spawn(FuncT &&function, ArgsT &&...args)
 {
-    checkAlive(); // unforch not the most optimized, adds tiny overhead, maybe @todo improve?
+    checkAlive();
     auto [master, slave] = Daisy::Threads::make_channel();
-
-    // auto wrapper = [slave,
-    //                 f = std::forward<FuncT>(function)](ArgsT &&...a) mutable
-    //                 {
-    //     Daisy::Threads::activeSlaveChannel = slave;
-    //     return f(slave, std::forward<ArgsT>(a)...);
-    // }; // @todo move into DAISY_FUNCTION macro and just add a {
-    // Daisy::Threads::activeSlaveChannel = slave
-
-    // auto future = std::async(std::launch::async, std::move(wrapper),
-    //                          std::forward<ArgsT>(args)...);
-
-    // activeSlaveChannel.channel->detached_futures
-    
     auto future = std::async(std::launch::async, std::forward<FuncT>(function),
                              slave, prepare_arg(std::forward<ArgsT>(args))...);
     using ReturnType =

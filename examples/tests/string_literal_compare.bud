@@ -1,0 +1,12 @@
+// == between two string literals compares the contents
+print("abc" == "abc")
+print("abc" == "abd")
+print("abc" != "abd")
+
+/*
+@@@EXPECTS@@@
+true
+false
+true
+@@@END@@@
+*/

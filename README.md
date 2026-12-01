@@ -104,15 +104,16 @@ return 0;
 
 ## Status
 * variables: `let, shared, const`
-* control flow: `if, elif, else`
-* looping: `while, repeat`
+* control flow: `if, elif, else, while, repeat, break, continue`
+* error handling: `try: ... catch(e): ...`
+* operators: `**` (exponentiation, Integer or Float)
 * functions
 * types
   * primitives: `Integer, String, Bool, Float, Byte, Complex, None`
-  * templates: `Handler, List, Timeout, Signal`
+  * templates: `Handler, List, Timeout, Signal`, `genlist<Int>(n)`
   * custom structs: `type`
   * string interpolation: `"my name is ${name}"`
-* threading: `spawn, await, timeout, signal`
+* threading: `spawn, await (also await a, b, c), timeout, signal`
 * spawned handler methods `.send, .receive, .done, .pending, ...etc`
 * js-like methods: `.split, .join, .map, ...etc`
 * type conversions: `.toInteger(), .toString(), ...etc` (first class versions too)

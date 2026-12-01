@@ -1,0 +1,14 @@
+// Boolean values print as true and false
+let t = 3 > 2
+let f = 3 == 2
+print(t)
+print(f)
+print(true)
+
+/*
+@@@EXPECTS@@@
+true
+false
+true
+@@@END@@@
+*/

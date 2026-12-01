@@ -508,10 +508,6 @@ export class Scope {
         return this.globals.functions[name];
     }
 
-    function_getName(func: DTypes.Function): string {
-        return func.cname ?? func.name;
-    }
-
     variable_mark(info: DTypes.TypedValue, global: boolean = false): void {
         if (global) {
             this.globals.variables[info.name] = info.type;  // @todo prototype pollution
@@ -543,23 +539,10 @@ export class Scope {
         return name in scope.variables;
     }
 
-    variable_isSharedAcrossThreads(name: string): boolean {
-        return this.variable_find(name).wrapType == 'shared';
-    }
-
-    variable_isSharedLocally(name: string): boolean {
-        return this.variable_find(name).wrapType == 'local';
-    }
-
-    variable_isGlobal(name: string): boolean {
-        return name in this.globals.variables;
-    }
-
     variable_resolvesFromGlobal(name: string): boolean {
         for (let i = 1; i <= this.stack.length; i++) {
             if (name in this.stack.at(-i)!.variables) return false;
         }
         return name in this.globals.variables;
     }
-
-};
+}

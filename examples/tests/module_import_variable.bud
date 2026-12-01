@@ -1,0 +1,10 @@
+// an exported variable is readable through the module alias after import
+import "exports_helper" as h
+
+print(h.greeting)
+
+/*
+@@@EXPECTS@@@
+hi
+@@@END@@@
+*/

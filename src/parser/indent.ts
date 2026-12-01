@@ -1,12 +1,5 @@
 import { DSError } from "../compiler/DSError";
 
-type MappedInfo = {
-    indent: number;
-    content: string;
-    trimmed: string;
-    lineNumber: number;
-}
-
 export type ProcessedLine = {
     lineNumber: number; // 0 for synthetic `end` lines inserted by the preprocessor
     content: string;
@@ -14,92 +7,91 @@ export type ProcessedLine = {
 
 export let activeSourceCode: ProcessedLine[] = []; // @todo cleanup
 
-export function addEnds(content: string): ProcessedLine[]
-{
-    content = content.split("\n").join("\n");  //.filter(x => x.trim().length != 0).join("\n");
-    const idx = content.indexOf(":\n") + 2;
-    if(idx == 1)
-    {
-        // No blocks - each line maps 1:1 to its original line number
-        const res = content.split("\n").map((line, i) => ({ lineNumber: i + 1, content: line }));
-        activeSourceCode = res;
-        return res;
-    }
+export function setActiveSourceCode(lines: ProcessedLine[]): void {
+    activeSourceCode = lines;
+}
 
-    const spacechar = content[idx];
+// Removes comments (keeping line numbers) so they can never affect indentation.
+function stripComments(source: string): string {
+    return source.replace(
+        /("(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*')|(^[ \t]*)?(\/\*[\s\S]*?\*\/)([ \t]*)|\/\/[^\n]*/gm,
+        (_match, str, lead, block, trail) => {
+            if (str !== undefined) return str;
+            if (block === undefined) return '';
+            const newlines = block.replace(/[^\n]/g, '');
+            // A comment at the start of a line must not change that line's indentation
+            return (lead ?? '') + newlines + (lead === undefined ? trail : '');
+        });
+}
 
-    if(!(spacechar == " " || spacechar == "\t"))
-    {
-        throw new DSError(`Character "${spacechar}" cannot be used as newline`);
-    }
+// Change in bracket depth across one line, ignoring brackets inside strings
+function bracketDelta(line: string): number {
+    const code = line.replace(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'/g, '');
+    return (code.match(/[([{]/g)?.length ?? 0) - (code.match(/[)\]}]/g)?.length ?? 0);
+}
 
-    let indendationAmount = 0;
-    while(content[indendationAmount + idx] == spacechar)
-    {
-        indendationAmount++
-    }
+const CONTINUES_BLOCK = /^(elif|else|catch)\b/;
+const OPENS_BLOCK = /^(export\s+)?(if|elif|else|while|repeat|def|function|try|catch)\b/;
 
-    const contentArr = content.split("\n");
+export function addEnds(content: string): ProcessedLine[] {
+    const lines = stripComments(content.replace(/\r\n?/g, '\n')).split('\n');
 
-    const tab = spacechar.repeat(indendationAmount);
-
-    let lastIndent = 0;
-
-    const mapped: MappedInfo[] = contentArr.map((x, index) => {
-        let i = 0;
-
-        while(true)
-        {
-            const t = x.trim();
-            if(t.length == 0 || t.slice(0,2) == "//")
-            {
-                x = tab.repeat(lastIndent) + t;
-            }
-
-            const s = i * indendationAmount;
-            const sliced = x.slice(s, s + indendationAmount);
-            if(sliced[0] != spacechar)
-            {
-                break;
-            }
-            else if(sliced != tab)
-            {
-                // console.log(sliced, x)
-                throw new DSError(`Bad indentation level, expected [${indendationAmount}] ${spacechar == " " ? "space(s)" : "tab(s)"}`);
-            }
-            i++;
-        }
-        lastIndent = i;
-        return { indent: i, content: x, trimmed: x.slice(indendationAmount * i), lineNumber: index + 1 }
-    })
+    // A logical line starts outside of any open bracket, and is not blank
+    let depth = 0;
+    const starts: number[] = [];
+    lines.forEach((line, i) => {
+        if (depth <= 0 && line.trim() !== '') starts.push(i);
+        depth += bracketDelta(line);
+    });
 
     const result: ProcessedLine[] = [];
+    const indents: string[] = [''];
+    let copied = 0;
 
-    for(let i = 1; i < mapped.length; i++)
-    {
-        const prev = mapped[i-1];
-        const curr = mapped[i];
+    starts.forEach((start, n) => {
+        const next = starts[n + 1] ?? lines.length;
+        let last = next - 1;
+        while (last > start && lines[last].trim() === '') last--;
 
-        const first4 = curr.trimmed.slice(0, 4);
+        const indent = lines[start].match(/^[ \t]*/)![0];
+        const text = lines[start].trim();
 
-        if(curr.indent < prev.indent && first4 != "elif" && first4 != "else" && first4 != "end")
-        {
-            const ind = prev.indent - 1;
-            const s = tab.repeat(ind) + "end";
-            mapped.splice(i, 0, { indent: ind, content: s, trimmed: s.slice(ind * indendationAmount), lineNumber: 0 });
+        while (copied < start) result.push({ lineNumber: copied + 1, content: lines[copied++] });
+
+        const top = () => indents[indents.length - 1];
+        if (indent.length > top().length && indent.startsWith(top())) {
+            if (n === 0 || !lines.slice(starts[n - 1], start).join('\n').trimEnd().endsWith(':')) {
+                throw new DSError(`Unexpected indentation`, start + 1);
+            }
+            indents.push(indent);
+        } else {
+            while (top().length > indent.length) {
+                indents.pop();
+                // `else`/`elif`/`catch`/`end` close the block at their own level themselves
+                if (top().length > indent.length || !(CONTINUES_BLOCK.test(text) || text === 'end')) {
+                    result.push({ lineNumber: 0, content: top() + 'end' });
+                }
+            }
+            if (top() !== indent) throw new DSError(`Bad indentation level`, start + 1);
         }
 
-        result.push({ lineNumber: prev.lineNumber, content: prev.content });
-    }
+        while (copied <= last) result.push({ lineNumber: copied + 1, content: lines[copied++] });
 
-    // append the last line
-    result.push({ lineNumber: mapped[mapped.length - 1].lineNumber, content: mapped[mapped.length - 1].content });
+        const tail = result[result.length - 1];
+        const nextText = next < lines.length ? lines[next].trim() : '';
+        const nextIndent = next < lines.length ? lines[next].match(/^[ \t]*/)![0] : '';
+
+        if (OPENS_BLOCK.test(text) && !tail.content.trimEnd().endsWith(':') && nextIndent.length <= indent.length) {
+            // one-line block, e.g. `if(x): break`
+            if (!(nextIndent === indent && CONTINUES_BLOCK.test(nextText))) tail.content += ' end';
+        } else if (text === 'return' || /^[([]/.test(nextText)) {
+            // keep the following line from being read as a continuation of this one
+            if (!tail.content.trimEnd().endsWith(':')) tail.content += ';';
+        }
+    });
+
+    while (copied < lines.length) result.push({ lineNumber: copied + 1, content: lines[copied++] });
 
     activeSourceCode = result;
-    // console.log("ASC", activeSourceCode)
-    
-    // console.log(result.map(x => x.content).join("\n"))
-    // process.exit()
-
     return result;
 }

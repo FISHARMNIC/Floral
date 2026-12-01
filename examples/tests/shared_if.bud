@@ -1,0 +1,14 @@
+// a shared flag must be read as a value, not skip the if-check
+shared flag = false
+if(flag):
+    print("WRONG: if ran")
+if(!flag):
+    print("right: not flag")
+print("end")
+
+/*
+@@@EXPECTS@@@
+right: not flag
+end
+@@@END@@@
+*/

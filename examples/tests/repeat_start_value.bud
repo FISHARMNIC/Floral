@@ -1,0 +1,11 @@
+// repeat(let i = start, n) counts from start and stops before n
+repeat(let i = 2, 5):
+    print(i)
+
+/*
+@@@EXPECTS@@@
+2
+3
+4
+@@@END@@@
+*/

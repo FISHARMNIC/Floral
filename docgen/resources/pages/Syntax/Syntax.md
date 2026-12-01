@@ -2,7 +2,7 @@
 
 ## Blocks
 
-A block is a sequence of statements following a `:`. Indentation is conventional but not enforced.
+A block is a sequence of statements following a `:`. Indentation defines blocks: a block ends when the indentation returns to the level of its header, and inconsistent indentation is an error.
 
 ```
 def greet(String name):
@@ -10,7 +10,7 @@ def greet(String name):
     print("goodbye", name)
 ```
 
-`end` is not required when the block occupies its own lines. It is only used to close a block that is written inline on the same line as its header:
+A block can also be closed with `end`. It is required only for a block written inline on the same line as its header:
 
 ```
 if(x > 0): print("positive") end
@@ -20,12 +20,21 @@ while(running): tick() end
 def noop: end
 ```
 
-Without `end`, the block runs until the next statement at the same syntactic level.
+`end` on its own line is optional for indented blocks, which close by dedent.
 
 Lambdas never use `end` - their body is always a single expression:
 
 ```
 let double = lambda(Int x) -> Int: x * 2
+```
+
+## String literals
+
+Strings can use double or single quotes. Single-quoted text may contain double quotes, and double-quoted text may contain single quotes:
+
+```
+let a = 'he said "hi"'
+let b = "it's fine"
 ```
 
 ## Comments

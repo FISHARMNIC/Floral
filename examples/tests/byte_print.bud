@@ -1,0 +1,10 @@
+// a Byte value prints as its numeric value
+let n = 65
+let Byte b = n.toByte()
+print(b)
+
+/*
+@@@EXPECTS@@@
+65
+@@@END@@@
+*/

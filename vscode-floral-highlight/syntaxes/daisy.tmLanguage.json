@@ -96,7 +96,7 @@
         },
         {
           "name": "keyword.control.floral",
-          "match": "\\b(if|elif|else|while|for|break|return|function|def|end|let|restricted|spawn|await|match|shared|cpp|include|lam|lambda|const|import|export|as)\\b"
+          "match": "\\b(if|elif|else|while|repeat|break|continue|return|function|def|end|let|restricted|spawn|await|try|catch|genlist|shared|cpp|lam|lambda|const|import|export|as)\\b"
         }
       ]
     },
@@ -125,7 +125,7 @@
         },
         {
           "comment": "Shared type prefix $Type - $ gets storage.type color, TypeName gets type color",
-          "match": "(\\$)(Integer|Int|String|Float|Boolean|Handler|[A-Z][a-zA-Z0-9_]*)",
+          "match": "(\\$)(Integer|Int|String|Float|Bool|Handler|[A-Z][a-zA-Z0-9_]*)",
           "captures": {
             "1": { "name": "storage.modifier.shared.floral" },
             "2": { "name": "support.type.floral" }
@@ -154,7 +154,7 @@
       "patterns": [
         {
           "name": "keyword.operator.floral",
-          "match": "(->|==|!=|<=|>=|<|>|=|\\+|-|\\*|/|%|&&|\\|\\||!(?!=))"
+          "match": "(->|==|!=|<=|>=|<|>|=|\\+|-|\\*\\*|\\*|/|%|&&|\\|\\||!(?!=))"
         }
       ]
     },

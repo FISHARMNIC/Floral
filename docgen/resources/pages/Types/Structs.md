@@ -31,12 +31,12 @@ alice.age = 31
 
 ## Shared structs
 
-Prefix with `$` or `shared` to make the whole struct shared across threads.
+Declare with `shared` to make the whole struct shared across threads.
 
 ```
 shared bob = Person { name: "Bob", age: 25 }
 
-def birthday($Person p):
+def birthday(shared Person p):
     p.age = p.age + 1
 
 spawn birthday(bob)

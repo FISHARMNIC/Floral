@@ -1,0 +1,13 @@
+// try/catch catches a runtime error and runs the handler
+try:
+    print(toInteger("abc"))
+catch(e):
+    print("caught")
+print("after")
+
+/*
+@@@EXPECTS@@@
+caught
+after
+@@@END@@@
+*/

@@ -18,6 +18,12 @@ Blocks until the thread finishes and returns its return value.
 let result = await handle
 ```
 
+Several handlers can be awaited in one statement. They are awaited in order and their results are discarded, so use separate `let ... = await` statements to keep values:
+
+```
+await a, b, c
+```
+
 ## send / receive
 
 Threads communicate with their parent through a message channel. Messages are strings.

@@ -4,11 +4,13 @@
 
 | Type | Description | Example |
 |------|-------------|---------|
-| `Integer` / `Int` | 64-bit unsigned integer | `42` |
+| `Integer` / `Int` | 64-bit signed integer | `42` |
 | `Float` | 64-bit float | `3.14` |
 | `String` | UTF-8 string | `"hello"` |
-| `Boolean` | true or false | `true` |
+| `Bool` | true or false | `true` |
 | `None` | No value (return type only) | |
+
+`Float` values print with up to 17 significant digits: `3.5` prints as `3.5`, but `0.1` prints as `0.10000000000000001`.
 
 ## Generic types
 
@@ -16,11 +18,17 @@ Generic types take a type parameter in angle brackets.
 
 ### `List<T>`
 
-An ordered, resizable list of elements of type `T`.
+An ordered, resizable list of elements of type `T`. See [Lists](/Floral/Methods/Lists.html) for methods and `genlist`.
 
 ```
 let List<String> names = ["alice", "bob"]
 let nums = [1, 2, 3]    // inferred as List<Integer>
+```
+
+An empty list has no elements to infer from, so it needs a type:
+
+```
+let List<Int> a = []
 ```
 
 ### `Handler<T>`
@@ -61,7 +69,7 @@ Returned by `timeout`. Contains the result of a timed wait on a `Handler<T>`.
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `fail` | `Boolean` | `true` if the thread did not finish in time |
+| `fail` | `Bool` | `true` if the thread did not finish in time |
 | `res` | `T` | The thread's return value - only valid when `fail` is `false` |
 
 ```
@@ -75,14 +83,14 @@ else:
 
 ## User-defined types (structs)
 
-See [Structs](/Floral/Types/Structs.html).
+Define a struct with `type Name = {...}`. See [Structs](/Floral/Types/Structs.html).
 
 ## Shared types
 
-Prefix any type with `$` or the word `shared` to make it a shared reference, safe to pass across threads.
+Prefix a type with the word `shared` to make it a shared reference, safe to pass across threads.
 
 ```
-def worker($Int n):
+def worker(shared Int n):
     n = n + 1
 
 def worker2(shared String msg):

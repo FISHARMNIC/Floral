@@ -24,4 +24,11 @@ myModule.worker(a, b, c)
 print(b)
 ```
 
+A variable declared earlier can be exported by name:
+
+```
+let count = 0
+export count
+```
+
 For now the following can be exported: variables, function defs, types

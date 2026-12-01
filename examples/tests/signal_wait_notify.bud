@@ -1,0 +1,19 @@
+// a thread blocked on a Signal wakes when notify is called; main keeps notifying until the thread is done
+shared Signal<Int> sig
+
+def waiter -> Int:
+    let v = sig.wait()
+    return v
+
+let h = spawn waiter()
+while(!h.done()):
+    sig.notify(42)
+    sleep_ms(5)
+let r = await h
+print(r)
+
+/*
+@@@EXPECTS@@@
+42
+@@@END@@@
+*/

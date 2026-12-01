@@ -12,10 +12,9 @@ def greet(String name):
 
 ## Parameters
 
-Each parameter is written as `Type name`. Shared parameters use `$Type` or `shared Type`:
+Each parameter is written as `Type name`. Shared parameters use `shared Type`:
 
 ```
-// or increment($Int counter)
 def increment(shared Int counter):
     counter = counter + 1
 ```

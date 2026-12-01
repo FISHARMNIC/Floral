@@ -1,0 +1,10 @@
+// reading and writing the same shared value must not deadlock
+shared s = "a"
+s = "${s}b"
+print(s)
+
+/*
+@@@EXPECTS@@@
+ab
+@@@END@@@
+*/

@@ -1,10 +1,13 @@
 import * as ast from "../parser/ast";
 import * as path from "path";
+import * as fs from "fs";
 import { DTypes } from "./DTypes";
 import { Scope, ScopeType } from "./Scope";
 import { DSError, DSWarn } from "./DSError";
 import { Generator, CheckArgumentTypes, CompareTypes, StringifyType, Unwrap } from "../generator/generator";
 import { session } from "./context";
+import { DaisyParser } from "../parser";
+import { addEnds } from "../parser/indent";
 
 export function TypeString(type: DTypes.Type, str: string, isGlobal = false): DTypes.TypedValue {
     return { name: str, type, isGlobal };
@@ -17,20 +20,46 @@ export function RemoveType(value: DTypes.TypedValue | DTypes.TypedValue[]): stri
     return value.name;
 }
 
-function unescapeString(s: string) {
-    return s
-        .replace(/\\n/g, '\n')
-        .replace(/\\t/g, '\t')
-        .replace(/\\r/g, '\r')
-        .replace(/\\\\/g, '\\')
-        .replace(/\\"/g, '"')
-        .replace(/\\'/g, "'");
-}
+const NONE: DTypes.Type = { kind: "primitive", type: DTypes.Primitive.None };
+const noneValue = (): DTypes.TypedValue => TypeString(NONE, "");
 
 export type ExportedItem =
     | { kind: 'function'; name: string; func: DTypes.Function }
     | { kind: 'variable'; name: string; varType: DTypes.Type }
     | { kind: 'type'; name: string; typeVal: DTypes.Type };
+
+// The type of a declaration without a value: `let Int x`, `shared List<Int> y`
+function typeWithoutValue(kind: ast.Declaration['kind'], varType: DTypes.Type): DTypes.Type {
+    switch (kind) {
+        case 'const': return { ...varType, const: true };
+        case 'restricted': return { ...varType, restricted: true };
+        case 'shared':
+            if (varType.wrapType === "shared") throw new DSError(`'${StringifyType(varType)}' is already a shared type, remove the 'shared' qualifier`);
+            return { ...varType, wrapType: "shared" };
+        default: return varType;
+    }
+}
+
+// The type of a declaration with a value. An explicit type wins over the value's type.
+function typeWithValue(kind: ast.Declaration['kind'], varType: DTypes.Type | undefined, valueType: DTypes.Type): DTypes.Type {
+    if (kind === 'const') {
+        const constType: DTypes.Type = { ...(varType ?? valueType), const: true };
+        if (constType.wrapType === "shared") throw new DSError(`Constant declarations do not need to be shared, as they cannot be modified`);
+        return constType;
+    }
+    if (kind === 'shared') {
+        const base = varType ?? valueType;
+        if (base.wrapType === "shared") throw new DSError(`'${StringifyType(base)}' is already a shared type, remove the 'shared' qualifier`);
+        return { ...base, wrapType: "shared" };
+    }
+    // let / restricted: an inferred shared value becomes a plain local value
+    const inferred: DTypes.Type = varType ?? { ...valueType, const: false, restricted: false };
+    const raw: DTypes.Type = !varType && inferred.wrapType === "shared" ? { ...inferred, wrapType: undefined } : inferred;
+    const base: DTypes.Type = (DTypes.isStruct(raw) || DTypes.isList(raw)) && !raw.wrapType && !raw.pureCppClass
+        ? { ...raw, wrapType: "local" }
+        : raw;
+    return kind === 'restricted' ? { ...base, restricted: true } : base;
+}
 
 export class Walker {
     private scope: Scope = new Scope();
@@ -41,96 +70,55 @@ export class Walker {
     exports: ExportedItem[] = [];
     sourceFile?: string;
 
-
     visit(node: ast.Node | ast.Program): DTypes.TypedValue {
-        if (!node) return { name: "", type: { kind: "primitive", type: DTypes.Primitive.None } };
-
-        const nodeType = 'type' in node ? node.type : 'Program';
+        if (!node) return noneValue();
         if ("line" in node && node.line) {
             session.lineNumberStack.setActive(node.line);
         }
 
-        switch (nodeType) {
-            case 'Program':
-                return this.visitProgram(node as ast.Program);
-            case 'FunctionDef':
-                return this.visitFunctionDef(node as ast.FunctionDef);
-            case 'LetStatement':
-                return this.visitLetStatement(node as ast.LetStatement);
-            case 'ReturnStatement':
-                return this.visitReturnStatement(node as ast.ReturnStatement);
-            case 'IncludeStatement': // @todo remove
-                return this.visitIncludeStatement(node as ast.IncludeStatement);
-            case 'TypeDef':
-                return this.visitTypeDef(node as ast.TypeDef);
-            case 'SharedDecl':
-                return this.visitSharedDecl(node as ast.SharedDecl);
-            case 'RestrictedDecl':
-                return this.visitRestrictedDecl(node as ast.RestrictedDecl);
-            case 'WhileStatement':
-                return this.visitWhileStatement(node as ast.WhileStatement);
-            case 'RepeatStatement':
-                return this.visitRepeatStatement(node as ast.RepeatStatement);
-            case 'IfStatement':
-                return this.visitIfStatement(node as ast.IfStatement);
-            case 'BreakStatement':
-                return this.visitBreakStatement(node as ast.BreakStatement);
-            case 'ExpressionStatement':
-                return this.visitExpressionStatement(node as ast.ExpressionStatement);
-            case 'Identifier':
-                return this.visitIdentifier(node as ast.Identifier);
-            case 'IntegerLiteral':
-                return this.visitIntegerLiteral(node as ast.IntegerLiteral);
-            case 'StringLiteral':
-                return this.visitStringLiteral(node as ast.StringLiteral);
-            case 'FloatLiteral':
-                return this.visitFloatLiteral(node as ast.FloatLiteral);
-            case 'BooleanLiteral':
-                return this.visitBooleanLiteral(node as ast.BooleanLiteral);
-            case 'MethodCall':
-                return this.visitMethodCall(node as ast.MethodCall);
-            case 'FunctionCall':
-                return this.visitFunctionCall(node as ast.FunctionCall);
-            case 'ExprCall':
-                return this.visitExprCall(node as ast.ExprCall);
-            case 'FieldAccess':
-                return this.visitFieldAccess(node as ast.FieldAccess);
-            case 'LambdaExpr':
-                return this.visitLambdaExpr(node as ast.LambdaExpr);
-            case 'BinaryOp':
-                return this.visitBinaryOp(node as ast.BinaryOp);
-            case 'SpawnExpr':
-                return this.visitSpawnExpr(node as ast.SpawnExpr);
-            case 'ConstDecl':
-                return this.visitConstDecl(node as ast.ConstDecl);
-            case 'AwaitExpr':
-                return this.visitAwaitExpr(node as ast.AwaitExpr);
-            case 'NotExpr':
-                return this.visitNotExpr(node as ast.NotExpr);
-            case 'NegExpr':
-                return this.visitNegExpr(node as ast.NegExpr);
-            case 'NoneExpr':
-                return this.visitNoneExpr(node as ast.NoneExpr);
-            case 'AssignmentExpr':
-                return this.visitAssignmentExpr(node as ast.AssignmentExpr);
-            case 'ListLiteral':
-                return this.visitListLiteral(node as ast.ListLiteral);
-            case 'IndexAccess':
-                return this.visitIndexAccess(node as ast.IndexAccess);
-            case 'StructLiteral':
-                return this.visitStructLiteral(node as ast.StructLiteral);
-            case 'InterpolatedString':
-                return this.visitInterpolatedString(node as ast.InterpolatedString);
-            case 'GroupExpr':
-                return this.visitGroupExpr(node as ast.GroupExpr);
-            case 'TypeRef':
-                return this.visitTypeRef(node as ast.TypeRef);
-            case 'ImportStatement':
-                return this.visitImportStatement(node as ast.ImportStatement);
-            case 'ExportDeclaration':
-                return this.visitExportDeclaration(node as ast.ExportDeclaration);
+        switch (node.type) {
+            case 'Program': return this.visitProgram(node);
+            case 'FunctionDef': return this.visitFunctionDef(node);
+            case 'Declaration': return this.visitDeclaration(node);
+            case 'ReturnStatement': return this.visitReturnStatement(node);
+            case 'TypeDef': return this.visitTypeDef(node);
+            case 'WhileStatement': return this.visitWhileStatement(node);
+            case 'RepeatStatement': return this.visitRepeatStatement(node);
+            case 'IfStatement': return this.visitIfStatement(node);
+            case 'TryStatement': return this.visitTryStatement(node);
+            case 'BreakStatement': return TypeString(NONE, "break;\n");
+            case 'ContinueStatement': return TypeString(NONE, "continue;\n");
+            case 'ExpressionStatement': return Generator.Statements.expressionStatement(this.visit(node.expression));
+            case 'Identifier': return this.visitIdentifier(node);
+            case 'IntegerLiteral': return Generator.Expressions.integerLiteral(node.value);
+            case 'StringLiteral': return Generator.Expressions.stringLiteral(node.value);
+            case 'FloatLiteral': return Generator.Expressions.floatLiteral(node.value);
+            case 'BooleanLiteral': return { name: node.value.toString(), type: DTypes.resolve("Bool") };
+            case 'MethodCall': return this.visitMethodCall(node);
+            case 'FunctionCall': return this.visitFunctionCall(node);
+            case 'ExprCall': return this.visitExprCall(node);
+            case 'FieldAccess': return this.visitFieldAccess(node);
+            case 'LambdaExpr': return this.visitLambdaExpr(node);
+            case 'BinaryOp': return this.visitBinaryOp(node);
+            case 'SpawnExpr': return this.visitSpawnExpr(node);
+            case 'AwaitExpr': return Generator.Expressions.await_(this.visit(node.expression));
+            case 'NotExpr': return TypeString(DTypes.resolve("Bool"), `!${Unwrap(this.visit(node.expression))}`);
+            case 'NegExpr': {
+                const expr = this.visit(node.expression);
+                return TypeString(expr.type, `-${Unwrap(expr)}`);
+            }
+            case 'NoneExpr': return noneValue();
+            case 'AssignmentExpr': return this.visitAssignmentExpr(node);
+            case 'ListLiteral': return this.visitListLiteral(node);
+            case 'GenList': return this.visitGenList(node);
+            case 'IndexAccess': return this.visitIndexAccess(node);
+            case 'StructLiteral': return this.visitStructLiteral(node);
+            case 'InterpolatedString': return this.visitInterpolatedString(node);
+            case 'GroupExpr': return { ...this.visit(node.expression), name: `(${this.visit(node.expression).name})` };
+            case 'TypeRef': return { name: '', type: DTypes.resolve(node.name) };
+            case 'ImportStatement': return this.visitImportStatement(node);
+            case 'ExportDeclaration': return this.visitExportDeclaration(node);
         }
-        return { name: "", type: { kind: "primitive", type: DTypes.Primitive.None } };
     }
 
     visitProgram(node: ast.Program): DTypes.TypedValue {
@@ -147,7 +135,7 @@ export class Walker {
                 this.executableCode += result.name;
             }
         }
-        return { name: "", type: { kind: "primitive", type: DTypes.Primitive.None } };
+        return noneValue();
     }
 
     visitFunctionDef(node: ast.FunctionDef): DTypes.TypedValue {
@@ -162,13 +150,7 @@ export class Walker {
             return { name: x.name, type: x.type };
         });
 
-        const returnType = node.returnType;
-
-        const funcinfo: DTypes.Function = {
-            name: node.name,
-            params,
-            returnType
-        };
+        const funcinfo: DTypes.Function = { name: node.name, params, returnType: node.returnType };
 
         this.scope.function_mark(node.name, funcinfo, true);
 
@@ -180,11 +162,11 @@ export class Walker {
 
         this.scope.exit();
 
-        return TypeString(returnType, code, true);
+        return TypeString(node.returnType, code, true);
     }
 
     visitReturnStatement(node: ast.ReturnStatement): DTypes.TypedValue {
-        const expr = this.visit(node.expression);
+        const expr = node.expression ? this.visit(node.expression) : noneValue();
         const fn = this.scope.findParentScope(ScopeType.Function)?.info;
         if (fn && !CompareTypes(expr.type, fn.returnType)) {
             throw new DSError(`Function '${fn.name}' declares return type '${StringifyType(fn.returnType)}' but returns '${StringifyType(expr.type)}'`);
@@ -192,46 +174,28 @@ export class Walker {
         return Generator.Statements.return_(expr);
     }
 
-    visitIncludeStatement(node: ast.IncludeStatement): DTypes.TypedValue {
-        // @todo implement include statement code generation
-        return { name: "", type: { kind: "primitive", type: DTypes.Primitive.None } };
-    }
-
     visitTypeDef(node: ast.TypeDef): DTypes.TypedValue {
-
         const props: DTypes.MarkedTypes = {};
-        node.fields.forEach(x => { // @todo cleanup TypeField vs TypedValue and refactor this function
-            // console.log("")
-            
-            // @todo FIXXXXXXXXXXX the messy handler exclusion
-            if (x.fieldType.wrapType == 'shared' && !((x.fieldType as any)?.type?.name.includes("Daisy::Threads::Handler"))) {
-                // console.log(x.fieldType)
-                // shouldnt get here but in case end up moving checking out of cst printer
+        node.fields.forEach(x => {
+            const isHandler = DTypes.isClass(x.fieldType) && x.fieldType.type.name.includes("Daisy::Threads::Handler");
+            if (x.fieldType.wrapType == 'shared' && !isHandler) {
                 throw new DSError(`Sub-types cannot be shared, instead share the wrapper type`);
             }
-            props[x.name] = x.fieldType
+            props[x.name] = x.fieldType;
         });
 
-        const newType: DTypes.Type = {
-            kind: "struct", type: {
-                name: node.name,
-                properties: props
-            }
-        }
+        const newType: DTypes.Type = { kind: "struct", type: { name: node.name, properties: props } };
 
         DTypes.declare(node.name, newType);
         this.globalCode += Generator.Types.createStruct(newType.type);
 
-        return { name: "", type: { kind: "primitive", type: DTypes.Primitive.None } };
+        return noneValue();
     }
 
     visitStructLiteral(node: ast.StructLiteral): DTypes.TypedValue {
-
-        // console.log("finding", node.structName)
         const structType = DTypes.resolve(node.structName);
-        // console.log("found", structType);
         if (structType.kind != 'struct') {
-            throw new DSError(`Type "${structType}" is not a struct`);
+            throw new DSError(`Type "${StringifyType(structType)}" is not a struct`);
         }
 
         const properties = structType.type.properties;
@@ -241,260 +205,111 @@ export class Walker {
             const value = this.visit(x.value);
 
             const expected = properties[name];
-            if(!expected)
-            {
-                throw new DSError(`Struct "${node.structName}" doesn't have a member called "${name}", or the struct doesnt exist (@todo sorry, this will be fixed)`);
+            if (!expected) {
+                throw new DSError(`Struct "${node.structName}" doesn't have a member called "${name}"`);
             }
-            // console.log("MAPPING", structType, name, value);
-
             if (!CompareTypes(expected, value.type)) {
-                throw new DSError(`Property "${name}" of struct "${node.structName}" expects an "${StringifyType(expected)}" but was given a "${StringifyType(value.type)}"`)
+                throw new DSError(`Property "${name}" of struct "${node.structName}" expects an "${StringifyType(expected)}" but was given a "${StringifyType(value.type)}"`);
             }
 
-            return { name, value }
+            return { name, value };
         });
 
-        const instanced = Generator.Types.instanceStruct(structType, mapped);
-        return instanced;
-
-        // return { name: "", type: { kind: "primitive", type: DTypes.Primitive.None } };
-    }
-
-    visitGroupExpr(node: ast.GroupExpr): DTypes.TypedValue {
-        const inner = this.visit(node.expression);
-        return { ...inner, name: `(${inner.name})` };
-    }
-
-    visitTypeRef(node: ast.TypeRef): DTypes.TypedValue {
-        return { name: '', type: DTypes.resolve(node.name) };
+        return Generator.Types.instanceStruct(structType, mapped);
     }
 
     visitInterpolatedString(node: ast.InterpolatedString): DTypes.TypedValue {
-        const builder = node.parts.map(x => typeof (x) == 'string' ? x : this.visit(x))
-
-        const res = Generator.Expressions.interpolateString(builder);
-
-        return res;
-
-        // console.log(res)
-        // process.exit()
+        const builder = node.parts.map(x => typeof x == 'string' ? x : this.visit(x));
+        return Generator.Expressions.interpolateString(builder);
     }
 
-    visitLetStatement(node: ast.LetStatement): DTypes.TypedValue {
+    visitDeclaration(node: ast.Declaration): DTypes.TypedValue {
         const atTopLevel = this.scope.inGlobalScope();
-        // const isWrapped = node.varType?.wrapped ?? false;
-
-        if (!node.value) {
-            if (!node.varType) throw new DSError(`'${node.name}' requires a type annotation when declared without a value`);
-            const finalType = node.varType;
-            const cppType = DTypes.toCpp(finalType);
-            this.scope.variable_mark({ name: node.name, type: finalType }, atTopLevel);
-            const code = `${cppType} ${node.name} = {};\n`;
-            if (atTopLevel) this.globalCode += `export ${cppType} ${node.name} = {};\n`;
-            return TypeString(finalType, atTopLevel ? "" : code, false);
-        }
-
-        const value = this.visit(node.value);
-        const inferredType = node.varType ?? { ...value.type, const: false, restricted: false };
-        const rawType = !node.varType && inferredType.wrapType === "shared"
-            ? { ...inferredType, wrapType: undefined }
-            : inferredType;
-        const finalType: DTypes.Type = (DTypes.isStruct(rawType) || DTypes.isList(rawType)) && !rawType.wrapType && !rawType.pureCppClass
-            ? { ...rawType, wrapType: "local" }
-            : rawType;
-
         if (!atTopLevel && this.scope.variable_exists_local(node.name)) {
             throw new DSError(`Variable '${node.name}' is already declared in this scope`);
         }
 
-        this.scope.variable_mark({ name: node.name, type: finalType }, atTopLevel);
-
-        if (atTopLevel) {
-            const result = Generator.Variables.declareGlobal(node.name, value, finalType);
-            if (result) {
-                this.globalCode += result.forward;
-                return TypeString(finalType, result.assign, false);
-            }
-        }
-
-        const decl = Generator.Variables.create(node.name, value, finalType);
-        return TypeString(finalType, decl.name, false);
-    }
-
-
-    visitConstDecl(node: ast.ConstDecl): DTypes.TypedValue { // @todo repeated code as let. refactor
-        const atTopLevel = this.scope.inGlobalScope();
-
         if (!node.value) {
             if (!node.varType) throw new DSError(`'${node.name}' requires a type annotation when declared without a value`);
-            const constType: DTypes.Type = { ...node.varType, const: true };
-            const cppType = DTypes.toCpp(constType);
-            this.scope.variable_mark({ name: node.name, type: constType }, atTopLevel);
-            const code = `${cppType} ${node.name} = {};\n`;
-            if (atTopLevel) this.globalCode += `export ${cppType} ${node.name} = {};\n`;
-            return TypeString(constType, atTopLevel ? "" : code, false);
+            const type = typeWithoutValue(node.kind, node.varType);
+            const cppType = DTypes.toCpp(type);
+            this.scope.variable_mark({ name: node.name, type }, atTopLevel);
+            if (atTopLevel) {
+                this.globalCode += `export ${cppType} ${node.name} = {};\n`;
+                return TypeString(type, "");
+            }
+            return TypeString(type, `${cppType} ${node.name} = {};\n`);
         }
 
-        const value = this.visit(node.value);
-        const constType: DTypes.Type = { ...(node.varType ?? value.type), const: true };
-        if (constType.wrapType === "shared") {
-            throw new DSError(`Constant declarations do not need to be shared, as they cannot be modified`);
-        }
-        this.scope.variable_mark({ name: node.name, type: constType }, atTopLevel);
+        // `let List<Int> a = []` takes its item type from the declaration
+        const emptyList = node.value.type === 'ListLiteral' && node.value.elements.length === 0 && node.varType && DTypes.isList(node.varType);
+        const value = emptyList
+            ? TypeString({ ...node.varType!, wrapType: "local" }, `${DTypes.toCpp({ ...node.varType!, wrapType: undefined })}()`)
+            : this.visit(node.value);
+        const type = typeWithValue(node.kind, node.varType, value.type);
+        this.scope.variable_mark({ name: node.name, type }, atTopLevel);
 
         if (atTopLevel) {
-            const result = Generator.Variables.declareGlobal(node.name, value, constType);
+            const result = Generator.Variables.declareGlobal(node.name, value, type);
             if (result) {
                 this.globalCode += result.forward;
-                return TypeString(constType, result.assign, false);
+                return TypeString(type, result.assign);
             }
         }
 
-        const decl = Generator.Variables.create(node.name, value);
-        return TypeString(constType, decl.name, false);
-    }
-
-    visitSharedDecl(node: ast.SharedDecl): DTypes.TypedValue {
-        const atTopLevel = this.scope.inGlobalScope();
-
-        if (!node.value) {
-            if (!node.varType) throw new DSError(`'${node.name}' requires a type annotation when declared without a value`);
-            const baseType = node.varType;
-            if (baseType.wrapType === "shared") throw new DSError(`'${StringifyType(baseType)}' is already a shared type, remove the 'shared' qualifier`);
-            const wrappedType: DTypes.Type = { ...baseType, wrapType: "shared" };
-            const cppType = DTypes.toCpp(wrappedType);
-            this.scope.variable_mark({ name: node.name, type: wrappedType }, atTopLevel);
-            if (atTopLevel) this.globalCode += `export ${cppType} ${node.name} = {};\n`;
-            const code = `${cppType} ${node.name} = {};\n`;
-            return TypeString(wrappedType, atTopLevel ? "" : code, false);
-        }
-
-        const value = this.visit(node.value);
-        const baseType = node.varType ?? value.type;
-        if (baseType.wrapType === "shared") {
-            throw new DSError(`'${StringifyType(baseType)}' is already a shared type, remove the 'shared' qualifier`);
-        }
-
-        const wrappedType: DTypes.Type = { ...baseType, wrapType: "shared" };
-        this.scope.variable_mark({ name: node.name, type: wrappedType }, atTopLevel);
-
-        if (atTopLevel) {
-            const result = Generator.Variables.declareGlobal(node.name, value, wrappedType);
-            if (result) {
-                this.globalCode += result.forward;
-                return TypeString(wrappedType, result.assign, false);
-            }
-        }
-
-        const decl = Generator.Variables.create(node.name, value, wrappedType);
-        return TypeString(wrappedType, decl.name, false);
-    }
-
-    visitRestrictedDecl(node: ast.RestrictedDecl): DTypes.TypedValue {
-        const atTopLevel = this.scope.inGlobalScope();
-
-        if (!node.value) {
-            if (!node.varType) throw new DSError(`'${node.name}' requires a type annotation when declared without a value`);
-            const finalType: DTypes.Type = { ...node.varType, restricted: true };
-            const cppType = DTypes.toCpp(finalType);
-            this.scope.variable_mark({ name: node.name, type: finalType }, atTopLevel);
-            const code = `${cppType} ${node.name} = {};\n`;
-            if (atTopLevel) this.globalCode += `export ${cppType} ${node.name} = {};\n`;
-            return TypeString(finalType, atTopLevel ? "" : code, false);
-        }
-
-        const value = this.visit(node.value);
-        const inferredType = node.varType ?? { ...value.type, const: false };
-        const rawType = !node.varType && inferredType.wrapType === "shared"
-            ? { ...inferredType, wrapType: undefined }
-            : inferredType;
-        const baseType: DTypes.Type = (DTypes.isStruct(rawType) || DTypes.isList(rawType)) && !rawType.wrapType && !rawType.pureCppClass
-            ? { ...rawType, wrapType: "local" }
-            : rawType;
-        const finalType: DTypes.Type = { ...baseType, restricted: true };
-
-        if (!atTopLevel && this.scope.variable_exists_local(node.name)) {
-            throw new DSError(`Variable '${node.name}' is already declared in this scope`);
-        }
-
-        this.scope.variable_mark({ name: node.name, type: finalType }, atTopLevel);
-
-        if (atTopLevel) {
-            const result = Generator.Variables.declareGlobal(node.name, value, finalType);
-            if (result) {
-                this.globalCode += result.forward;
-                return TypeString(finalType, result.assign, false);
-            }
-        }
-
-        const decl = Generator.Variables.create(node.name, value, finalType);
-        return TypeString(finalType, decl.name, false);
+        return TypeString(type, Generator.Variables.create(node.name, value, type).name);
     }
 
     visitWhileStatement(node: ast.WhileStatement): DTypes.TypedValue {
         const condition = this.visit(node.condition);
         this.scope.enter(ScopeType.While);
-        let body = "";
-        for (const stmt of node.body) {
-            body += this.visit(stmt).name;
-        }
+        const body = node.body.map(stmt => this.visit(stmt).name).join("");
         this.scope.exit();
         return Generator.Statements.while_(condition, body);
     }
 
     visitRepeatStatement(node: ast.RepeatStatement): DTypes.TypedValue {
         const times = this.visit(node.times);
+        const start = node.start ? Unwrap(this.visit(node.start)) : "0";
         this.scope.enter(ScopeType.While);
         this.scope.variable_mark({ name: node.counter, type: DTypes.resolve("Integer") });
-        let body = "";
-        for (const stmt of node.body) {
-            body += this.visit(stmt).name;
-        }
+        const body = node.body.map(stmt => this.visit(stmt).name).join("");
         this.scope.exit();
-        const code = `for (Daisy::Integer ${node.counter} = 0; ${node.counter} < ${Unwrap(times)}; ${node.counter}++) {\n${body}}\n`;
-        return TypeString({ kind: "primitive", type: DTypes.Primitive.None }, code);
+        const c = node.counter;
+        return TypeString(NONE, `for (Daisy::Integer ${c} = ${start}; ${c} < ${Unwrap(times)}; ${c}++) {\n${body}}\n`);
     }
 
     visitIfStatement(node: ast.IfStatement): DTypes.TypedValue {
         const condition = this.visit(node.condition);
-        this.scope.enter(ScopeType.If);
-        let thenBody = "";
-        for (const stmt of node.thenBranch) {
-            thenBody += this.visit(stmt).name;
-        }
-        this.scope.exit();
-
-        const elifBranches = node.elifBranches.map(elifBranch => {
-            const elifCondition = this.visit(elifBranch.condition);
+        const block = (stmts: ast.Statement[]) => {
             this.scope.enter(ScopeType.If);
-            let elifBody = "";
-            for (const stmt of elifBranch.body) {
-                elifBody += this.visit(stmt).name;
-            }
+            const code = stmts.map(stmt => this.visit(stmt).name).join("");
             this.scope.exit();
-            return { condition: elifCondition, body: elifBody };
-        });
+            return code;
+        };
 
-        let elseBody: string | undefined;
-        if (node.elseBranch) {
-            this.scope.enter(ScopeType.If);
-            elseBody = "";
-            for (const stmt of node.elseBranch) {
-                elseBody += this.visit(stmt).name;
-            }
-            this.scope.exit();
-        }
+        const thenBody = block(node.thenBranch);
+        const elifBranches = node.elifBranches.map(branch => ({
+            condition: this.visit(branch.condition),
+            body: block(branch.body),
+        }));
+        const elseBody = node.elseBranch ? block(node.elseBranch) : undefined;
 
         return Generator.Statements.if_(condition, thenBody, elifBranches, elseBody);
     }
 
-    visitBreakStatement(node: ast.BreakStatement): DTypes.TypedValue {
-        return Generator.Statements.break_();
-    }
+    visitTryStatement(node: ast.TryStatement): DTypes.TypedValue {
+        this.scope.enter(ScopeType.If);
+        const body = node.body.map(stmt => this.visit(stmt).name).join("");
+        this.scope.exit();
 
-    visitExpressionStatement(node: ast.ExpressionStatement): DTypes.TypedValue {
-        const expr = this.visit(node.expression);
-        return Generator.Statements.expressionStatement(expr);
+        this.scope.enter(ScopeType.If);
+        this.scope.variable_mark({ name: node.errorName, type: DTypes.resolve("String") });
+        const handler = node.handler.map(stmt => this.visit(stmt).name).join("");
+        this.scope.exit();
+
+        // Thread cancellation must not be caught, it has to unwind the thread
+        return TypeString(NONE, `try {\n${body}} catch (const Daisy::_CancelledException&) {\nthrow;\n} catch (const std::exception& __e) {\nDaisy::String ${node.errorName} = __e.what();\n${handler}}\n`);
     }
 
     visitIdentifier(node: ast.Identifier): DTypes.TypedValue {
@@ -510,35 +325,13 @@ export class Walker {
         }
         const type = this.scope.variable_find(node.name);
         if (this.scope.findParentScope(ScopeType.Function) && this.scope.variable_resolvesFromGlobal(node.name) && type.wrapType != "shared" && !type.const && !type.restricted) {
-            // console.log(this.scope.findParentScope(ScopeType.Function))
             DSWarn(`function accesses unshared global variable '${node.name}', consider using 'shared', 'const', or 'restricted' for thread safety`);
         }
         return { name: node.name, type };
     }
 
-    visitIntegerLiteral(node: ast.IntegerLiteral): DTypes.TypedValue {
-        return Generator.Expressions.integerLiteral(node.value);
-    }
-
-    visitStringLiteral(node: ast.StringLiteral): DTypes.TypedValue {
-        return Generator.Expressions.stringLiteral(node.value);
-    }
-
-    visitFloatLiteral(node: ast.FloatLiteral): DTypes.TypedValue {
-        return Generator.Expressions.floatLiteral(node.value);
-    }
-
-    visitBooleanLiteral(node: ast.BooleanLiteral): DTypes.TypedValue {
-        return { name: node.value.toString(), type: { kind: "primitive", type: DTypes.Primitive.Bool } };
-    }
-
     visitMethodCall(node: ast.MethodCall): DTypes.TypedValue {
-        // if((node.args as any).field == "SDL_QUIT")
-        // {
-        //     console.log(node)
-        // }
         const object = this.visit(node.object);
-
         const args = node.args.map(arg => this.visit(arg));
 
         // Validate lambda param type against list item type
@@ -553,7 +346,7 @@ export class Walker {
             }
         }
 
-        if (!DTypes.isClass(object.type)) { // @todo clean this mess up
+        if (!DTypes.isClass(object.type)) {
             if (DTypes.isPrimitive(object.type) || DTypes.isList(object.type)) {
                 const pm = DTypes.getPseudomethods(object.type);
                 if (!pm || !pm[node.method]) {
@@ -574,10 +367,11 @@ export class Walker {
                 }
                 const minParams = methodDef.minParams ?? methodDef.params.length;
                 const maxParams = methodDef.params.length;
-                const selfObject = { ...object, name: Unwrap(object) };
-                args.unshift(selfObject);
+                // A shared receiver is handed to the builtin under its lock (see Generator.Expressions.methodCall)
+                const isShared = object.type.wrapType === "shared";
+                args.unshift({ ...object, name: isShared ? "__self" : Unwrap(object) });
                 if (args.length < minParams || args.length > maxParams) {
-                    throw new Error(`Pseudo '${node.method}' expects ${minParams === maxParams ? minParams : `${minParams}-${maxParams}`} arguments, got ${args.length}`);
+                    throw new DSError(`'${node.method}' expects ${minParams === maxParams ? minParams : `${minParams}-${maxParams}`} arguments, got ${args.length - 1}`);
                 }
                 CheckArgumentTypes(args, methodDef.params, node.method);
                 return Generator.Expressions.methodCall(object, methodDef, args, methodDef);
@@ -590,7 +384,7 @@ export class Walker {
                 const fieldType = DTypes.getProperties(structType)[node.method];
                 if (fieldType && DTypes.isFunction(fieldType)) {
                     const argsStr = (RemoveType(args) as string[]).join(", ");
-                    return TypeString(fieldType.type.returnType, `${object.name}.${node.method}(${argsStr})`);
+                    return TypeString(fieldType.type.returnType, `${Unwrap(object)}.${node.method}(${argsStr})`);
                 }
             }
             throw new DSError(`Cannot call method "${node.method}" on non-class type "${StringifyType(object.type)}"`);
@@ -622,15 +416,12 @@ export class Walker {
             if (node.args.length != 1 || node.args[0].type != 'StringLiteral') {
                 throw new DSError(`cppInclude() expects a single string literal argument`);
             }
-            const relPath = unescapeString((node.args[0] as ast.StringLiteral).value);
-            const src = path.resolve(relPath);
-            const basename = path.basename(src);
-            this.localIncludes.push({ src, basename });
+            const src = path.resolve(unescapeString((node.args[0] as ast.StringLiteral).value));
+            this.localIncludes.push({ src, basename: path.basename(src) });
             this.includeCode += `#include "${src}"\n`;
-            return { name: "", type: { kind: "primitive", type: DTypes.Primitive.None } };
+            return noneValue();
         }
         else if (node.name == 'cpp') {
-            // console.log("HIIII", node.args[0])
             if (node.args.length == 2) {
                 const returnType = this.visit(node.args[0]).type;
                 const expr = unescapeString((node.args[1] as ast.StringLiteral).value);
@@ -640,44 +431,32 @@ export class Walker {
                 throw new DSError(`cpp() expects a string literal, or a return type followed by a string literal`);
             }
             const s = unescapeString((node.args[0] as ast.StringLiteral).value) + "\n";
-            if(this.scope.inGlobalScope())
-            {
+            if (this.scope.inGlobalScope()) {
                 this.includeCode += s;
-            }
-            else
-            {
+            } else {
                 this.executableCode += s;
             }
-            return { name: "", type: { kind: "primitive", type: DTypes.Primitive.None } };
+            return noneValue();
         }
         else if (node.name == 'cppCall') {
-            if(node.args.length < 2)
-            {
-                throw new DSError("cppCall needs at least two parameters (return type, then function name)")
+            if (node.args.length < 2) {
+                throw new DSError("cppCall needs at least two parameters (return type, then function name)");
             }
-
             const func: DTypes.Function = {
                 returnType: this.visit(node.args[0]).type,
                 cname: (node.args[1] as ast.StringLiteral).value,
                 params: [],
                 name: ""
-            } 
-
-            return Generator.Functions.call(func, node.args.slice(2).map(x =>this.visit(x)));
+            };
+            return Generator.Functions.call(func, node.args.slice(2).map(x => this.visit(x)));
         }
-        else if(node.name == 'cppIdentifier') {
-            if (node.args.length == 2) {
-                const type = this.visit(node.args[0]).type;
-                const name = unescapeString((node.args[1] as ast.StringLiteral).value);
-                 this.scope.variable_mark({name,type});
-                 this.exports.push({ kind: 'variable', name, varType: type }); // @todo shouldnt always export but for now
-                //  return { name, type };
-                return { name: "", type: { kind: "primitive", type: DTypes.Primitive.None } };
-            }
-            else
-            {
-                throw new DSError("Bad arguments")
-            }
+        else if (node.name == 'cppIdentifier') {
+            if (node.args.length != 2) throw new DSError("Bad arguments");
+            const type = this.visit(node.args[0]).type;
+            const name = unescapeString((node.args[1] as ast.StringLiteral).value);
+            this.scope.variable_mark({ name, type });
+            this.exports.push({ kind: 'variable', name, varType: type }); // @todo shouldnt always export but for now
+            return noneValue();
         }
 
         const func = this.scope.function_find(node.name);
@@ -739,56 +518,50 @@ export class Walker {
     }
 
     // Resolves any call-expression node to its function definition + evaluated args.
-    // Handles FunctionCall, MethodCall (class methods and pseudomethods), and any
-    // future call-shaped nodes - so callers like visitSpawnExpr stay generic.
-    private resolveCallTarget(node: ast.Expression, line?: number): { func: DTypes.Function; args: DTypes.TypedValue[] } {
+    private resolveCallTarget(node: ast.Expression): { func: DTypes.Function; args: DTypes.TypedValue[] } {
         if (node.type === 'FunctionCall') {
-            const n = node as ast.FunctionCall;
-            const func = this.scope.function_find(n.name);
-            const args = n.args.map(arg => this.visit(arg));
+            const func = this.scope.function_find(node.name);
+            const args = node.args.map(arg => this.visit(arg));
             return { func, args };
         }
 
         if (node.type === 'MethodCall') {
-            const n = node as ast.MethodCall;
-            const object = this.visit(n.object);
-            const args = n.args.map(arg => this.visit(arg));
+            const object = this.visit(node.object);
+            const args = node.args.map(arg => this.visit(arg));
 
             if (DTypes.isClass(object.type)) {
-                const methodDef = object.type.type.methods?.[n.method];
-                if (!methodDef) throw new DSError(`Method '${n.method}' not found on '${object.type.type.name}'`, line);
+                const methodDef = object.type.type.methods?.[node.method];
+                if (!methodDef) throw new DSError(`Method '${node.method}' not found on '${object.type.type.name}'`);
                 return { func: methodDef, args };
             }
 
-            // Callable field: struct field whose type is Function<...>
             if (DTypes.isStruct(object.type)) {
                 let structType = object.type;
                 if (Object.keys(structType.type.properties).length === 0)
                     structType = DTypes.resolve(structType.type.name) as typeof structType;
-                const fieldType = DTypes.getProperties(structType)[n.method];
+                const fieldType = DTypes.getProperties(structType)[node.method];
                 if (fieldType && DTypes.isFunction(fieldType)) {
                     const syntheticFunc: DTypes.Function = {
                         ...fieldType.type,
-                        cname: `${object.name}.${n.method}`,
-                        name: `${object.name}.${n.method}`,
+                        cname: `${object.name}.${node.method}`,
+                        name: `${object.name}.${node.method}`,
                     };
                     return { func: syntheticFunc, args };
                 }
             }
 
             const pm = DTypes.getPseudomethods(object.type);
-            const methodDef = pm?.[n.method];
-            if (!methodDef) throw new DSError(`Pseudomethod '${n.method}' not found on '${StringifyType(object.type)}'`, line);
+            const methodDef = pm?.[node.method];
+            if (!methodDef) throw new DSError(`Pseudomethod '${node.method}' not found on '${StringifyType(object.type)}'`);
             return { func: methodDef, args: [object, ...args] };
         }
 
         if (node.type === 'ExprCall') {
-            const n = node as ast.ExprCall;
-            const callee = this.visit(n.callee);
-            const args = n.args.map(arg => this.visit(arg));
+            const callee = this.visit(node.callee);
+            const args = node.args.map(arg => this.visit(arg));
 
             if (!DTypes.isFunction(callee.type)) {
-                throw new DSError(`Cannot spawn non-function value of type '${StringifyType(callee.type)}'`, line);
+                throw new DSError(`Cannot spawn non-function value of type '${StringifyType(callee.type)}'`);
             }
 
             const syntheticFunc: DTypes.Function = {
@@ -799,7 +572,7 @@ export class Walker {
             return { func: syntheticFunc, args };
         }
 
-        throw new DSError("Spawn requires a call expression", line);
+        throw new DSError("Spawn requires a call expression");
     }
 
     visitSpawnExpr(node: ast.SpawnExpr): DTypes.TypedValue {
@@ -815,105 +588,70 @@ export class Walker {
         return Generator.Functions.spawn(func, args);
     }
 
-    visitAwaitExpr(node: ast.AwaitExpr): DTypes.TypedValue {
-        const expr = this.visit(node.expression);
-        return Generator.Expressions.await_(expr);
-    }
-
-    visitNotExpr(node: ast.NotExpr): DTypes.TypedValue {
-        const expr = this.visit(node.expression);
-        return { name: `!${expr.name}`, type: DTypes.resolve('Bool') };
-    }
-
-    visitNegExpr(node: ast.NegExpr): DTypes.TypedValue {
-        const expr = this.visit(node.expression);
-        return { name: `-${expr.name}`, type: expr.type };
-    }
-
-    visitNoneExpr(node: ast.NoneExpr): DTypes.TypedValue {
-        // @todo implement none expression code generation
-        return { name: "", type: { kind: "primitive", type: DTypes.Primitive.None } };
-    }
-
-
     visitFieldAccess(node: ast.FieldAccess, setterValue?: DTypes.TypedValue): DTypes.TypedValue {
         const rawObject = this.visit(node.object);
         const field = node.field;
 
         // Re-resolve struct types - the AST may hold a forward-reference with empty properties
-        // from CSTPrinter time (before visitTypeDef ran and called DTypes.declare).
+        // from parse time (before visitTypeDef ran and called DTypes.declare).
         let objectType = rawObject.type;
-        // Only re-resolve forward references (empty properties). Generic structs like
-        // TimeoutResponse<T> already have properties populated at instantiation time.
         if (DTypes.isStruct(objectType) && Object.keys(objectType.type.properties).length === 0) {
             const fresh = DTypes.resolve(objectType.type.name);
             objectType = { ...fresh, wrapType: objectType.wrapType };
         }
         const object = { ...rawObject, type: objectType };
 
-        // console.log(object.type)
-
         const properties = DTypes.getProperties(object.type);
 
-        // console.log(object);
         if (!(field in properties)) {
-            throw new DSError(`Field "${field}" does not exist on type "${(object as any)?.type?.type?.name}"`); // @todo cleanup, but should be safeish
+            throw new DSError(`Field "${field}" does not exist on type "${StringifyType(object.type)}"`);
         }
 
         const found = properties[field];
+
+        // A module's variables are C++ globals, so `m.name` is just `name`
+        if (DTypes.isClass(object.type) && object.type.type.isNamespace && !setterValue) return TypeString(found, field);
 
         if (setterValue && object.type.const) {
             throw new DSError(`Cannot mutate field '${field}' of const '${object.name}'`);
         }
 
         if (setterValue && !CompareTypes(setterValue.type, found)) {
-            throw new DSError(`Array expects type "${DTypes.toCpp(found)}" but setting with type "${DTypes.toCpp(setterValue.type)}"`);
+            throw new DSError(`Field "${field}" expects type "${StringifyType(found)}" but was given "${StringifyType(setterValue.type)}"`);
         }
 
-        const res = Generator.Expressions.propertyAccess(object, field, found, setterValue);
-        // console.log(res)
-        // process.exit()
-
-        return res;
+        return Generator.Expressions.propertyAccess(object, field, found, setterValue);
     }
 
     visitIndexAccess(node: ast.IndexAccess, setterValue?: DTypes.TypedValue): DTypes.TypedValue {
         const object = this.visit(node.object);
         const index = this.visit(node.index);
 
-        // console.log(object, "AAAAOIAKAO", index)
-
         if (!DTypes.isList(object.type)) {
-            throw new DSError(`"${object}" is of type "${object.type}", and is not a list`);
+            throw new DSError(`"${object.name}" is of type "${StringifyType(object.type)}", and is not a list`);
         }
 
         if (!DTypes.isInteger(index.type)) {
-            throw new DSError(`"${index} is of type "${index.type}", is not an Integer, and cannot be used to index`);
+            throw new DSError(`Index is of type "${StringifyType(index.type)}", but must be an Integer`);
         }
 
         const itemType = object.type.type.itemType;
 
-        // if (setterValue && object.type.const) {
-        //     throw new DSError(`Cannot mutate index of const '${object.name}'`);
-        // }
-
         if (setterValue && !CompareTypes(setterValue.type, itemType)) {
-            throw new DSError(`Array expects type "${DTypes.toCpp(itemType)}" but setting with type "${DTypes.toCpp(setterValue.type)}"`);
+            throw new DSError(`List expects type "${StringifyType(itemType)}" but setting with type "${StringifyType(setterValue.type)}"`);
         }
 
         return Generator.Expressions.arrayIndex(object, itemType, index, setterValue);
-
-        // process.exit()
     }
 
     visitListLiteral(node: ast.ListLiteral): DTypes.TypedValue {
+        if (node.elements.length === 0) {
+            throw new DSError(`An empty list needs a type, e.g. let List<Integer> a = []`);
+        }
         const entries = node.elements.map(arg => this.visit(arg));
 
         const referenceType = entries[0].type;
-
-        const foundDifferent = entries.findIndex(x => {
-            return !CompareTypes(x.type, referenceType)
-        });
+        const foundDifferent = entries.findIndex(x => !CompareTypes(x.type, referenceType));
         if (foundDifferent != -1) {
             throw new DSError(`Entry number [${foundDifferent}] is of type "${StringifyType(entries[foundDifferent].type)}" but expected a "${StringifyType(referenceType)}"`);
         }
@@ -921,116 +659,113 @@ export class Walker {
         return Generator.Expressions.arrayLiteral(entries);
     }
 
+    visitGenList(node: ast.GenList): DTypes.TypedValue {
+        const size = this.visit(node.size);
+        return Generator.Expressions.genList(node.itemType, Unwrap(size));
+    }
+
     visitAssignmentExpr(node: ast.AssignmentExpr): DTypes.TypedValue {
         const value = this.visit(node.value);
-
-        let targetName: string;
-        let varType: DTypes.Type;
 
         if (node.target.type === 'IndexAccess') {
             return this.visitIndexAccess(node.target, value);
         }
 
         if (node.target.type === 'FieldAccess') {
-            // @todo implement field assignment code generation
-            return this.visitFieldAccess(node.target, value)
-            // return { name: "", type: { kind: "primitive", type: DTypes.Primitive.None } };
+            return this.visitFieldAccess(node.target, value);
         }
 
-        else {
-            targetName = node.target.name;
-            varType = this.scope.variable_find(targetName);
-            if (varType.const) {
-                throw new DSError(`Cannot modify constant '${targetName}'`);
-            }
-            if (varType.restricted && this.scope.findParentScope(ScopeType.Function)) {
-                throw new DSError(`Cannot modify restricted variable '${targetName}' inside a function`);
-            }
+        const targetName = node.target.name;
+        const varType = this.scope.variable_find(targetName);
+        if (varType.const) {
+            throw new DSError(`Cannot modify constant '${targetName}'`);
+        }
+        if (varType.restricted && this.scope.findParentScope(ScopeType.Function)) {
+            throw new DSError(`Cannot modify restricted variable '${targetName}' inside a function`);
         }
 
         if (!CompareTypes(value.type, varType)) {
-            throw new DSError(`Cannot assign ${StringifyType(value.type)} to variable '${node.target.name}' of type ${StringifyType(varType)}`);
+            throw new DSError(`Cannot assign ${StringifyType(value.type)} to variable '${targetName}' of type ${StringifyType(varType)}`);
         }
 
-        return Generator.Statements.assignment(node.target.name, value, varType);
+        return Generator.Statements.assignment(targetName, value, varType);
     }
 
     visitExportDeclaration(node: ast.ExportDeclaration): DTypes.TypedValue {
-
-        if(!this.scope.inGlobalScope())
-        {
-            throw new DSError(`Cannot export a something in a local scope`)
+        if (!this.scope.inGlobalScope()) {
+            throw new DSError(`Cannot export a something in a local scope`);
         }
 
-        const result = this.visit(node.declaration);
+        const declaration = node.declaration;
+        if (declaration.type === 'Identifier') {
+            // `export bob` exports a variable that was declared earlier
+            this.exports.push({ kind: 'variable', name: declaration.name, varType: this.scope.variable_find(declaration.name) });
+            return noneValue();
+        }
 
-        switch (node.declaration.type) {
-            case 'FunctionDef': {
-                const func = this.scope.function_find(node.declaration.name);
-                this.exports.push({ kind: 'function', name: node.declaration.name, func });
+        const result = this.visit(declaration);
+
+        switch (declaration.type) {
+            case 'FunctionDef':
+                this.exports.push({ kind: 'function', name: declaration.name, func: this.scope.function_find(declaration.name) });
                 break;
-            }
-            case 'LetStatement':
-            case 'ConstDecl':
-            case 'SharedDecl': {
-                const varType = this.scope.variable_find(node.declaration.name);
-                this.exports.push({ kind: 'variable', name: node.declaration.name, varType });
+            case 'Declaration':
+                this.exports.push({ kind: 'variable', name: declaration.name, varType: this.scope.variable_find(declaration.name) });
                 break;
-            }
-            case 'TypeDef': {
-                const typeVal = DTypes.resolve(node.declaration.name);
-                this.exports.push({ kind: 'type', name: node.declaration.name, typeVal });
+            case 'TypeDef':
+                this.exports.push({ kind: 'type', name: declaration.name, typeVal: DTypes.resolve(declaration.name) });
                 break;
-            }
         }
 
         return result;
     }
 
+    // Modules imported with a cycle are skipped, not followed forever
+    private importing = new Set<string>();
+
     visitImportStatement(node: ast.ImportStatement): DTypes.TypedValue {
-        const importPath = require('path').resolve(
-            require('path').dirname(this.sourceFile ?? ''),
+        const importPath = path.resolve(
+            path.dirname(this.sourceFile ?? ''),
             node.path.endsWith('.bud') ? node.path : node.path + '.bud'
         );
 
         let imported: Walker;
         if (session.importCache.has(importPath)) {
+            imported = session.importCache.get(importPath);
+        } else if (this.importing.has(importPath)) {
             DSWarn(`Circular import of "${importPath}". SKIPPING!`);
             return TypeString(DTypes.resolve("None"), "");
         } else {
-            const fs = require('fs');
-            const { DaisyParser } = require('../parser');
-            const { addEnds } = require('../parser/indent');
-
             let contents: string;
             try {
                 contents = fs.readFileSync(importPath, 'utf-8');
             }
-            catch (e) {
+            catch {
                 throw new DSError(`Could not open file "${importPath}"`);
             }
 
             const processedLines = addEnds(contents);
-            const source = processedLines.map((l: any) => l.content).join('\n');
-            const lineMap = processedLines.map((l: any) => l.lineNumber);
+            const source = processedLines.map(l => l.content).join('\n');
+            const lineMap = processedLines.map(l => l.lineNumber);
             const moduleAst = new DaisyParser().parse(source, lineMap);
 
-            session.inputFileStack.enter(importPath); // @todo cleanup
+            session.inputFileStack.enter(importPath);
             session.lineNumberStack.enter(1);
             imported = new Walker();
             imported.sourceFile = importPath;
+            this.importing.add(importPath);
             imported.visit(moduleAst);
+            this.importing.delete(importPath);
             session.inputFileStack.exit();
             session.lineNumberStack.exit();
 
             session.importCache.set(importPath, imported);
         }
 
-        // @todo maybe compile seperatley? slower but more correct. whole reason I switched to modules
-
         this.globalCode += imported.globalCode;
         this.executableCode += imported.executableCode;
         this.includeCode += imported.includeCode;
+        this.localIncludes.push(...imported.localIncludes);
 
         // build namespace
         const methods: DTypes.MarkedFunctions = {};
@@ -1047,9 +782,19 @@ export class Walker {
             }
         }
 
-        const nsType: DTypes.Type = { kind: 'class', type: { name: node.namespace, properties, methods }, const: true };
+        const nsType: DTypes.Type = { kind: 'class', type: { name: node.namespace, properties, methods, isNamespace: true }, const: true };
         this.scope.variable_mark({ name: node.namespace, type: nsType });
 
-        return TypeString(DTypes.resolve("None"), "");
+        return noneValue();
     }
+}
+
+function unescapeString(s: string): string {
+    return s
+        .replace(/\\n/g, '\n')
+        .replace(/\\t/g, '\t')
+        .replace(/\\r/g, '\r')
+        .replace(/\\\\/g, '\\')
+        .replace(/\\"/g, '"')
+        .replace(/\\'/g, "'");
 }

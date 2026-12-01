@@ -1,0 +1,15 @@
+// map and reduce with explicitly typed lambdas, then join on strings
+let nums = [1, 2, 3, 4]
+let doubled = nums.map(lambda(Int x) -> Int: x * 2)
+let sum = nums.reduce(lambda(Int acc, Int x) -> Int: acc + x)
+print(sum)
+print(doubled.map(lambda(Int x) -> String: x.toString()).join(" "))
+print(["a", "b", "c"].join(", "))
+
+/*
+@@@EXPECTS@@@
+10
+2 4 6 8
+a, b, c
+@@@END@@@
+*/
