@@ -35,7 +35,7 @@ export namespace DTypes {
 
     // wrapped: true means this value requires ->get() to read
     // typeParam: a generic class's type parameter. typeArgs/retype: how to rebuild a generic type with other arguments
-    export type Type = TypeBase & { wrapType?: undefined | "shared" | "local", pureCppClass?: boolean, const?: boolean, restricted?: boolean, autoCasts?: Type[], typeParam?: TypeParam, typeArgs?: Type[], retype?: (args: Type[]) => Type };
+    export type Type = TypeBase & { wrapType?: undefined | "shared" | "local", pureCppClass?: boolean, const?: boolean, restricted?: boolean, unsafe?: boolean, autoCasts?: Type[], typeParam?: TypeParam, typeArgs?: Type[], retype?: (args: Type[]) => Type };
 
     // needsNonClass: some generic declares `shared T x` without a value, which a class object cannot fill
     export type TypeParam = { name: string, pack: boolean, needsNonClass?: boolean };
@@ -722,7 +722,9 @@ export namespace DTypes {
     }
 
     export function toCppTypedValue(value: TypedValue, reference: boolean = false): string {
-        return `${value.type.const ? "const " : ""}${toCpp(value.type)}${reference? "&" : ""} ${value.name}`;
+        // an unsafe parameter is the caller's own handle
+        // shortcut: dangles if the argument is a list item and that list is resized during the call, pass the handle by value if that bites
+        return `${value.type.const ? "const " : ""}${toCpp(value.type)}${reference || value.type.unsafe ? "&" : ""} ${value.name}`;
     }
 
     export function getPseudomethods(type: Type): MarkedFunctions | undefined {

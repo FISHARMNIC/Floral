@@ -3,7 +3,7 @@ import * as path from "path";
 import { DTypes } from "./DTypes";
 import { Scope, ScopeType, CHILDREN_PENDING, PARENT_METHODS } from "./Scope";
 import { DSError, DSWarn } from "./DSError";
-import { Generator, CheckArgumentTypes, CompareTypes, StringifyType, Unwrap, Detach, DetachArgs, Plain, PlainArgs, isNested, Widen, rejectFuture } from "../generator/generator";
+import { Generator, CheckArgumentTypes, CompareTypes, StringifyType, Unwrap, Detach, DetachArgs, CallArgs, Plain, isNested, Widen, rejectFuture } from "../generator/generator";
 import { session } from "./context";
 import { activeSourceCode, setActiveSourceCode, ProcessedLine } from "../parser/indent";
 
@@ -31,6 +31,7 @@ function typeWithoutValue(kind: ast.Declaration['kind'], varType: DTypes.Type): 
     switch (kind) {
         case 'const': return { ...varType, const: true };
         case 'restricted': return { ...varType, restricted: true };
+        case 'unsafe': return asUnsafe(varType);
         case 'shared':
             if (varType.wrapType === "shared") throw new DSError(`'${StringifyType(varType)}' is already a shared type, remove the 'shared' qualifier`);
             return { ...varType, wrapType: "shared" };
@@ -45,10 +46,15 @@ function asLocal(type: DTypes.Type): DTypes.Type {
         : type;
 }
 
+function asUnsafe(type: DTypes.Type): DTypes.Type {
+    if (!isNested(type) || type.wrapType === "shared") throw new DSError(`'unsafe' is only for lists and structs, not '${StringifyType(type)}'`);
+    return asLocal({ ...type, unsafe: true });
+}
+
 // The type of a declaration with a value. An explicit type wins over the value's type.
 function typeWithValue(kind: ast.Declaration['kind'], varType: DTypes.Type | undefined, valueType: DTypes.Type): DTypes.Type {
     if (kind === 'const') {
-        const constType: DTypes.Type = { ...(varType ?? valueType), const: true };
+        const constType: DTypes.Type = { ...(varType ?? valueType), const: true, unsafe: false };
         if (constType.wrapType === "shared") throw new DSError(`Constant declarations do not need to be shared, as they cannot be modified`);
         return asLocal(constType);
     }
@@ -57,10 +63,11 @@ function typeWithValue(kind: ast.Declaration['kind'], varType: DTypes.Type | und
         if (base.wrapType === "shared") throw new DSError(`'${StringifyType(base)}' is already a shared type, remove the 'shared' qualifier`);
         return { ...base, wrapType: "shared" };
     }
-    // let / restricted: an inferred shared value becomes a plain local value
-    const inferred: DTypes.Type = varType ?? { ...valueType, const: false, restricted: false };
+    // let / restricted / unsafe: an inferred shared value becomes a plain local value
+    const inferred: DTypes.Type = varType ?? { ...valueType, const: false, restricted: false, unsafe: false };
     const raw: DTypes.Type = !varType && inferred.wrapType === "shared" ? { ...inferred, wrapType: undefined } : inferred;
     const base = asLocal(raw);
+    if (kind === 'unsafe') return asUnsafe(base);
     return kind === 'restricted' ? { ...base, restricted: true } : base;
 }
 
@@ -75,14 +82,16 @@ function checkNotMain(name: string) {
     if (name === "main") throw new DSError(`'main' is reserved for the program's entry point (top level code), choose another name`);
 }
 
-// A list or struct reached through a const value is const too
-function inheritConst(parent: DTypes.Type, child: DTypes.Type): DTypes.Type {
-    return parent.const && (DTypes.isList(child) || DTypes.isStruct(child)) ? { ...child, const: true } : child;
+// A list or struct reached through a const, restricted or unsafe value is that too
+function inherit(parent: DTypes.Type, child: DTypes.Type): DTypes.Type {
+    if (!(DTypes.isList(child) || DTypes.isStruct(child))) return child;
+    const { const: _const, restricted, unsafe } = parent;
+    return _const || restricted || unsafe ? { ...child, ...(_const && { const: true }), ...(restricted && { restricted }), ...(unsafe && { unsafe }) } : child;
 }
 
 // The type a parameter or inferred return type takes from a value
 function valueType(type: DTypes.Type): DTypes.Type {
-    const { wrapType, const: _const, restricted, ...rest } = type;
+    const { wrapType, const: _const, restricted, unsafe, ...rest } = type;
     const plain = rest as DTypes.Type;
     if (!DTypes.isFunction(plain)) return plain;
     // only the signature: a named function's C++ name must not follow the value around
@@ -307,6 +316,16 @@ export class Walker {
     // set while a template instance is compiled
     private checking = false;
 
+    // the types of unsafe parameters: they are the caller's variable, so they cannot be reassigned
+    private unsafeParams = new WeakSet<DTypes.Type>();
+
+    // restricted data is only written by top level code, or by its class's methods (see visitIdentifier)
+    private checkRestricted(type: DTypes.Type, what: string) {
+        if (type.restricted && (this.scope.findParentScope(ScopeType.Function) || this.scope.findParentScope(ScopeType.Lambda))) {
+            throw new DSError(`Cannot modify restricted ${what} inside a function, declare it with 'unsafe' to allow that`);
+        }
+    }
+
     private functionParams(node: ast.FunctionDef, template = false): DTypes.TypedValue[] {
         return node.params.map((x): DTypes.TypedValue => {
             if (!x.type) {
@@ -314,8 +333,9 @@ export class Walker {
                 return { name: x.name, type: { kind: "any" } };
             }
             const t = x.type;
-            if ((DTypes.isStruct(t) || DTypes.isList(t)) && !t.typeParam && t.wrapType !== "shared" && !t.const) {
-                DSWarn(`parameter '${x.name}' is local, and mutations won't be visible across spawn/call boundaries. Consider uisng 'shared' or 'const'`);
+            if (t.unsafe) this.unsafeParams.add(t);
+            if ((DTypes.isStruct(t) || DTypes.isList(t)) && !t.typeParam && t.wrapType !== "shared" && !t.const && !t.unsafe) {
+                DSWarn(`parameter '${x.name}' is local, meaning mutations won't be visible across spawn/call boundaries, and passing it can be slow for a large list or struct. Consider using 'shared' or 'const', or use 'unsafe' to ignore this.`);
             }
             return { name: x.name, type: x.type };
         });
@@ -615,6 +635,7 @@ export class Walker {
     visitIdentifier(node: ast.Identifier): DTypes.TypedValue {
         const fnType = this.scope.function_findType(node.name);
         if (fnType && DTypes.isFunction(fnType)) {
+            if (fnType.type.params.some(p => p.type.unsafe)) throw new DSError(`'${node.name}' has unsafe parameters, so it cannot be used as a value, only called`);
             if (fnType.type.instantiate) throw new DSError(`'${node.name}' has untyped parameters, so it cannot be used as a value, wrap it in a lambda with typed parameters`);
             if (fnType.type.receiver) throw new DSError(`Method '${node.name}' cannot be used as a value yet, only called`);
             if (fnType.type.cname) {
@@ -628,10 +649,12 @@ export class Walker {
         const type = this.scope.variable_find(node.name);
         if (this.scope.variable_isField(node.name)) this.fieldUses++;
         const deferred = this.scope.findParentScope(ScopeType.Function) || this.scope.findParentScope(ScopeType.Lambda);
-        if (deferred && this.scope.variable_resolvesFromGlobal(node.name) && type.wrapType != "shared" && !type.const && !type.restricted) {
+        if (deferred && this.scope.variable_resolvesFromGlobal(node.name) && type.wrapType != "shared" && !type.const && !type.restricted && !type.unsafe) {
             DSWarn(`function or lambda accesses unshared global variable '${node.name}', consider using 'shared', 'const', or 'restricted' for thread safety`);
         }
-        return { name: this.scope.variable_cname(node.name), type };
+        // a class's own methods may write its restricted fields
+        const ownField = type.restricted && this.scope.variable_isField(node.name);
+        return { name: this.scope.variable_cname(node.name), type: ownField ? { ...type, restricted: false } : type };
     }
 
     private parentMethod(name: string): DTypes.Function {
@@ -678,6 +701,7 @@ export class Walker {
                 }
                 let methodDef = { ...pm[node.method] };
                 checkConstReceiver(object, methodDef);
+                if (methodDef.mutates) this.checkRestricted(object.type, `list with '${node.method}'`);
                 // callbacks are handed the nested items themselves, so a const list gives them a copy
                 const hasCallback = args.some(a => DTypes.isFunction(a.type));
                 const receiver = hasCallback && DTypes.isList(object.type) && isNested(object.type.type.itemType) ? Detach(object) : object;
@@ -725,7 +749,7 @@ export class Walker {
                 const fieldType = DTypes.getProperties(structType)[node.method];
                 if (fieldType && DTypes.isFunction(fieldType)) {
                     args = orderArgs(args, { ...fieldType.type, positional: true }, node.method);
-                    const argsStr = (RemoveType(PlainArgs(DetachArgs(args, fieldType.type.params), fieldType.type.params)) as string[]).join(", ");
+                    const argsStr = CallArgs(args, fieldType.type.params, a => Plain(a).name).join(", ");
                     return TypeString(fieldType.type.returnType, `${Unwrap(object)}.${node.method}(${argsStr})`);
                 }
             }
@@ -894,7 +918,7 @@ export class Walker {
         }
 
         CheckArgumentTypes(args, funcType.params, funcType.name || callee.name, funcType.variadic);
-        const argsStr = (RemoveType(PlainArgs(DetachArgs(args, funcType.params), funcType.params)) as string[]).join(", ");
+        const argsStr = CallArgs(args, funcType.params, (a, i) => funcType.params[i]?.type.wrapType === "shared" ? a.name : Plain(a).name).join(", ");
         return TypeString(funcType.returnType, `${callee.name}(${argsStr})`);
     }
 
@@ -986,6 +1010,7 @@ export class Walker {
             const methodDef = pm?.[node.method];
             if (!methodDef) throw new DSError(`Pseudomethod '${node.method}' not found on '${StringifyType(object.type)}'`);
             checkConstReceiver(object, methodDef);
+            if (methodDef.mutates) this.checkRestricted(object.type, `list with '${node.method}'`);
             return { func: methodDef, args: [object, ...args] };
         }
 
@@ -1043,7 +1068,7 @@ export class Walker {
         let objectType = rawObject.type;
         if (DTypes.isStruct(objectType) && Object.keys(objectType.type.properties).length === 0) {
             const fresh = DTypes.resolve(objectType.type.name);
-            objectType = { ...fresh, wrapType: objectType.wrapType, const: objectType.const };
+            objectType = { ...fresh, wrapType: objectType.wrapType, const: objectType.const, restricted: objectType.restricted, unsafe: objectType.unsafe };
         }
         const object = { ...rawObject, type: objectType };
 
@@ -1062,6 +1087,7 @@ export class Walker {
         // A module's variables are C++ globals, not members
         if (DTypes.isClass(object.type) && object.type.type.globals && !setterValue) return TypeString(found, object.type.type.globals[field]);
 
+        if (setterValue) this.checkRestricted(object.type, `field '${field}'`);
         if (setterValue && object.type.const) {
             throw new DSError(`Cannot mutate field '${field}' of const '${object.name}'`);
         }
@@ -1071,7 +1097,7 @@ export class Walker {
             throw new DSError(`Field "${field}" expects type "${StringifyType(found)}" but was given "${StringifyType(setterValue.type)}"`);
         }
 
-        return Generator.Expressions.propertyAccess(object, field, inheritConst(object.type, found), setterValue);
+        return Generator.Expressions.propertyAccess(object, field, inherit(object.type, found), setterValue);
     }
 
     visitIndexAccess(node: ast.IndexAccess, setterValue?: DTypes.TypedValue): DTypes.TypedValue {
@@ -1088,6 +1114,7 @@ export class Walker {
 
         const itemType = object.type.type.itemType;
 
+        if (setterValue) this.checkRestricted(object.type, "list element");
         if (setterValue && object.type.const) {
             throw new DSError(`Cannot assign to an element of const '${object.name.replaceAll('.get()', '')}'`);
         }
@@ -1097,7 +1124,7 @@ export class Walker {
             throw new DSError(`List expects type "${StringifyType(itemType)}" but setting with type "${StringifyType(setterValue.type)}"`);
         }
 
-        return Generator.Expressions.arrayIndex(object, inheritConst(object.type, itemType), index, setterValue);
+        return Generator.Expressions.arrayIndex(object, inherit(object.type, itemType), index, setterValue);
     }
 
     // expected: the declared list type, so each entry is checked against its item type
@@ -1152,6 +1179,8 @@ export class Walker {
         if (varType.restricted && this.scope.findParentScope(ScopeType.Function) && !this.scope.variable_isField(targetName)) {
             throw new DSError(`Cannot modify restricted variable '${targetName}' inside a function`);
         }
+
+        if (this.unsafeParams.has(varType)) throw new DSError(`Cannot reassign unsafe parameter '${targetName}', change its items or fields instead`);
 
         // a plain value captured by a stored lambda is that lambda's own copy, writing it would be lost
         if (varType.wrapType === undefined && this.scope.variable_isCopied(targetName)) {

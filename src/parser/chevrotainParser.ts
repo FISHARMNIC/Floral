@@ -3,7 +3,7 @@ import {
   Let, Function, Def, Return, If, Else, Elif, True, False, String, Integer, Boolean, Float,
   Spawn, Await, Lam, LParen, RParen, LBrace, RBrace, LBracket, RBracket, Dot,
   Comma, Colon, Semicolon, Arrow, Equals, EqualEqual, NotEqual, Less, Greater, LessEqual, GreaterEqual, Plus, Minus, Power, Star, Slash, Percent, Bang, Const, AndAnd, OrOr, Lambda, Int,
-  StringLiteral, IntegerLiteral, FloatLiteral, Identifier, While, Repeat, Break, Continue, Try, Catch, Shared, Restricted, Type, Struct, None, End, Import, Export, As, Class, Ellipsis, allTokens
+  StringLiteral, IntegerLiteral, FloatLiteral, Identifier, While, Repeat, Break, Continue, Try, Catch, Shared, Restricted, Unsafe, Type, Struct, None, End, Import, Export, As, Class, Ellipsis, allTokens
 } from './lexer';
 
 export class DaisyLangParser extends CstParser {
@@ -164,7 +164,7 @@ export class DaisyLangParser extends CstParser {
   private startsTypedName(): boolean {
     const first = this.LA(1);
     const second = this.LA(2).tokenType;
-    if ([Shared, Const, Integer, Int, String, Float, Boolean, None].includes(first.tokenType)) return true;
+    if ([Shared, Const, Unsafe, Integer, Int, String, Float, Boolean, None].includes(first.tokenType)) return true;
     return first.tokenType === Identifier && (second === Identifier || second === Dot || second === Less || first.image === 'cppType');
   }
 
@@ -178,6 +178,7 @@ export class DaisyLangParser extends CstParser {
       { ALT: () => this.CONSUME(Let) },
       { ALT: () => this.CONSUME(Shared) },
       { ALT: () => this.CONSUME(Restricted) },
+      { ALT: () => this.CONSUME(Unsafe) },
       { ALT: () => this.CONSUME(Const) },
     ]);
     this.OR2([
@@ -540,6 +541,7 @@ export class DaisyLangParser extends CstParser {
     this.OPTION(() => this.OR2([
       { ALT: () => this.CONSUME(Shared) },
       { ALT: () => this.CONSUME(Const) },
+      { ALT: () => this.CONSUME2(Unsafe) },
       { ALT: () => this.CONSUME(Ellipsis) },
     ]));
     this.OR([

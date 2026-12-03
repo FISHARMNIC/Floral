@@ -196,9 +196,44 @@ def greet(String name):
 <p>A parameter is written as <code>Type name</code>, or just <code>name</code> (see below). Shared parameters use <code>shared Type</code>:</p>
 <pre><code>def increment(shared Int counter):
     counter = counter + 1</code></pre>
-<p>A local struct or list parameter's mutations won't be visible across spawn/call boundaries. Declare such parameters <code>shared</code> or <code>const</code> instead:</p>
+<p>A call and a <code>spawn</code> have the same effect on the caller. For a list or struct parameter:</p>
+<table>
+<thead>
+<tr>
+<th id="parameter">Parameter</th>
+<th id="what_the_function_gets">What the function gets</th>
+<th id="copied">Copied</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>List&lt;T&gt; x</code></td>
+<td>its own full copy, nested data included. Changes are not seen by the caller</td>
+<td>yes</td>
+</tr>
+<tr>
+<td><code>const List&lt;T&gt; x</code></td>
+<td>read-only access</td>
+<td>no on a call, yes on <code>spawn</code></td>
+</tr>
+<tr>
+<td><code>shared List&lt;T&gt; x</code></td>
+<td>the caller's shared value, locked</td>
+<td>no</td>
+</tr>
+<tr>
+<td><code>unsafe List&lt;T&gt; x</code></td>
+<td>the caller's <a href="/Floral/Variables/Variables.html">unsafe</a> data, no lock</td>
+<td>no</td>
+</tr>
+</tbody>
+</table>
+<p>Class objects are always references. A <code>const</code> parameter is not copied on a call, so if the same data is changed during the call (through a global, say) the function sees the change.</p>
+<p>Only <code>unsafe</code> data can be passed to an <code>unsafe</code> parameter. Such a parameter cannot be reassigned, change its items or fields instead, and a function that has one cannot be used as a value.</p>
+<p>A plain list or struct parameter gives a warning, because copying large data on every call is slow:</p>
 <pre><code>def fill(shared List&lt;Int&gt; items):
     items.push(1)</code></pre>
+<p>Builtin methods such as <code>forEach</code> hand their callback the list's own items.</p>
 <h2 id="untyped-parameters">Untyped parameters</h2>
 <p>A function with a parameter that has no type is compiled once for each combination of argument types, and its body is checked for each of them. Typed and untyped parameters can be mixed:</p>
 <pre><code>def add(a, b):
@@ -209,7 +244,7 @@ add("a", "b")
 add(1, "b")    // error: Operator '+' cannot be used with 'Integer' and 'String'</code></pre>
 <ul>
 <li>Without <code>-&gt;</code> the return type is inferred, and all returns must agree. A recursive call needs <code>-&gt;</code>, or an earlier non-recursive <code>return</code>.</li>
-<li>A shared argument stays shared inside the function. A const argument is copied, as for a typed parameter.</li>
+<li>A shared argument stays shared inside the function. Const and unsafe arguments are copied, as for a plain typed parameter.</li>
 <li>Such a function must be declared at the top level. It can be exported, called and spawned, but not used as a value: wrap it in a lambda with typed parameters.</li>
 <li>Class methods do not support untyped parameters yet.</li>
 <li>A body that is never called is not checked.</li>

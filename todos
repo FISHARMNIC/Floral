@@ -44,6 +44,7 @@ DROPPED
 * colon syntax for thread builtins (parent:send, signal:wait). Dot syntax everywhere.
 
 DONE (details in CHANGES.md)
+* unsafe keyword, call copies match spawn, restricted writes blocked: examples/tests/unsafe_basic.bud, call_copies.bud
 * list.next() on handlers, results in finishing order: examples/tests/next_finished.bud
 * receive as a future, with await and timeout(): examples/tests/receive_future.bud
 * untyped template parameters: examples/tests/templates.bud

@@ -18,8 +18,9 @@ It compiles `.bud` files to C++20, then builds them with a C++ runtime.
 ## 2. Current state (2026-12-03)
 
 - Branch: `fix/audit-and-todos`. Nothing is pushed.
-- Last work: the commit after `c73cdf7` fixed two failing tests and CLI kill handling,
-  and updated notes and docs. The full suite passed on it with 0 failures.
+- Last work: the commit after `86cebec`: `unsafe` keyword, full copies on calls,
+  `restricted` writes
+  blocked, Mandelbrot on `unsafe`. Suite on it: 189 passed, 0 failed.
 - Suite: `npm run build && node dist/test.js`. Takes several minutes.
   Do not switch branches while it runs; the runner crashes on the missing files.
 
@@ -33,6 +34,7 @@ a. Open items waiting on the author:
    - confirm class semantics (see CHANGES.md Decisions).
 
 b. Open bugs reported but not fixed:
+   - `restricted` can be written through an alias made inside a function.
    - `cppType` spawn arguments stay shared across threads.
    - Class methods cannot have untyped parameters; unused template bodies are unchecked.
    - Receive futures: never run under ThreadSanitizer.
@@ -56,6 +58,7 @@ b. Open bugs reported but not fixed:
 - `repeat(let i = s, n)` runs while `i < n`. It is the only `repeat` form.
 - `receive()` returns a future: use `await`, or `timeout(f, ms)`.
 - Imported types are written `m.Name`. `thread` is a reserved name.
+- A plain list/struct parameter is a full copy; `const`, `shared`, `unsafe` are not.
 - Lambdas capture by value, except direct `map`/`filter`/`forEach`/`reduce`/`sort` callbacks.
 - The `end` keyword ends blocks. Indentation rules live in `src/parser/indent.ts`.
 

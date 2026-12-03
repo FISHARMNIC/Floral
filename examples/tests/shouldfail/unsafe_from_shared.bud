@@ -1,0 +1,9 @@
+def f(unsafe List<Int> p):
+    p[0] = 1
+end
+shared xs = [0]
+await spawn f(xs)
+
+/*
+@@@FAILS@@@
+*/

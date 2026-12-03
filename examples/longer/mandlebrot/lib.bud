@@ -3,10 +3,10 @@ cppInclude("./funcs.cpp") // Ewww!
 export type Color = {Byte red, Byte green, Byte blue}
 export type ImageFrame = {List<Byte> pixels, Int width, Int height}
 
-export def setup(shared ImageFrame frame):
+export def setup(unsafe ImageFrame frame):
     cppCall(None, "cpp_sdl_setup", frame.width, frame.height)
 
-export def render(shared ImageFrame frame):
+export def render(unsafe ImageFrame frame):
     cppCall(None, "cpp_sdl_render", frame.pixels._dataptr(), frame.width, frame.height)
 
 export def stop:
@@ -33,7 +33,7 @@ export def mouseScrollY -> Int:
 export def mousePinch -> Float:
     return cpp(Float, "(event.mgesture.dDist)")
 
-export def drawPixel(shared ImageFrame image, Int x, Int y, const Color col):
+export def drawPixel(unsafe ImageFrame image, Int x, Int y, const Color col):
     image.pixels[(y * image.width + x) * 3 + 0] = col.red
     image.pixels[(y * image.width + x) * 3 + 1] = col.green
     image.pixels[(y * image.width + x) * 3 + 2] = col.blue

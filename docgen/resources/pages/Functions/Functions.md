@@ -19,12 +19,27 @@ def increment(shared Int counter):
     counter = counter + 1
 ```
 
-A local struct or list parameter's mutations won't be visible across spawn/call boundaries. Declare such parameters `shared` or `const` instead:
+A call and a `spawn` have the same effect on the caller. For a list or struct parameter:
+
+| Parameter | What the function gets | Copied |
+|---|---|---|
+| `List<T> x` | its own full copy, nested data included. Changes are not seen by the caller | yes |
+| `const List<T> x` | read-only access | no on a call, yes on `spawn` |
+| `shared List<T> x` | the caller's shared value, locked | no |
+| `unsafe List<T> x` | the caller's [unsafe](/Floral/Variables/Variables.html) data, no lock | no |
+
+Class objects are always references. A `const` parameter is not copied on a call, so if the same data is changed during the call (through a global, say) the function sees the change.
+
+Only `unsafe` data can be passed to an `unsafe` parameter. Such a parameter cannot be reassigned, change its items or fields instead, and a function that has one cannot be used as a value.
+
+A plain list or struct parameter gives a warning, because copying large data on every call is slow:
 
 ```
 def fill(shared List<Int> items):
     items.push(1)
 ```
+
+Builtin methods such as `forEach` hand their callback the list's own items.
 
 ## Untyped parameters
 
@@ -40,7 +55,7 @@ add(1, "b")    // error: Operator '+' cannot be used with 'Integer' and 'String'
 ```
 
 - Without `->` the return type is inferred, and all returns must agree. A recursive call needs `->`, or an earlier non-recursive `return`.
-- A shared argument stays shared inside the function. A const argument is copied, as for a typed parameter.
+- A shared argument stays shared inside the function. Const and unsafe arguments are copied, as for a plain typed parameter.
 - Such a function must be declared at the top level. It can be exported, called and spawned, but not used as a value: wrap it in a lambda with typed parameters.
 - Class methods do not support untyped parameters yet.
 - A body that is never called is not checked.

@@ -44,11 +44,11 @@ const box = Box { items: [1, 2] }
 print(count(box))   // 2
 ```
 
-Using a const list or struct where it could be modified (`let b = a`, storing it in another list or struct, passing it to a non-const parameter, returning it) makes a deep copy. A `const` made from a mutable list is not a copy, so it still sees later changes.
+Using a const list or struct where it could be modified (`let b = a`, storing it in another list or struct, passing it to a non-const parameter, returning it) makes a deep copy. Assigning a mutable list or struct (`let b = a`) does not copy, both names refer to the same data. A `const` made from a mutable list is not a copy, so it still sees later changes.
 
 ## restricted
 
-Declares a variable that can only be written to by the current functional scope (i.e. a `while` statement doesnt matter). This is is not recommended to be used on important data (due to possible torn reads) and should only be used in programs that require more speed, as `shared` has an overhead
+Declares a variable that can only be written to by the current functional scope (i.e. a `while` statement doesnt matter). This includes its items and fields, and methods that change it such as `push`. A class's methods may write the class's restricted fields. This is is not recommended to be used on important data (due to possible torn reads) and should only be used in programs that require more speed, as `shared` has an overhead
 
 ```
 restricted x = 100
@@ -60,3 +60,21 @@ def jon:
 repeat(let i = 0, 10):
     x = i // is allowed, but is not atomic
 ```
+
+## unsafe
+
+A list or struct that any function or thread may read and write, with no lock. Use it when `shared` is too slow.
+
+```
+unsafe screen = genlist<Byte>(1024)
+
+def paint(unsafe List<Byte> out, Int at):
+    out[at] = (255).toByte()
+
+paint(screen, 0)
+await spawn paint(screen, 1)   // the same list, not a copy
+```
+
+Keeping it correct is up to you. Threads may write different items at the same time. Nothing may change a list's size, or touch an item another thread is writing, while threads use it: that can corrupt memory or crash.
+
+`unsafe` can be used on variables, class fields and parameters. `let b = screen` refers to the same data, but `b` is not `unsafe`.

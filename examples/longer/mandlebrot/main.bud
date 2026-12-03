@@ -56,10 +56,7 @@ const worker_height = out_height / num_workers
 // buffer
 let List<Byte> pixels
 pixels.resize(out_width * out_height * 3)
-shared fullImage = sdl.ImageFrame{pixels: pixels, width: out_width, height: out_height}
-
-// what a worker returns: its rows, and where they go
-type Band = {Int start_y, List<Byte> pixels}
+unsafe fullImage = sdl.ImageFrame{pixels: pixels, width: out_width, height: out_height}
 
 // see if single point is in fractal
 def compute_point(Float x, Float y) -> Int:
@@ -76,11 +73,9 @@ def compute_point(Float x, Float y) -> Int:
             return i
     return 255
 
-// compute region into a local list: locking the shared image for every pixel is slow
-def computer(Int start_y, Int height, Float start_im, Float sx, Float sy) -> Band:
+// compute region. No lock: each worker only writes its own rows of the unsafe image
+def computer(Int start_y, Int height, Float start_im, Float sx, Float sy):
     const fin = start_y + height
-    let band = genlist<Byte>(height * out_width * 3)
-    let at = 0
     let draw_y = start_y
     let compute_y = draw_y * sy + start_im
     while(draw_y < fin):
@@ -88,33 +83,21 @@ def computer(Int start_y, Int height, Float start_im, Float sx, Float sy) -> Ban
         let compute_x = start_re
         while(draw_x < out_width):
             const res = compute_point(compute_x, compute_y)
-            band[at] = ((res % 32) * 8).toByte()
-            band[at + 1] = ((res % 64) * 4).toByte()
-            band[at + 2] = ((res % 128) * 2).toByte()
-            at = at + 3
+            sdl.drawPixel(fullImage, draw_x, draw_y, sdl.Color{red: ((res % 32) * 8).toByte(), green: ((res % 64) * 4).toByte(), blue: ((res % 128) * 2).toByte()})
             compute_x = compute_x + sx
             draw_x = draw_x + 1
         compute_y = compute_y + sy
         draw_y = draw_y + 1
-    return Band{start_y: start_y, pixels: band}
 
 // tell all workers to compute regions
 // @todo use message passing a keep workers alive
 def draw():
     const sx = zoom/out_width
     const sy = zoom/out_height
-    let List<Handler<Band>> workers
+    let List<Handler<None>> workers
     repeat(let i = 0, num_workers):
         workers.push(spawn computer(worker_height * i, worker_height, start_im, sx, sy))
-    // show each band as soon as its worker finishes
-    let List<Byte> frame = fullImage.pixels
-    while(workers.length() > 0):
-        const band = await workers.next()
-        const offset = band.start_y * out_width * 3
-        repeat(let k = 0, band.pixels.length()):
-            frame[offset + k] = band.pixels[k]
-        fullImage.pixels = frame
-        sdl.render(fullImage)
+    await workers
     repeat(let i = 0, 10):
         sdl.drawPixel(fullImage, center_x + i - 5, center_y, sdl.Color{red: 0, green: 0, blue: 0})
         sdl.drawPixel(fullImage, center_x, center_y + i - 5, sdl.Color{red: 0, green: 0, blue: 0})

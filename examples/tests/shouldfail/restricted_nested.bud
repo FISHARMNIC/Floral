@@ -1,0 +1,9 @@
+restricted List<List<Int>> xs = [[0]]
+def f:
+    xs[0][0] = 1
+end
+f()
+
+/*
+@@@FAILS@@@
+*/

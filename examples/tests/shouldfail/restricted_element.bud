@@ -1,0 +1,9 @@
+restricted xs = [0]
+def f:
+    xs[0] = 1
+end
+f()
+
+/*
+@@@FAILS@@@
+*/

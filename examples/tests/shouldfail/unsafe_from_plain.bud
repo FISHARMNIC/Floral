@@ -1,0 +1,9 @@
+def f(unsafe List<Int> p):
+    p[0] = 1
+end
+let xs = [0]
+f(xs)
+
+/*
+@@@FAILS@@@
+*/

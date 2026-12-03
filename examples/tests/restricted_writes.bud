@@ -1,0 +1,38 @@
+// restricted data is written by top level code, or by its class's own methods
+restricted xs = [0, 0]
+repeat(let i = 0, 2):
+    xs[i] = i + 1
+end
+xs.push(3)
+
+class Counter:
+    restricted List<Int> seen = []
+    restricted total = 0
+
+    def add(Int v):
+        seen.push(v)
+        seen[0] = v
+        total = total + v
+    end
+
+    def show:
+        print(seen, total)
+    end
+end
+
+def read -> Int:
+    return xs[0] + xs.length()
+end
+
+let c = Counter()
+c.add(4)
+c.add(5)
+c.show()
+print(xs, read())
+
+/*
+@@@EXPECTS@@@
+[5, 5] 9
+[1, 2, 3] 4
+@@@END@@@
+*/

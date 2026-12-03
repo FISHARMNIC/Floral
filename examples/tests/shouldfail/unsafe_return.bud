@@ -1,0 +1,7 @@
+def f -> unsafe List<Int>:
+    return [0]
+end
+
+/*
+@@@FAILS@@@
+*/

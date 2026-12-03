@@ -44,7 +44,7 @@ export interface Param {
 
 export interface Declaration extends Base {
   type: 'Declaration';
-  kind: 'let' | 'shared' | 'restricted' | 'const';
+  kind: 'let' | 'shared' | 'restricted' | 'unsafe' | 'const';
   name: string;
   value?: Expression;
   varType?: DTypes.Type;

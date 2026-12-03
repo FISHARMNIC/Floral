@@ -207,7 +207,18 @@ Each has a test in `examples/tests/`.
 - **`await workers.next()`** waits for whichever thread in a list of handlers finishes first, removes it and gives its result (`next_finished.bud`, `shouldfail/next_*.bud`). Runtime in `cpp/runtime/threading/Spawn.hpp`.
 - **Mandelbrot** builds each band with `genlist` and paints bands as their workers finish.
 
+### `unsafe` and call copies (2026-12-03)
+
+- **A call now has the same side effects as `spawn`** (`call_copies.bud`). Plain list and struct parameters get a full copy; nested data used to stay shared with the caller. `const` parameters are no longer copied at all on a call. **Breaking** for code that relied on a call changing nested data.
+- **New `unsafe` keyword** for lists and structs: variables, class fields and parameters, no lock (`unsafe_basic.bud`, `shouldfail/unsafe_*.bud`).
+- **`restricted` items, fields and mutating methods could be written inside functions** (`restricted_writes.bud`, `shouldfail/restricted_*.bud`). Now an error (**breaking**). Class methods may write their own fields.
+- **Parameter warning** mentions the copy cost and `unsafe`.
+- **Mandelbrot** uses `unsafe`: about 3 ms per frame headless, against about 28 ms on `main`.
+- Test status: 189 passed, 4 print-only, 13 skipped, 0 failed.
+
 ## Open issues
+- **`restricted` can still be written through an alias** (`let b = r` inside a function, then `b[0] = 1`).
+- **An `unsafe` list item passed to an `unsafe` parameter dangles** if the outer list is resized during the call.
 
 - **Still shared across threads without copying:** globals used by lambdas, functions stored in shared containers, `cppFunction` and `cppType` spawn arguments. Receive futures have not run under ThreadSanitizer.
 - **`timeout()` does not cancel the threads that the cancelled thread spawned.** If one of them waits for its parent, the program never exits. Needs an author decision.

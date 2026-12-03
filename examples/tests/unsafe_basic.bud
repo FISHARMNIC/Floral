@@ -1,0 +1,77 @@
+// unsafe data: no lock, writable from functions, and an unsafe parameter is the caller's own data
+type Box = {List<Int> xs, Int n}
+
+unsafe screen = genlist<Int>(4)
+unsafe box = Box{xs: [0], n: 0}
+unsafe List<List<Int>> grid = [[0], [0]]
+
+def direct(Int i):
+    screen[i] = i + 1
+end
+
+def put(unsafe List<Int> p, Int i):
+    p[i] = i + 10
+end
+
+def forward(unsafe List<Int> p):
+    put(p, 3)
+end
+
+def edit(unsafe Box b):
+    b.n = b.n + 1
+    put(b.xs, 0)
+end
+
+def copy(List<Int> p):
+    p[0] = 99
+end
+
+def grow(unsafe List<Int> p):
+    p.push(7)
+end
+
+class Canvas:
+    unsafe List<Int> data = [0, 0]
+
+    def fill:
+        put(data, 1)
+    end
+
+    def show:
+        print(data)
+    end
+end
+
+def local:
+    unsafe mine = [0, 0]
+    put(mine, 0)
+    await spawn put(mine, 1)
+    print(mine)
+end
+
+direct(0)
+await spawn direct(1)
+put(screen, 2)
+await spawn forward(screen)
+print(screen)
+copy(screen)
+edit(box)
+await spawn edit(box)
+print(screen, box.n, box.xs)
+put(grid[1], 0)
+grow(grid[0])
+print(grid)
+let c = Canvas()
+c.fill()
+c.show()
+local()
+
+/*
+@@@EXPECTS@@@
+[1, 2, 12, 13]
+[1, 2, 12, 13] 2 [10]
+[[0, 7], [10]]
+[0, 11]
+[10, 11]
+@@@END@@@
+*/

@@ -34,6 +34,7 @@ export const Try = keyword('Try', 'try');
 export const Catch = keyword('Catch', 'catch');
 export const Shared = keyword('Shared', 'shared');
 export const Restricted = keyword('Restricted', 'restricted');
+export const Unsafe = keyword('Unsafe', 'unsafe');
 export const Type = keyword('Type', 'type');
 export const Struct = keyword('Struct', 'struct');
 export const None = keyword('None', 'None');
@@ -89,7 +90,7 @@ export const allTokens = [
   skipped('Comment', /\/\/[^\n]*/),
   skipped('WhiteSpace', /[ \t\r]+/),
   Type, Struct, Function, Def, Let, Return, If, Else, Elif, While, Repeat, Break, Continue, Try, Catch,
-  End, Const, Import, Export, As, Class, Spawn, Await, Shared, Restricted, Lambda, Lam,
+  End, Const, Import, Export, As, Class, Spawn, Await, Shared, Restricted, Unsafe, Lambda, Lam,
   String, Integer, Int, Boolean, Float, None, True, False,
   Arrow, LParen, RParen, LBrace, RBrace, LBracket, RBracket, Ellipsis, Dot, Comma, Colon, Semicolon,
   EqualEqual, NotEqual, LessEqual, GreaterEqual, Less, Greater, Equals,

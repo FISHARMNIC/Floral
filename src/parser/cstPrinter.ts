@@ -111,23 +111,23 @@ export class CSTPrinter {
     return { type: 'ExportDeclaration', declaration, line };
   }
 
-  private visitParamList(children: any): ast.Param[] {
+  private visitParamList(children: any, allowUnsafe = false): ast.Param[] {
     return (children.paramList?.[0].children.param ?? []).map((p: any) => ({
       name: p.children.Identifier[0].image,
-      type: p.children.type ? this.getType(p.children.type[0].children) : undefined,
+      type: p.children.type ? this.getType(p.children.type[0].children, false, allowUnsafe) : undefined,
     }));
   }
 
   private visitFunctionDef(children: any): ast.FunctionDef {
     const name = children.Identifier[0].image;
-    const params = this.visitParamList(children);
+    const params = this.visitParamList(children, true);
     const returnType = children.type ? this.getType(children.type[0].children) : DTypes.resolve('None');
     const body = this.visitBlock(children.block?.[0]);
     return { type: 'FunctionDef', name, params, returnType, inferReturn: !children.type, body, line: this.lineOf(children) };
   }
 
   private visitDeclaration(children: any): ast.Declaration {
-    const kind = children.Let ? 'let' : children.Restricted ? 'restricted' : children.Shared ? 'shared' : 'const';
+    const kind = children.Let ? 'let' : children.Restricted ? 'restricted' : children.Shared ? 'shared' : children.Unsafe ? 'unsafe' : 'const';
     const name = children.Identifier[0].image;
     const value = children.expression ? this.visitExpression(children.expression[0].children) : undefined;
     const varType = children.type ? this.getType(children.type[0].children) : undefined;
@@ -413,7 +413,7 @@ export class CSTPrinter {
     return DTypes.instantiate(base, args, line);
   }
 
-  private getType(children: any, allowPack = false): DTypes.Type {
+  private getType(children: any, allowPack = false, allowUnsafe = false): DTypes.Type {
     if (children.LParen) {
       const name = children.StringLiteral[0].image.slice(1, -1);
       return { kind: "struct", type: { name, properties: {} }, pureCppClass: true };
@@ -465,6 +465,11 @@ export class CSTPrinter {
 
     if (children.Shared) return { ...resolved, wrapType: "shared" };
     if (children.Const) return { ...resolved, const: true };
+    if (children.Unsafe) {
+      if (!allowUnsafe) throw new DSError(`'unsafe' is only for variables, fields and function parameters`, this.lineOf(children));
+      if (!(DTypes.isList(resolved) || DTypes.isStruct(resolved)) || resolved.pureCppClass) throw new DSError(`'unsafe' is only for lists and structs`, this.lineOf(children));
+      return { ...resolved, unsafe: true };
+    }
     return resolved;
   }
 }

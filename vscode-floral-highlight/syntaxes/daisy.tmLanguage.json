@@ -96,7 +96,7 @@
         },
         {
           "name": "keyword.control.floral",
-          "match": "\\b(if|elif|else|while|repeat|break|continue|return|function|def|end|let|restricted|spawn|await|try|catch|genlist|shared|cpp|lam|lambda|const|import|export|as|class)\\b"
+          "match": "\\b(if|elif|else|while|repeat|break|continue|return|function|def|end|let|restricted|unsafe|spawn|await|try|catch|genlist|shared|cpp|lam|lambda|const|import|export|as|class)\\b"
         }
       ]
     },

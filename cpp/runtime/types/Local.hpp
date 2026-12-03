@@ -53,6 +53,26 @@ template <typename T> class _Local {
 
 template <typename T> using LocalList = _Local<List<T>>;
 
+// A spawn argument for an `unsafe` parameter: the new thread gets the caller's own data, not a copy
+template <typename L> struct _Alias {
+    L handle;
+    explicit _Alias(const L &from) : handle(keep(from)) {}
+    _Alias(const _Alias &other) : handle(keep(other.handle)) {}
+    _Alias(_Alias &&) = default;
+    operator L &() { return handle; }
+
+  private:
+    static L keep(const L &from)
+    {
+        auto copying = _threadCopies;
+        _threadCopies = nullptr;
+        L same(from);
+        _threadCopies = copying;
+        return same;
+    }
+};
+template <typename L> _Alias<L> alias(const L &from) { return _Alias<L>(from); }
+
 template <typename T> struct _IsList : std::false_type {};
 template <typename T> struct _IsList<List<T>> : std::true_type {};
 template <typename T> struct _IsLocal : std::false_type {};

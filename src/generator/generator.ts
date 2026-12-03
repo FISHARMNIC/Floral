@@ -89,6 +89,9 @@ export function CheckArgumentTypes(args: DTypes.TypedValue[], params: DTypes.Typ
         if (param.type.wrapType !== "shared") args[i] = Widen(args[i], param.type);
         const arg = args[i];
 
+        if (param.type.unsafe && !arg.type.unsafe) {
+            throw new DSError(`Argument ${i + 1} of '${context}': parameter expects unsafe data, declare what you pass with 'unsafe'`);
+        }
         if (param.type.kind === "any" && param.type.text) rejectFuture(arg.type);
         if (!CompareTypes(arg.type, param.type)) {
             throw new DSError(`Argument ${i + 1} of '${context}': expected ${StringifyType(param.type)}, got ${StringifyType(arg.type)}`);
@@ -140,6 +143,18 @@ export function Plain(value: DTypes.TypedValue): DTypes.TypedValue {
 
 export function PlainArgs(args: DTypes.TypedValue[], params: DTypes.TypedValue[]): DTypes.TypedValue[] {
     return args.map((a, i) => params[i]?.type.wrapType === "shared" ? a : Plain(a));
+}
+
+// The C++ arguments of a Bud function. A call behaves like a spawn: a plain list or struct parameter gets a full copy.
+// const parameters and unsafe ones get the handle itself
+export function CallArgs(args: DTypes.TypedValue[], params: DTypes.TypedValue[], other: (a: DTypes.TypedValue, i: number) => string): string[] {
+    return args.map((a, i) => {
+        const type = params[i]?.type;
+        if (!type || type.wrapType === "shared" || !isNested(type)) return other(a, i);
+        if (type.unsafe) return a.name;
+        // reading a shared value already copies it
+        return (type.const || a.type.wrapType === "shared" || a.locked ? Plain(a) : Isolate(a)).name;
+    });
 }
 
 export function isNested(type: DTypes.Type): boolean {
@@ -510,9 +525,12 @@ ${construct}return __obj;
         }
 
         export function call(func: DTypes.Function, args: DTypes.TypedValue[]): DTypes.TypedValue {
-            args = DetachArgs(args, func.params);
+            // builtins and C++ functions take plain values, only Bud functions follow the copy rules
+            const bud = !func.cname || func.isValue || func.cname.endsWith("_Daisy_new");
+            if (!bud) args = DetachArgs(args, func.params);
             // variadic builtins (print) get the shared pointer itself, so it is formatted under its lock
-            const argsStr = args.map((a, i) => (func.variadic ? printable(a) : undefined) ?? (func.params[i]?.type?.wrapType === "shared" || (func.variadic && a.type.wrapType === "shared") ? RemoveType(a) as string : Unwrap(a))).join(", ");
+            const plain = (a: DTypes.TypedValue, i: number) => (func.variadic ? printable(a) : undefined) ?? (func.params[i]?.type?.wrapType === "shared" || (func.variadic && a.type.wrapType === "shared") ? RemoveType(a) as string : Unwrap(a));
+            const argsStr = (bud ? CallArgs(args, func.params, plain) : args.map(plain)).join(", ");
             // a lazy builtin (waitUntil) gets its argument unevaluated
             if (func.lazy) return TypeString(func.returnType, `${func.cname}([&]{ return ${argsStr}; })`);
             if (func.receiver) {
@@ -527,7 +545,8 @@ ${construct}return __obj;
         export function spawn(func: DTypes.Function, args: DTypes.TypedValue[]): DTypes.TypedValue {
             const handlerType = DTypes.resolveGeneric("Handler", func.returnType);
             args = DetachArgs(args, func.params);
-            const argsStr = args.map((a, i) => func.params[i]?.type?.wrapType === "shared" ? RemoveType(a) as string : Unwrap(a)).join(", ");
+            // spawn() copies the arguments itself, `alias` keeps it from copying unsafe ones
+            const argsStr = args.map((a, i) => func.params[i]?.type?.unsafe ? `Daisy::alias(${a.name})` : func.params[i]?.type?.wrapType === "shared" ? RemoveType(a) as string : Unwrap(a)).join(", ");
 
             if (func.receiver) {
                 // The thread holds the object while it runs. It moves it out of the lambda because the
