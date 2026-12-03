@@ -29,7 +29,8 @@ export namespace DTypes {
         | { kind: "struct", type: Struct }
         | { kind: "primitive", type: Primitive }
         | { kind: "class", type: Class }
-        | { kind: "any" }
+        // text: the value is formatted into a string, see rejectFuture
+        | { kind: "any", text?: boolean }
         | { kind: "list", type: List }
 
     // wrapped: true means this value requires ->get() to read
@@ -62,6 +63,11 @@ export namespace DTypes {
         noSpawn?: boolean,
         // the argument is wrapped in a lambda so the builtin can re-evaluate it
         lazy?: boolean,
+        // set on a function with untyped parameters: the instance for these arguments
+        instantiate?: (args: TypedValue[]) => Function,
+        // set on such an instance: its name in errors, and whether its return type comes from its returns
+        displayName?: string,
+        inferReturn?: "pending" | "done",
         // set on class methods: C++ expression for the object the method runs on
         receiver?: string,
         inferReturnType?: (objectType: Type, lambdaReturnType: Type) => Type,
@@ -97,6 +103,12 @@ export namespace DTypes {
     };
 
     export type GenericFactory = (t: Type) => Type;
+
+    const RECEIVE_FUTURE = "Daisy::Threads::ReceiveFuture";
+
+    export function isFuture(type: Type): boolean {
+        return isClass(type) && type.type.name === RECEIVE_FUTURE;
+    }
 
     // internal registries
     const _declared: MarkedTypes = {
@@ -155,9 +167,8 @@ export namespace DTypes {
                     "receive": {
                         name: "receive",
                         noSpawn: true,
-                        params: [{ name: "timeoutMs", type: resolve("Integer") }],
-                        returnType: resolve("String"),
-                        minParams: 0
+                        params: [],
+                        returnType: resolveGeneric("Future", resolve("String"))
                     },
                     "done": {
                         name: "done",
@@ -180,6 +191,20 @@ export namespace DTypes {
                 }
             }
         }),
+        // what receive() gives. Messages are strings, so it is the only future there is
+        "Future": (t: Type) => {
+            if (!isPrimitive(t) || t.type !== Primitive.String) throw new DSError(`The only future is Future<String>, what receive() gives`);
+            return {
+                kind: "class",
+                type: {
+                    name: RECEIVE_FUTURE,
+                    properties: {},
+                    methods: {
+                        "await": { name: "await", noSpawn: true, params: [], returnType: t }
+                    }
+                }
+            };
+        },
         // List is not inherently shared
         "List": (t: Type) => ({
             kind: "list",

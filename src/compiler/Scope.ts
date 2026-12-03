@@ -29,9 +29,8 @@ export const PARENT_METHODS: Record<string, DTypes.Function> = {
         name: "thread.parent.receive",
         noSpawn: true,
         cname: "__DAISY_channel.receive",
-        params: [{ name: "timeoutMs", type: DTypes.resolve("Integer") }],
-        returnType: DTypes.resolve("String"),
-        minParams: 0
+        params: [],
+        returnType: DTypes.resolveGeneric("Future", DTypes.resolve("String"))
     },
     canReceive: {
         name: "thread.parent.canReceive",
@@ -49,22 +48,28 @@ export const PARENT_METHODS: Record<string, DTypes.Function> = {
     }
 };
 
-export const THREAD_USAGE = "'thread' is reserved, it can only be used as 'thread.parent.<method>(...)' or 'await thread.children'";
+export const CHILDREN_PENDING: DTypes.Function = {
+    name: "thread.children.pending",
+    noSpawn: true,
+    cname: "Daisy::Threads::childrenPending",
+    params: [],
+    returnType: DTypes.resolve("Integer")
+};
+
+export const THREAD_USAGE = "'thread' is reserved, it can only be used as 'thread.id', 'thread.cancelled', 'thread.parent.<method>(...)', 'thread.children.pending()' or 'await thread.children'";
 
 function checkNotThread(name: string) {
-    if (name === "thread") throw new DSError("'thread' is reserved for the thread object (thread.parent, thread.children), choose another name");
+    if (name === "thread") throw new DSError("'thread' is reserved for the thread object (thread.id, thread.parent, ...), choose another name");
 }
 
-// send & co. used to be bare builtins
-function checkBareChannelCall(name: string) {
-    if (Object.hasOwn(PARENT_METHODS, name)) throw new DSError(`'${name}' is not a builtin, to talk to the parent thread use 'thread.parent.${name}(...)'`);
-}
+// print & co. format their arguments as text
+const TEXT: DTypes.Type = { kind: "any", text: true };
 
 const BUILTIN_FUNCTIONS: Record<string, DTypes.Function> = {
     print: {
         name: "print",
         cname: "Daisy::builtin::io::print",
-        params: [{ name: "value", type: { kind: "any" } }],
+        params: [{ name: "value", type: TEXT }],
         returnType: DTypes.resolve("None"),
         minParams: 0,
         variadic: true,
@@ -99,7 +104,7 @@ const BUILTIN_FUNCTIONS: Record<string, DTypes.Function> = {
     intToString: {
         name: "toString",
         cname: "Daisy::util::toString",
-        params: [{ name: "value", type: { kind: "any" } as DTypes.Type }],
+        params: [{ name: "value", type: TEXT }],
         returnType: DTypes.resolve("String")
     },
     complex: {
@@ -127,7 +132,7 @@ const BUILTIN_FUNCTIONS: Record<string, DTypes.Function> = {
                 return DTypes.resolveGeneric("TimeoutResponse", innerType);
             }
             else {
-                throw new DSError(`timeout expects a Handler (result of "spawn") as its first argument, but given "${StringifyType(handlerType)}"`)
+                throw new DSError(`timeout expects a Handler (result of "spawn") or a receive future as its first argument, but given "${StringifyType(handlerType)}"`)
             }
         }
     }
@@ -455,7 +460,7 @@ export class Scope {
                         "print": {
                             name: "print",
                             cname: "Daisy::builtin::io::print",
-                            params: [{ name: "value", type: { kind: "any" } }],
+                            params: [{ name: "value", type: TEXT }],
                             returnType: DTypes.resolve("None"),
                             minParams: 0,
                             variadic: true,
@@ -464,7 +469,7 @@ export class Scope {
                         "prompt": {
                             name: "prompt",
                             cname: "Daisy::builtin::io::prompt",
-                            params: [{ name: "value", type: { kind: "any" } }],
+                            params: [{ name: "value", type: TEXT }],
                             returnType: DTypes.resolve("String"),
                             minParams: 0,
                             variadic: true,
@@ -488,6 +493,14 @@ export class Scope {
 
     constructor() {
         this.globals.functions['toString'] = { kind: "function", type: BUILTIN_FUNCTIONS.intToString };
+    }
+
+    // a new scope holding a copy of the globals declared so far
+    snapshot(): Scope {
+        const copy = new Scope();
+        const { variables, functions, cnames } = this.globals;
+        copy.globals = { type: ScopeType.Global, variables: { ...variables }, functions: { ...functions }, cnames: new Map(cnames) };
+        return copy;
     }
 
     enter(type: ScopeType, info?: ScopeInfo): void {
@@ -546,7 +559,8 @@ export class Scope {
             return globalFunc.type;
         }
 
-        checkBareChannelCall(name);
+        // `send(...)` is short for `thread.parent.send(...)`, unless the user has a function of that name
+        if (Object.hasOwn(PARENT_METHODS, name)) return { ...PARENT_METHODS[name], name };
         throw new DSError(`Function '${name}' not found`);
     }
 
@@ -593,7 +607,7 @@ export class Scope {
         }
 
         if (name === "thread") throw new DSError(THREAD_USAGE);
-        checkBareChannelCall(name);
+        if (Object.hasOwn(PARENT_METHODS, name)) throw new DSError(`'${name}' cannot be used as a value, only called`);
         throw new DSError(`Variable '${name}' not found`);
     }
 

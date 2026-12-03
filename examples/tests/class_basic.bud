@@ -63,7 +63,7 @@ print(c.get())
 
 c.addParallel(0)
 let h = spawn c.talk()
-print(h.receive())
+print(await h.receive())
 print(await h)
 
 // a spawned method keeps a temporary object alive

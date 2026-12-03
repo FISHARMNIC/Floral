@@ -156,7 +156,7 @@
     "functions": {
       "patterns": [
         {
-          "match": "\\b(thread)(\\.)(parent|children)\\b",
+          "match": "\\b(thread)(\\.)(parent|children|id|cancelled)\\b",
           "captures": {
             "1": { "name": "variable.language.floral" },
             "2": { "name": "punctuation.floral" },

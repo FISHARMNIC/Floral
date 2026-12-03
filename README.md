@@ -4,7 +4,7 @@
 * Any function can be called normally, `spawn`ed onto a new thread, or spawned with a `timeout` (no marking sync vs. async)
 * Floral warns you about discontinuities across calling and spawning, and unsafe variable access
 * Easy spawn/await (No need to wrap return types in futures)
-* Message passing to and from children and unrelated threads (`thread.parent.send`, `handle.receive`, `Signal`)
+* Message passing to and from children and unrelated threads (`thread.parent.send`, `await handle.receive()`, `Signal`)
 * JS-like methods (`map`, `filter`, `slice`, etc.)
 * [Documentation](https://fisharmnic.github.io/Floral/)
 <p align="center">
@@ -79,8 +79,8 @@ household = Daisy::NewShared(static_cast<Daisy::Integer>(0));
 a = Daisy::Threads::spawn(calculator, Daisy::_Local<Report>(((Report){.name = "Nico",.expenses = Daisy::LocalList<Daisy::String>(Daisy::List<Daisy::String>{"100", "20", "35"})})), household);
 b = Daisy::Threads::spawn(calculator, Daisy::_Local<Report>(((Report){.name = "Rio",.expenses = Daisy::LocalList<Daisy::String>(Daisy::List<Daisy::String>{"15", "150", "25"})})), household);
 Daisy::builtin::io::print("waiting for notifications...");
-Daisy::builtin::io::print("from a:", a.receive());
-Daisy::builtin::io::print("from b:", b.receive());
+Daisy::builtin::io::print("from a:", a.receive().await());
+Daisy::builtin::io::print("from b:", b.receive().await());
 ra = a.await();
 rb = b.await();
 Daisy::builtin::io::print(("Nico: " + Daisy::util::toString(ra) + " | Rio: " + Daisy::util::toString(rb) + " | Total: " + Daisy::util::toString(household)));
@@ -111,11 +111,12 @@ return 0;
 * functions
 * types
   * primitives: `Integer, String, Bool, Float, Byte, Complex, None`
-  * templates: `Handler, List, Timeout, Signal`, `genlist<Int>(n)`
+  * templates: `Handler, Future, List, Timeout, Signal`, `genlist<Int>(n)`
   * custom structs: `type`
   * string interpolation: `"my name is ${name}"`
 * threading: `spawn, await (also await a, b, c, or a list of handlers), timeout, signal`
-* the `thread` object: `thread.parent.send/receive/..., await thread.children`
+* the `thread` object: `thread.parent.send/receive/..., await thread.children`, or just `send(), receive(), canReceive(), pending()`
+* `receive()` gives a future: `await` it, or `timeout(receive(), ms)`
 * spawned handler methods `.send, .receive, .done, .pending, ...etc`
 * js-like methods: `.split, .join, .map, ...etc`
 * type conversions: `.toInteger(), .toString(), ...etc` (first class versions too)

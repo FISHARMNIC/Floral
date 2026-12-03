@@ -2,7 +2,7 @@
 def myChild(shared String sharedVar, Int normalVar) -> String:
     print(normalVar, sharedVar)
     thread.parent.send()
-    thread.parent.receive()
+    await thread.parent.receive()
     print(normalVar, sharedVar)
     return "All done!"
 
@@ -11,7 +11,7 @@ shared someShared = "apples" // declare shared like this
 
 let child1 = spawn myChild(someShared, someNormal)
 
-child1.receive()        // block until child calls thread.parent.send()
+await child1.receive()  // block until child calls thread.parent.send()
 someNormal = 456        // wont be updated across the threads
 someShared = "oranges"  // is updated in myChild
 child1.send()

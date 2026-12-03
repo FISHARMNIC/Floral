@@ -33,6 +33,7 @@ export interface FunctionDef extends Base {
   name: string;
   params: Param[];
   returnType: DTypes.Type;
+  inferReturn?: boolean; // no `->` was written, used by functions with untyped parameters
   body: Statement[];
 }
 

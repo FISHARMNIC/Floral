@@ -1,0 +1,56 @@
+// nothing a thread can reach without a lock stays shared: builtin spawn arguments, results,
+// functions stored in shared values, signal values. Spawned lambdas get the thread's channel
+class Box:
+    let List<List<Int>> items = [[1]]
+    def all -> List<List<Int>>:
+        return items
+
+def talk:
+    thread.parent.send("hi")
+
+shared Signal<List<Int>> sig
+
+def waiter:
+    let got = sig.wait()
+    got.push(2)
+
+def run:
+    let l = [1]
+    await spawn l.push(2)
+    print(l)
+
+    let b = Box()
+    let h = spawn b.all()
+    let r = await h
+    r[0].push(2)
+    print(b.all(), await h)
+
+    shared List<Function<None, Int>> fs = []
+    let f = lambda(Int x): l.push(x)
+    fs.push(f)
+    let g = fs.pop()
+    g(3)
+    print(l)
+
+    let w = spawn waiter()
+    let sent = [1]
+    sig.notify(sent)
+    await w
+    print(sent)
+
+    let t = lambda(): talk()
+    let c = spawn t()
+    print(c.receive(5000))
+    await c
+
+run()
+
+/*
+@@@EXPECTS@@@
+[1]
+[[1]] [[1]]
+[1]
+[1]
+hi
+@@@END@@@
+*/

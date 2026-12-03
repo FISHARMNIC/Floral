@@ -1,0 +1,118 @@
+import "templates_helper" as h
+
+type P = {String name}
+
+def add(a, b):
+    return a + b
+
+def scaled(x, Float k):
+    return x * k
+
+def fact(n):
+    if(n <= 1):
+        return 1
+    return n * fact(n - 1)
+
+def count(xs, Int i) -> Int:
+    if(i >= xs.length()):
+        return 0
+    return 1 + count(xs, i + 1)
+
+def apply(f, x):
+    return f(x)
+
+def twice(Int x) -> Int:
+    return x * 2
+
+def bumpShared(counter):
+    counter = counter + 1
+
+def grow(xs):
+    xs.push(4)
+    return xs.length()
+
+def first(xs):
+    return xs[0]
+
+def name(thing):
+    return thing.name
+
+def show(v):
+    print("show", v)
+
+def outer(v):
+    return add(v, v)
+
+class Box:
+    let Int v = 3
+    def get() -> Int:
+        return add(v, 1)
+
+def nameOf(P p) -> String:
+    return name(p)
+
+print(add(1, 2))
+print(add("a", "b"))
+print(add(1.5, 2.0))
+print(add(3, 4))
+print(add(b = "y", a = "x"))
+print(scaled(3, 2))
+print(fact(5))
+print(count([1, 2, 3], 0))
+print(apply(lambda(Int x): x + 10, 1))
+print(apply(twice, 21))
+print(apply(lambda(String s): s + "!", "hi"))
+
+shared n = 0
+bumpShared(n)
+let t = spawn bumpShared(n)
+await t
+print(n)
+
+const c = [1, 2, 3]
+print(grow(c), c)
+shared s = [1]
+print(grow(s), s)
+print(first(c))
+const k = 7
+print(add(k, k))
+
+let h1 = spawn add("sp", "awn")
+print(await h1)
+print(name(P { name: "pat" }), nameOf(P { name: "q" }))
+show(1)
+show("one")
+print(outer(4), outer("o"))
+print(Box().get())
+print(h.bump(1), h.pair(1, 2), h.pair("a", "b"))
+let h2 = spawn h.bump(2)
+print(await h2)
+
+/*
+@@@EXPECTS@@@
+3
+ab
+3.5
+7
+xy
+6
+120
+3
+11
+42
+hi!
+2
+4 [1, 2, 3]
+2 [1, 4]
+1
+14
+spawn
+pat q
+show 1
+show one
+8 oo
+4
+101 [1, 2] ["a", "b"]
+102
+@@@END@@@
+*/

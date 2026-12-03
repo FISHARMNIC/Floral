@@ -1,18 +1,18 @@
-// thread.parent.receive(ms) returns "__DT_TIMEOUT" when no message arrives in time
+// timeout(receive future, ms) fails when no message arrives in time
 def w1 -> Int:
-    let m = thread.parent.receive(50)
-    print("no message:", m == "__DT_TIMEOUT")
+    let m = timeout(thread.parent.receive(), 50)
+    print("no message:", m.fail)
     return 1
 end
 
 // a message sent within the timeout is returned as normal
 def w2 -> Int:
-    let m = thread.parent.receive(2000)
-    print("got:", m)
+    let m = timeout(thread.parent.receive(), 2000)
+    print("got:", m.res)
     return 2
 end
 
-// the parent side: handle.receive(ms). The worker waits 300 ms before sending
+// the parent side: handle.receive(). The worker waits 300 ms before sending
 def w3 -> Int:
     sleep_ms(300)
     thread.parent.send("late")
@@ -25,8 +25,8 @@ let b = spawn w2()
 b.send("hello")
 await b
 let h = spawn w3()
-print("parent timeout:", h.receive(50) == "__DT_TIMEOUT")
-print("parent got:", h.receive(2000))
+print("parent timeout:", timeout(h.receive(), 50).fail)
+print("parent got:", timeout(h.receive(), 2000).res)
 await h
 
 /*

@@ -22,7 +22,7 @@ export function StringifyType(type: DTypes.Type): string {
     let res = "";
     if (DTypes.isPrimitive(type)) res = type.type.replace('Daisy::', '');
     if (DTypes.isList(type)) res = `List<${StringifyType(type.type.itemType)}>`;
-    if (DTypes.isClass(type)) res = type.type.name;
+    if (DTypes.isClass(type)) res = DTypes.isFuture(type) ? "Future<String>" : type.type.name;
     if (DTypes.isStruct(type)) res = type.type.name;
     if (DTypes.isAny(type)) res = 'any';
     if (type.kind === 'function') {
@@ -42,7 +42,15 @@ export function StringifyType(type: DTypes.Type): string {
 }
 
 
+// A receive future where its String is needed
+export function rejectFuture(type: DTypes.Type): void {
+    let item = type;
+    while (DTypes.isList(item)) item = item.type.itemType;
+    if (DTypes.isFuture(item)) throw new DSError(`Expected a String but got '${StringifyType(type)}', what receive() gives: use 'await' to get the message`);
+}
+
 export function CompareTypes(actual: DTypes.Type, expected: DTypes.Type): boolean {
+    if (DTypes.isPrimitive(expected) && expected.type === DTypes.Primitive.String) rejectFuture(actual);
     if (DTypes.isAny(expected) || DTypes.isAny(actual)) return true;
     if (actual.kind !== expected.kind) return false;
     if (actual.kind === "function" && expected.kind === "function") {
@@ -73,12 +81,15 @@ export function Widen(value: DTypes.TypedValue, expected: DTypes.Type): DTypes.T
 
 // Widened arguments are written back into `args`
 export function CheckArgumentTypes(args: DTypes.TypedValue[], params: DTypes.TypedValue[], context: string, variadic: boolean = false): void {
+    // variadic builtins (print) format every argument
+    if (variadic && params[0]?.type.kind === "any" && params[0].type.text) args.forEach(a => rejectFuture(a.type));
     const checkCount = variadic ? Math.min(args.length, params.length) : args.length;
     for (let i = 0; i < checkCount; i++) {
         const param = params[i];
         if (param.type.wrapType !== "shared") args[i] = Widen(args[i], param.type);
         const arg = args[i];
 
+        if (param.type.kind === "any" && param.type.text) rejectFuture(arg.type);
         if (!CompareTypes(arg.type, param.type)) {
             throw new DSError(`Argument ${i + 1} of '${context}': expected ${StringifyType(param.type)}, got ${StringifyType(arg.type)}`);
         }
@@ -111,6 +122,11 @@ function Isolate(value: DTypes.TypedValue): DTypes.TypedValue {
 
 export function DetachArgs(args: DTypes.TypedValue[], params: DTypes.TypedValue[]): DTypes.TypedValue[] {
     return args.map((a, i) => params[i] && !params[i].type.const && isNested(params[i].type) ? Detach(a) : a);
+}
+
+// What is stored inside a shared value must not stay reachable from outside it, also through a function's captures
+function IntoShared(value: DTypes.TypedValue): DTypes.TypedValue {
+    return DTypes.isFunction(value.type) ? TypeString(value.type, `Daisy::deepCopy(${value.name})`) : Isolate(value);
 }
 
 // The value held by a shared variable, for places that take a plain one
@@ -284,11 +300,14 @@ ${construct}return __obj;
 
         export function interpolateString(builder: (string | DTypes.TypedValue)[]): DTypes.TypedValue
         {
+            builder.forEach(x => { if (typeof x != 'string') rejectFuture(x.type); });
             const res = builder.map(x => typeof x == 'string'? stringLiteral(x).name : printable(x) ?? `Daisy::util::toString(${x.name})`).join(" + ")
             return TypeString(DTypes.resolve("String"), `(${res})`);
         }
 
         export function binaryOp(left: DTypes.TypedValue, op: string, right: DTypes.TypedValue): DTypes.TypedValue {
+            rejectFuture(left.type);
+            rejectFuture(right.type);
             const leftExpr = Unwrap(left);
             const rightExpr = Unwrap(right);
             if (op === '**') {
@@ -312,9 +331,8 @@ ${construct}return __obj;
         }
 
         export function methodCall(object: DTypes.TypedValue, method: DTypes.Function, args: DTypes.TypedValue[], methodDef: DTypes.Function): DTypes.TypedValue {
-            // what is stored inside a shared value must not stay reachable from outside it
             const intoShared = object.type.wrapType === "shared" || !!object.locked;
-            args = method.mutates ? args.map((a, i) => i ? (intoShared ? Isolate(a) : Detach(a)) : a) : DetachArgs(args, method.params);
+            args = method.mutates ? args.map((a, i) => i ? (intoShared ? IntoShared(a) : Detach(a)) : a) : DetachArgs(args, method.params);
             // a receiver stays as it is (see below), print formats a shared value under its lock
             const hasSelf = method.isPseudomethod && method.params[0]?.name === "self";
             if (!method.variadic) args = args.map((a, i) => (i === 0 && hasSelf) || method.params[i]?.type.wrapType === "shared" ? a : Plain(a));
@@ -354,7 +372,7 @@ ${construct}return __obj;
                     return TypeString(DTypes.resolve("None"), `${obj}->setProperty(&${typeName}::${field}, [&](auto __v){ return ${RemoveType(setterValue)}; });\n`);
                 }
                 if (object.locked) {
-                    return TypeString(DTypes.resolve("None"), `${underLock(object.locked, `${object.locked.expr}.get().${field} = ${RemoveType(Isolate(setterValue))};`)};\n`);
+                    return TypeString(DTypes.resolve("None"), `${underLock(object.locked, `${object.locked.expr}.get().${field} = ${RemoveType(IntoShared(setterValue))};`)};\n`);
                 }
                 return TypeString(DTypes.resolve("None"), `${accessor} = ${RemoveType(setterValue)};\n`);
             }
@@ -448,7 +466,7 @@ ${construct}return __obj;
                 const list = object.locked ? Unwrap({ ...object, name: object.locked.expr }) : "__s";
                 const locked = { root: object.locked?.root ?? object.name, expr: `${list}[${Unwrap(index)}]` };
                 if (!setterValue) return lockedRead(locked, itemType);
-                return TypeString(DTypes.resolve("None"), `${underLock(locked, `${locked.expr} = ${Isolate(setterValue).name};`)};`);
+                return TypeString(DTypes.resolve("None"), `${underLock(locked, `${locked.expr} = ${IntoShared(setterValue).name};`)};`);
             }
 
             if (setterValue) {
@@ -526,8 +544,15 @@ ${construct}return __obj;
             }
 
             if (func.cname) {
-                // Builtin/pseudomethod: doesn't accept SlaveChannel - wrap in a capturing lambda
-                return TypeString(handlerType, `Daisy::Threads::spawn([=](auto __ch) mutable { return ${func.cname}(${argsStr}); })`);
+                // Builtin/pseudomethod: doesn't accept SlaveChannel - wrap in a lambda. Arguments are passed to
+                // spawn so the thread gets copies. C++ objects stay captured, some of them cannot be copied
+                if (func.mutates && args[0].type.wrapType === "shared") throw new DSError(`'${func.name}' on a shared value cannot be spawned, call it directly`);
+                const kept = args.map(a => a.type.pureCppClass && a.type.wrapType !== "shared");
+                const inner = args.map((a, i) => kept[i] ? Unwrap(a) : `__a${i}`);
+                const outer = args.flatMap((_, i) => kept[i] ? [] : [`auto __a${i}`]);
+                const passed = args.flatMap((a, i) => kept[i] ? [] : [func.params[i]?.type?.wrapType === "shared" ? RemoveType(a) as string : Unwrap(a)]);
+                const run = `[=](${["auto", ...outer].join(", ")}) mutable { return ${func.cname}(${inner.join(", ")}); }`;
+                return TypeString(handlerType, `Daisy::Threads::spawn(${[run, ...passed].join(", ")})`);
             }
 
             return TypeString(handlerType, `Daisy::Threads::spawn(${func.name}${argsStr.length === 0 ? "" : `, ${argsStr}`})`);

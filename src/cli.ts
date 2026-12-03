@@ -141,6 +141,7 @@ if (shouldGenerate) {
         // arguments are passed as a list, so paths with spaces or quotes are safe
         const clangArgs = [
             '-std=c++20', '-pthread',
+            '-O2', // an -O in --cflags comes later, so it wins
             ...(shouldSanitize ? ['-fsanitize=address'] : []),
             ...extraCflags.split(/\s+/).filter(Boolean),
             cppFile, UTIL_CPP,

@@ -1,0 +1,10 @@
+let base = 100
+
+def offset(Int x) -> Int:
+    return x + base
+
+export def bump(x):
+    return offset(x)
+
+export def pair(a, b):
+    return [a, b]

@@ -1,0 +1,36 @@
+// thread.id: 0 on the main thread, unique per thread, kept by plain calls, methods and function values
+def myId -> Int:
+    return thread.id
+end
+
+class Probe:
+    def id -> Int:
+        return thread.id
+    end
+end
+
+def worker -> Int:
+    let p = Probe()
+    if(p.id() != thread.id || myId() != thread.id):
+        return 0
+    end
+    return thread.id
+end
+
+let p = Probe()
+let a = await spawn worker()
+let b = await spawn worker()
+let f = myId
+let c = await spawn f()
+let d = await spawn p.id()
+print(thread.id, myId(), p.id(), "${thread.id}")
+print(a > 0, b > 0, c > 0, d > 0)
+print(a != b && a != c && a != d && b != c && b != d && c != d)
+
+/*
+@@@EXPECTS@@@
+0 0 0 0
+true true true true
+true
+@@@END@@@
+*/

@@ -1,6 +1,6 @@
 // a timed out thread blocked in thread.parent.receive() must not hang the exit
 def w -> Int:
-    let m = thread.parent.receive()
+    let m = await thread.parent.receive()
     return 1
 let r = timeout(spawn w(), 50)
 print("timed out", r.fail)

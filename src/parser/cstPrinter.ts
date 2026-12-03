@@ -123,7 +123,7 @@ export class CSTPrinter {
     const params = this.visitParamList(children);
     const returnType = children.type ? this.getType(children.type[0].children) : DTypes.resolve('None');
     const body = this.visitBlock(children.block?.[0]);
-    return { type: 'FunctionDef', name, params, returnType, body, line: this.lineOf(children) };
+    return { type: 'FunctionDef', name, params, returnType, inferReturn: !children.type, body, line: this.lineOf(children) };
   }
 
   private visitDeclaration(children: any): ast.Declaration {

@@ -1,0 +1,41 @@
+// send(), receive(), canReceive() and pending() are short for thread.parent.*
+def child:
+    send("ready")
+    let m = await receive()
+    print(m, canReceive(), pending())
+    send()
+end
+
+class Talker:
+    def talk:
+        send("from a method")
+    end
+end
+
+def local -> Int:
+    let pending = 4
+    return pending
+end
+
+let c = spawn child()
+print(await c.receive())
+c.send("go")
+c.send("extra")
+print(await c.receive() == "")
+await c
+let t = spawn Talker().talk()
+print(await t.receive())
+print(local())
+// called normally there is no parent: these do nothing
+child()
+
+/*
+@@@EXPECTS@@@
+ready
+go true 1
+true
+from a method
+4
+__DT_NO_SPAWN false 0
+@@@END@@@
+*/

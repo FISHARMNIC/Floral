@@ -19,6 +19,8 @@ export function DSWarn(message: string): void {
 }
 
 export class DSError extends Error {
+    readonly raw: string; // the message without its frame
+
     constructor(
         message: string,
         public line?: number,
@@ -27,6 +29,7 @@ export class DSError extends Error {
     ) {
         const fullMessage = DSError.formatError(message, line, column, sourceCode);
         super(fullMessage);
+        this.raw = message;
         this.name = 'DSError';
         Object.setPrototypeOf(this, DSError.prototype);
     }

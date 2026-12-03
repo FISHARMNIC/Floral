@@ -125,7 +125,7 @@ struct Signal
         Threads::_CancelWake wake(state->cv_mutex, state->cv);
         std::unique_lock<std::mutex> lock(state->cv_mutex);
         block(lock);
-        return state->val;
+        return deepCopy(state->val);
     }
 
     template <typename U = T>
@@ -142,7 +142,7 @@ struct Signal
     {
         Threads::checkAlive();
         std::lock_guard<std::mutex> lock(state->cv_mutex);
-        state->val = nv;
+        state->val = deepCopy(nv); // the notifier keeps its own lists
         release();
     }
 

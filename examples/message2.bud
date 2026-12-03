@@ -8,7 +8,7 @@ def worker:
 let child = spawn worker()
 
 while(!child.done() || child.pending()):
-    print(child.receive())
+    print(await child.receive())
 
 print("All done")
 

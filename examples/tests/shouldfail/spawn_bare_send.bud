@@ -1,0 +1,9 @@
+def worker:
+    await spawn send("x")
+end
+
+await spawn worker()
+
+/*
+@@@FAILS@@@
+*/

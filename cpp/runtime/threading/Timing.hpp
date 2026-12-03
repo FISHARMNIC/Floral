@@ -40,9 +40,20 @@ inline TimeoutResponse<T> timeout(const Threads::Handler<T> &child, Daisy::Integ
         res.fail = false;
         child.channel.channel->awaited = true;
         if constexpr (std::is_void_v<T>) Daisy::Threads::await(child.handle);
-        else res.res = Daisy::Threads::await(child.handle);
+        else res.res = Threads::prepare_arg(Daisy::Threads::await(child.handle));
     }
 
+    return res;
+}
+
+// a future that times out stays usable and no message is lost
+inline TimeoutResponse<Daisy::String> timeout(const Threads::ReceiveFuture &future, Daisy::Integer time_ms)
+{
+    TimeoutResponse<Daisy::String> res;
+    if (auto msg = future.get(time_ms)) {
+        res.res = std::move(*msg);
+        res.fail = false;
+    }
     return res;
 }
 } // namespace Timing

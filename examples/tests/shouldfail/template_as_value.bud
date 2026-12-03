@@ -1,0 +1,8 @@
+def id(x):
+    return x
+
+print([1].map(id))
+
+/*
+@@@FAILS@@@
+*/

@@ -44,6 +44,10 @@ let h = spawn compute()
 let result = await h    // result is Integer
 ```
 
+### `Future<String>`
+
+What `receive()` gives. `await` it to get the message, see [Threading](/Floral/Threading/Threading.html).
+
 ### `Signal<T>`
 
 A synchronisation primitive for broadcasting a value to waiting threads. Declare as `shared` so multiple threads can access it.
@@ -66,11 +70,11 @@ sig.notify("hello")
 
 ### `TimeoutResponse<T>`
 
-Returned by `timeout`. Contains the result of a timed wait on a `Handler<T>`.
+Returned by `timeout`. Contains the result of a timed wait on a `Handler<T>` or a `Future<String>`.
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `fail` | `Bool` | `true` if the thread did not finish in time |
+| `fail` | `Bool` | `true` if the thread did not finish, or no message arrived, in time |
 | `res` | `T` | The thread's return value - only valid when `fail` is `false` |
 
 ```

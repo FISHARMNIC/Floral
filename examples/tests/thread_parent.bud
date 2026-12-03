@@ -1,4 +1,4 @@
-// thread.parent talks to the spawning thread. The old bare names are free for user functions
+// thread.parent talks to the spawning thread. A user function takes precedence over the short form of the same name
 def send(String s):
     print("user send", s)
 end
@@ -9,14 +9,15 @@ end
 
 def child:
     thread.parent.send("ready")
-    let m = thread.parent.receive()
+    let m = await thread.parent.receive()
     let Int left = thread.parent.pending()
-    print(m, thread.parent.canReceive(), left, thread.parent.receive(5))
+    print(m, thread.parent.canReceive(), left, await thread.parent.receive())
 end
 
 let c = spawn child()
-print(c.receive())
+print(await c.receive())
 c.send("go")
+c.send("more")
 await c
 // called normally there is no parent: these do nothing
 child()
@@ -27,7 +28,7 @@ print(pending())
 /*
 @@@EXPECTS@@@
 ready
-go false 0 __DT_TIMEOUT
+go true 1 more
 __DT_NO_SPAWN false 0 __DT_NO_SPAWN
 user send x
 user send y

@@ -13,6 +13,14 @@ namespace Daisy {
 // captured by lambdas. Maps an original to its copy, so a struct that contains itself terminates
 inline thread_local std::map<const void *, std::shared_ptr<void>> *_threadCopies = nullptr;
 
+// While one is alive, copies on this thread detach handles
+struct _Copying {
+    std::map<const void *, std::shared_ptr<void>> copies;
+    std::map<const void *, std::shared_ptr<void>> *before = _threadCopies;
+    _Copying() { _threadCopies = &copies; }
+    ~_Copying() { _threadCopies = before; }
+};
+
 template <typename T> class _Local {
 
     std::shared_ptr<T> ptr;
@@ -69,12 +77,15 @@ template <typename T> T deepCopy(const T &v, std::map<const void *, std::shared_
             copy.push_back(deepCopy<typename T::value_type>(item, seen));
         return copy;
     }
-    else {
+    // user structs, see Generator.Types.createStruct
+    else if constexpr (requires(T &s) { s._daisyEachField([](auto &) {}); }) {
         T copy = v;
-        // user structs, see Generator.Types.createStruct
-        if constexpr (requires { copy._daisyEachField([](auto &) {}); })
-            copy._daisyEachField([&](auto &field) { field = deepCopy(field, seen); });
+        copy._daisyEachField([&](auto &field) { field = deepCopy(field, seen); });
         return copy;
+    }
+    else {
+        _Copying copying; // a function's captured lists and structs are reachable only through its copy
+        return T(v);
     }
 }
 

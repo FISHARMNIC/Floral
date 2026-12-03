@@ -26,8 +26,8 @@ let b = spawn calculator(Report{name: "Rio",  expenses: ["15",  "150", "25"]}, h
 
 // main does real work while threads run
 print("waiting for notifications...")
-print("from a:", a.receive())
-print("from b:", b.receive())
+print("from a:", await a.receive())
+print("from b:", await b.receive())
 
 // wait for threads to finish
 let ra = await a
