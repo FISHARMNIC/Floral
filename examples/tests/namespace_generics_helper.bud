@@ -1,0 +1,22 @@
+// helper for namespace_generics.bud (no EXPECTS block, so the runner skips it)
+type Pair<A, B> = {A first, B second}
+type Tag = {String name}
+export shared hits = 0
+
+export class Holder<T>:
+    let List<Pair<T, Tag>> items
+
+    def add(T x, String name):
+        items.push(Pair<T, Tag>{first: x, second: Tag{name: name}})
+        hits = hits + 1
+
+    def show:
+        print(items[0])
+
+export def describe(Int n) -> String:
+    let p = Pair<Int, Tag>{first: n, second: Tag{name: "t"}}
+    return "${p.first} ${p.second.name}"
+
+export def plain(Int n) -> Int:
+    let Pair<Int, Int> p = Pair<Int, Int>{first: n, second: hits}
+    return p.first + p.second

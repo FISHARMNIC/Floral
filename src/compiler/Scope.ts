@@ -9,10 +9,11 @@ export enum ScopeType {
     Function = "function",
     Global = "global",
     While = "while",
-    Class = "class"
+    Class = "class",
+    Lambda = "lambda"
 }
 
-type ScopeEntry = { type: ScopeType, info?: ScopeInfo, variables: Record<string, DTypes.Type>, functions: Record<string, DTypes.Type> };
+type ScopeEntry = { type: ScopeType, info?: ScopeInfo, variables: Record<string, DTypes.Type>, functions: Record<string, DTypes.Type>, cnames?: Map<string, string> };
 
 // methods of `thread.parent`, the channel to the spawning thread
 export const PARENT_METHODS: Record<string, DTypes.Function> = {
@@ -560,15 +561,22 @@ export class Scope {
         return this.globals.functions[name];
     }
 
-    variable_mark(info: DTypes.TypedValue, global: boolean = false): void {
+    // cname: the C++ name of a declared variable, see Walker.uniqueName
+    variable_mark(info: DTypes.TypedValue, global: boolean = false, cname?: string): void {
         checkNotThread(info.name);
-        if (global) {
-            this.globals.variables[info.name] = info.type;  // @todo prototype pollution
-        }
-        else {
-            const scope = this.stack.at(-1) ?? this.globals;
-            scope.variables[info.name] = info.type;
-        }
+        const scope = global ? this.globals : this.stack.at(-1) ?? this.globals;
+        scope.variables[info.name] = info.type;  // @todo prototype pollution
+        if (cname) (scope.cnames ??= new Map()).set(info.name, cname);
+    }
+
+    variable_cname(name: string): string {
+        const scope = [...this.stack].reverse().find(entry => name in entry.variables) ?? this.globals;
+        return scope.cnames?.get(name) ?? name;
+    }
+
+    // declared by this file's top level code (builtins and imports are not)
+    variable_declaredGlobal(name: string): boolean {
+        return this.globals.cnames?.has(name) ?? false;
     }
 
     variable_find(name: string): DTypes.Type {
@@ -597,6 +605,17 @@ export class Scope {
         for (let i = 1; i <= this.stack.length; i++) {
             const entry = this.stack.at(-i)!;
             if (name in entry.variables) return entry.type === ScopeType.Class;
+        }
+        return false;
+    }
+
+    // true if `name` is a local or parameter from outside a lambda that captures by copy
+    variable_isCopied(name: string): boolean {
+        let crossed = false;
+        for (let i = 1; i <= this.stack.length; i++) {
+            const entry = this.stack.at(-i)!;
+            if (name in entry.variables) return crossed && entry.type !== ScopeType.Class;
+            if (entry.type === ScopeType.Lambda) crossed = true;
         }
         return false;
     }

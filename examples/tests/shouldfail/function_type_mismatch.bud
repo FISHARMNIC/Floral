@@ -1,0 +1,5 @@
+// @@@FAILS@@@
+def one(String a) -> Int:
+    return 1
+let Function<Int, String, String> f = one
+print(f("a", "b"))

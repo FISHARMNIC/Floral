@@ -1,0 +1,4 @@
+export const Float SCALE = 2
+
+export def area(Float w, Float h) -> Float:
+    return w * h / SCALE

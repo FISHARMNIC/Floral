@@ -1,0 +1,13 @@
+import "interpolation_types_helper" as h
+
+type Local = {Int v}
+
+print(h.describe())
+print("${h.Pair { a: 3, b: 4 }} ${Local { v: 5 }.v}!")
+
+/*
+@@@EXPECTS@@@
+Tag {name: "x}"} 2
+Pair {a: 3, b: 4} 5!
+@@@END@@@
+*/

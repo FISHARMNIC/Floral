@@ -1,0 +1,45 @@
+// Function<RETURN, ARG1, ARG2, ...>
+def join(String a, String b) -> Int:
+    return "${a}${b}".length()
+
+def run(Function<Int, String, String> f) -> Int:
+    return f("ab", "c")
+
+def pick() -> Function<Int, String, String>:
+    return join
+
+def hello():
+    print("hello")
+
+type Ops = { Function<Int, String, String> op }
+
+let Function<Int, String, String> f = join
+print(f("a", "b"))
+print(run(f))
+print(run(join))
+let g = pick()
+print(g("xx", "y"))
+let o = Ops { op: join }
+print(o.op("q", "r"))
+let Function<None> h = hello
+h()
+let List<Function<Int, String, String>> fs = [join]
+print(fs[0]("1","2"))
+let Function<Int, String, String> l = lambda(String a, String b) -> Int: 7
+print(l("",""))
+let t = spawn f("abc", "d")
+print(await t)
+
+/*
+@@@EXPECTS@@@
+2
+3
+3
+3
+2
+hello
+2
+7
+4
+@@@END@@@
+*/

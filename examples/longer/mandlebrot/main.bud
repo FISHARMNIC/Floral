@@ -58,7 +58,7 @@ workers.resize(num_workers)
 // buffer
 let List<Byte> pixels
 pixels.resize(out_width * out_height * 3)
-shared fullImage = ImageFrame{pixels: pixels, width: out_width, height: out_height}
+shared fullImage = sdl.ImageFrame{pixels: pixels, width: out_width, height: out_height}
 
 // see if single point is in fractal
 def compute_point(Float x, Float y) -> Int:
@@ -85,9 +85,9 @@ def computer(Int start_y, Int height, Float start_im, Float sx, Float sy):
         let compute_x = start_re
         while(draw_x < out_width):
             const res = compute_point(compute_x, compute_y)
-            // sdl.drawPixel(fullImage, draw_x, draw_y, Color{red: res.toByte(), green: res.toByte(), blue: res.toByte()})
+            // sdl.drawPixel(fullImage, draw_x, draw_y, sdl.Color{red: res.toByte(), green: res.toByte(), blue: res.toByte()})
             // @todo not as fast as it could be - mutexed
-            sdl.drawPixel(fullImage, draw_x, draw_y, Color{red: ((res % 32) * 8).toByte(), green: ((res % 64) * 4).toByte(), blue: ((res % 128) * 2).toByte()})
+            sdl.drawPixel(fullImage, draw_x, draw_y, sdl.Color{red: ((res % 32) * 8).toByte(), green: ((res % 64) * 4).toByte(), blue: ((res % 128) * 2).toByte()})
             compute_x = compute_x + sx
             draw_x = draw_x + 1
         compute_y = compute_y + sy
@@ -103,8 +103,8 @@ def draw():
     repeat(let i = 0, num_workers):
         await workers[i]
     repeat(let i = 0, 10):
-        sdl.drawPixel(fullImage, center_x + i - 5, center_y, Color{red: 0, green: 0, blue: 0})
-        sdl.drawPixel(fullImage, center_x, center_y + i - 5, Color{red: 0, green: 0, blue: 0})
+        sdl.drawPixel(fullImage, center_x + i - 5, center_y, sdl.Color{red: 0, green: 0, blue: 0})
+        sdl.drawPixel(fullImage, center_x, center_y + i - 5, sdl.Color{red: 0, green: 0, blue: 0})
     sdl.render(fullImage)
     print("Z = (${start_re} + ${start_im}i), View Size = ${zoom}, Iterations = ${iters}")
 

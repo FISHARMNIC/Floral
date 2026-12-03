@@ -26,6 +26,29 @@ def fill(shared List<Int> items):
     items.push(1)
 ```
 
+## Named arguments
+
+Arguments can be passed by parameter name. Positional arguments come first, and every parameter without a default must be given. Function values, `print` and other variadic builtins, and `cppFunction` declarations only take positional arguments.
+
+```
+def box(Int width, Int height):
+    print(width, height)
+
+box(height = 2, width = 1)
+box(1, height = 2)
+```
+
+## Function types
+
+`Function<Return, Arg1, Arg2, ...>` is the type of a function value:
+
+```
+def total(String a, String b) -> Int:
+    return "${a}${b}".length()
+
+let Function<Int, String, String> f = total
+```
+
 ## Return type
 
 ```

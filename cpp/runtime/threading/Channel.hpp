@@ -64,7 +64,7 @@ struct MasterChannel {
 
     MasterChannel(std::shared_ptr<_Channel> ch = 0) : channel(ch) {}
 
-    void send(const Daisy::String &msg)
+    void send(const Daisy::String &msg) const
     {
         {
             std::lock_guard<std::mutex> lock(channel->mtx_m2s);
@@ -73,7 +73,7 @@ struct MasterChannel {
         channel->cv_m2s.notify_one();
     }
 
-    Daisy::String receive()
+    Daisy::String receive() const
     {
         std::unique_lock<std::mutex> lock(channel->mtx_s2m);
         channel->cv_s2m.wait(lock, [this] { return !channel->s2m.empty(); });
@@ -82,7 +82,7 @@ struct MasterChannel {
         return msg;
     }
 
-    Daisy::String receive(Daisy::Integer timeoutMs)
+    Daisy::String receive(Daisy::Integer timeoutMs) const
     {
         std::unique_lock<std::mutex> lock(channel->mtx_s2m);
         if (!channel->cv_s2m.wait_for(lock, std::chrono::milliseconds(timeoutMs), [this] { return !channel->s2m.empty(); }))
@@ -92,13 +92,13 @@ struct MasterChannel {
         return msg;
     }
 
-    Daisy::Integer pending()
+    Daisy::Integer pending() const
     {
         std::unique_lock<std::mutex> lock(channel->mtx_s2m);
         return channel->s2m.size();
     }
 
-    Daisy::Bool canReceive() { return pending() != 0; }
+    Daisy::Bool canReceive() const { return pending() != 0; }
 };
 
 // Comms to parent
@@ -108,7 +108,7 @@ struct SlaveChannel {
     // public:
     SlaveChannel(std::shared_ptr<_Channel> ch, bool spawned = false) : channel(ch), isSpawned(spawned) {}
 
-    void send(const Daisy::String &msg = "")
+    void send(const Daisy::String &msg = "") const
     {
         if (!isSpawned) return;
         std::lock_guard<std::mutex> lock(channel->mtx_s2m);
@@ -116,7 +116,7 @@ struct SlaveChannel {
         channel->cv_s2m.notify_one();
     }
 
-    Daisy::String receive()
+    Daisy::String receive() const
     { // @todo def shouldnt be in here
         if (!isSpawned) return __DT_NOSPAWN;
         std::unique_lock<std::mutex> lock(channel->mtx_m2s);
@@ -127,7 +127,7 @@ struct SlaveChannel {
         return msg;
     }
 
-    Daisy::String receive(Daisy::Integer timeoutMs)
+    Daisy::String receive(Daisy::Integer timeoutMs) const
     {
         if (!isSpawned) return __DT_NOSPAWN;
         std::unique_lock<std::mutex> lock(channel->mtx_m2s);
@@ -139,14 +139,14 @@ struct SlaveChannel {
         return msg;
     }
 
-    Daisy::Integer pending()
+    Daisy::Integer pending() const
     {
         if (!isSpawned) return 0;
         std::unique_lock<std::mutex> lock(channel->mtx_m2s);
         return channel->m2s.size();
     }
 
-    Daisy::Bool canReceive() { return pending() != 0; }
+    Daisy::Bool canReceive() const { return pending() != 0; }
 };
 
 extern thread_local SlaveChannel activeSlaveChannel;

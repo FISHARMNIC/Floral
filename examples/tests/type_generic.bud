@@ -1,0 +1,49 @@
+// templated typedefs
+type Bob<T,Q> = {List<T> a, List<Q> b}
+type Node<T> = {T value, List<Node<T>> kids}
+type Holder = {Bob<Int,Int> inner}
+
+def first(const Bob<Int,String> x) -> Int:
+    return x.a[0]
+
+def make -> Bob<Int,String>:
+    return Bob<Int,String>{a: [7], b: ["seven"]}
+
+class Box<T>:
+    let Bob<T,T> pair
+
+    def put(T x) -> Int:
+        pair.a.push(x)
+        return pair.a.length()
+
+let Bob<Int,String> bob = Bob<Int,String>{a: [1, 2], b: ["x"]}
+bob.a.push(3)
+bob.b[0] = "y"
+print(bob)
+print(first(bob), make().b[0])
+
+shared s = make()
+s.a = [8]
+print(s.a)
+
+let leaf = Node<Int>{value: 2, kids: genlist<Node<Int>>(0)}
+let root = Node<Int>{value: 1, kids: [leaf]}
+print(root.kids[0].value)
+
+let Holder h
+h.inner.a.push(4)
+print(h.inner.a)
+
+let box = Box<String>()
+print(box.put("q"))
+
+/*
+@@@EXPECTS@@@
+Bob {a: [1, 2, 3], b: ["y"]}
+1 seven
+[8]
+2
+[4]
+1
+@@@END@@@
+*/

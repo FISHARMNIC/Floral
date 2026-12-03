@@ -7,10 +7,40 @@ export class CSTPrinter {
   // classes seen so far, so type names resolve to them
   private classes = new Map<string, DTypes.Type>();
   private generics = new Map<string, DTypes.Type>();
-  // type parameters of the generic class being visited
+  // type parameters of the generic class or type being visited
   private typeParams = new Map<string, DTypes.Type>();
 
-  constructor(private lineMap: number[] = [], private parser?: DaisyParser) {}
+  constructor(
+    private lineMap: number[] = [], private parser?: DaisyParser,
+    private namespace = '', private localTypes = new Set<string>(),
+    private imports = new Map<string, ast.Module | undefined>(),
+  ) {
+    for (const [alias, module] of imports) {
+      for (const [name, type] of module?.types ?? []) {
+        const generic = type.kind === 'class' && type.type.typeParams;
+        (generic ? this.generics : this.classes).set(`${alias}.${name}`, type);
+      }
+    }
+  }
+
+  // the name a type declared in this file has in C++
+  private qualify(name: string, line?: number): string {
+    if (this.localTypes.has(name)) return this.namespace ? `${this.namespace}::${name}` : name;
+    for (const [alias, module] of this.imports) {
+      if (module?.types.has(name)) throw new DSError(`Type '${name}' belongs to module '${alias}', write ${alias}.${name}`, line);
+    }
+    return name;
+  }
+
+  // `Name` or `module.Name`
+  private nameOf(children: any): string {
+    const name = children.Identifier.map((x: any) => x.image).join('.');
+    if (children.Dot && !this.classes.has(name) && !this.generics.has(name)) {
+      const [alias, member] = name.split('.');
+      throw new DSError(this.imports.get(alias) ? `Module '${alias}' does not export a type '${member}'` : `'${alias}' is not an imported module`, this.lineOf(children));
+    }
+    return name;
+  }
 
   visit(cst: any): ast.Program {
     return { type: 'Program', statements: this.visitStatements(cst.children.statement) };
@@ -64,7 +94,7 @@ export class CSTPrinter {
   private visitImportStatement(children: any): ast.ImportStatement {
     const path = children.StringLiteral[0].image.slice(1, -1);
     const namespace = children.Identifier[0].image;
-    return { type: 'ImportStatement', path, namespace, line: this.lineOf(children) };
+    return { type: 'ImportStatement', path, namespace, module: this.imports.get(namespace), line: this.lineOf(children) };
   }
 
   private visitExportDeclaration(children: any): ast.ExportDeclaration {
@@ -72,7 +102,11 @@ export class CSTPrinter {
     let declaration: ast.ExportDeclaration['declaration'];
     if (children.functionDef)      declaration = this.visitFunctionDef(children.functionDef[0].children);
     else if (children.declaration) declaration = this.visitDeclaration(children.declaration[0].children);
-    else if (children.typeDef)     declaration = this.visitTypeDef(children.typeDef[0].children);
+    else if (children.typeDef) {
+      declaration = this.visitTypeDef(children.typeDef[0].children);
+      if (declaration.typeParams) throw new DSError(`Exporting generic types is not supported yet`, line);
+    }
+    else if (children.classDef)    declaration = this.visitClassDef(children.classDef[0].children);
     else                           declaration = { type: 'Identifier', name: children.Identifier[0].image, line };
     return { type: 'ExportDeclaration', declaration, line };
   }
@@ -107,34 +141,52 @@ export class CSTPrinter {
 
   private visitTypeDef(children: any): ast.TypeDef {
     const name = children.Identifier[0].image;
+    const typeParams = this.getTypeParams(name, children);
+    const props: DTypes.MarkedTypes = {};
+    if (typeParams) this.declareGeneric(name, { kind: 'struct', type: { name: this.qualify(name), properties: props, typeParams } });
     const fields: ast.TypeField[] = children.typeField.map((field: any) => ({
       name: field.children.Identifier[0].image,
       fieldType: this.getType(field.children.type[0].children),
     }));
-    return { type: 'TypeDef', name, fields, line: this.lineOf(children) };
+    for (const f of fields) props[f.name] = f.fieldType;
+    if (typeParams) this.leaveGeneric(name);
+    return { type: 'TypeDef', name: this.qualify(name), typeParams, fields, line: this.lineOf(children) };
+  }
+
+  private getTypeParams(name: string, children: any): DTypes.TypeParam[] | undefined {
+    const typeParams: DTypes.TypeParam[] | undefined = children.typeParamList?.[0].children.typeParam.map((p: any) => ({
+      name: p.children.Identifier[0].image,
+      pack: !!p.children.Ellipsis,
+    }));
+    if (typeParams?.slice(0, -1).some(p => p.pack)) throw new DSError(`Only the last type parameter of '${name}' can be variadic`, this.lineOf(children));
+    if (typeParams && new Set(typeParams.map(p => p.name)).size !== typeParams.length) throw new DSError(`Duplicate type parameter in '${name}'`, this.lineOf(children));
+    return typeParams;
+  }
+
+  private declareGeneric(name: string, base: Extract<DTypes.Type, { kind: 'class' | 'struct' }>) {
+    for (const p of base.type.typeParams!) this.typeParams.set(p.name, DTypes.typeParamRef(p));
+    this.generics.set(name, base);
+    // inside its own body the bare name means this instantiation
+    this.classes.set(name, DTypes.instantiate(base, [...this.typeParams.values()]));
+  }
+
+  private leaveGeneric(name: string) {
+    this.classes.delete(name);
+    this.typeParams.clear();
   }
 
   private visitClassDef(children: any): ast.ClassDef {
     const name = children.Identifier[0].image;
-    const typeParams: DTypes.TypeParam[] | undefined = children.typeParam?.map((p: any) => ({
-      name: p.children.Identifier[0].image,
-      pack: !!p.children.Ellipsis,
-    }));
-    const classType: DTypes.Type = { kind: 'class', type: { name, properties: {}, methods: {}, isUserClass: true, typeParams } };
-    if (typeParams) {
-      if (typeParams.slice(0, -1).some(p => p.pack)) throw new DSError(`Only the last type parameter of '${name}' can be variadic`, this.lineOf(children));
-      if (new Set(typeParams.map(p => p.name)).size !== typeParams.length) throw new DSError(`Duplicate type parameter in class '${name}'`, this.lineOf(children));
-      for (const p of typeParams) this.typeParams.set(p.name, DTypes.typeParamRef(p));
-      this.generics.set(name, classType);
-      // inside its own body the bare name means this instantiation
-      this.classes.set(name, DTypes.instantiate(classType, [...this.typeParams.values()]));
-    } else {
-      this.classes.set(name, classType);
+    const typeParams = this.getTypeParams(name, children);
+    const classType: DTypes.Type = { kind: 'class', type: { name: this.qualify(name), properties: {}, methods: {}, isUserClass: true, typeParams } };
+    if (typeParams) this.declareGeneric(name, classType);
+    else this.classes.set(name, classType);
+    const fields: ast.Declaration[] = (children.declaration ?? []).map((d: any) => this.visitDeclaration(d.children));
+    for (const { kind, value, varType } of fields) {
+      if (!value && varType?.typeParam && (kind === 'shared' || varType.wrapType === 'shared')) varType.typeParam.needsNonClass = true;
     }
-    const fields = (children.declaration ?? []).map((d: any) => this.visitDeclaration(d.children));
     const methods = (children.functionDef ?? []).map((f: any) => this.visitFunctionDef(f.children));
-    if (typeParams) this.classes.delete(name);
-    this.typeParams.clear();
+    if (typeParams) this.leaveGeneric(name);
     return { type: 'ClassDef', name, classType, fields, methods, line: this.lineOf(children) };
   }
 
@@ -285,9 +337,12 @@ export class CSTPrinter {
     if (children.structLiteral) return this.visitStructLiteral(children.structLiteral[0].children);
     if (children.genericNew) {
       const gen = children.genericNew[0].children;
-      const name = gen.Identifier[0].image;
+      const name = this.nameOf(gen);
+      const instance = this.instance(name, gen.type, line);
+      if (!!gen.LBrace !== (instance.kind === 'struct')) throw new DSError(instance.kind === 'struct' ? `'${name}' is a type, create it with ${name}<...>{...}` : `'${name}' is a class, construct it with ${name}<...>(...)`, line);
+      if (gen.LBrace) return { type: 'StructLiteral', structName: name, instance, fields: this.structFields(gen), line };
       const args = (gen.argList?.[0].children.expression ?? []).map((e: any) => this.visitExpression(e.children));
-      return { type: 'FunctionCall', name, args, instance: this.instance(name, gen.type, line), line };
+      return { type: 'FunctionCall', name, args, instance, line };
     }
     if (children.genList) {
       const gen = children.genList[0].children;
@@ -302,26 +357,40 @@ export class CSTPrinter {
   }
 
   private visitStructLiteral(children: any): ast.StructLiteral {
-    const structName = children.Identifier[0].image;
-    const fields = (children.structField || []).map((f: any) => ({
+    const name = this.nameOf(children);
+    if (this.generics.has(name)) throw new DSError(`Generic type '${name}' needs type arguments: ${name}<...>{...}`, this.lineOf(children));
+    const structName = children.Dot ? (this.classes.get(name) as any).type.name : this.qualify(name, this.lineOf(children));
+    return { type: 'StructLiteral', structName, fields: this.structFields(children), line: this.lineOf(children) };
+  }
+
+  private structFields(children: any) {
+    return (children.structField || []).map((f: any) => ({
       name: f.children.Identifier[0].image,
       value: this.visitExpression(f.children.expression[0].children),
     }));
-    return { type: 'StructLiteral', structName, fields, line: this.lineOf(children) };
   }
 
   // Splits "hello ${name} world ${x + 1}" into alternating strings and parsed expressions.
   private visitInterpolatedString(content: string, line?: number): ast.InterpolatedString {
     const parts: Array<string | ast.Expression> = [];
-    const re = /\$\{([^}]*)\}/g;
-    let last = 0, match: RegExpExecArray | null;
-    while ((match = re.exec(content)) !== null) {
-      if (match.index > last) parts.push(content.slice(last, match.index));
-      parts.push(this.parser!.parseExpression(match[1], line));
-      last = match.index + match[0].length;
+    let last = 0;
+    for (let start = content.indexOf('${'), end; start !== -1 && (end = closingBrace(content, start + 2)) !== -1; start = content.indexOf('${', last)) {
+      if (start > last) parts.push(content.slice(last, start));
+      parts.push(this.parseEmbedded(content.slice(start + 2, end), line));
+      last = end + 1;
     }
     if (last < content.length) parts.push(content.slice(last));
     return { type: 'InterpolatedString', parts, line };
+  }
+
+  // parsed by this printer, so the file's types, imports and namespace resolve inside `${...}` too
+  private parseEmbedded(code: string, line?: number): ast.Expression {
+    const lineMap = this.lineMap;
+    const cst = this.parser!.parseExpression(code, line);
+    this.lineMap = [line!];
+    const expression = this.visitExpression(cst);
+    this.lineMap = lineMap;
+    return expression;
   }
 
   private visitLambda(children: any): ast.LambdaExpr {
@@ -338,10 +407,10 @@ export class CSTPrinter {
 
   private instance(name: string, nodes: any[], line?: number): DTypes.Type {
     const base = this.generics.get(name);
-    if (!base) throw new DSError(`Generic class '${name}' must be declared before it is used`, line);
+    if (!base) throw new DSError(`Generic '${name}' must be declared before it is used`, line);
     const args = this.typeList(nodes);
     if (args.some(a => a.wrapType === "shared")) throw new DSError(`Shared types cannot be used as type arguments of '${name}'`, line);
-    return DTypes.instantiate(base, args);
+    return DTypes.instantiate(base, args, line);
   }
 
   private getType(children: any, allowPack = false): DTypes.Type {
@@ -351,7 +420,7 @@ export class CSTPrinter {
     }
 
     let typeName = 'None';
-    if (children.Identifier)                   typeName = children.Identifier[0].image;
+    if (children.Identifier)                   typeName = this.nameOf(children);
     else if (children.String)                  typeName = 'String';
     else if (children.Integer || children.Int) typeName = 'Integer';
     else if (children.Boolean)                 typeName = 'Bool';
@@ -386,8 +455,8 @@ export class CSTPrinter {
         resolved = DTypes.resolveGeneric(typeName, first, this.lineOf(children));
       }
     } else {
-      if (this.generics.has(typeName) && !this.classes.has(typeName)) throw new DSError(`Generic class '${typeName}' needs type arguments`, this.lineOf(children));
-      resolved = param ?? this.classes.get(typeName) ?? DTypes.resolve(typeName);
+      if (this.generics.has(typeName) && !this.classes.has(typeName)) throw new DSError(`Generic '${typeName}' needs type arguments`, this.lineOf(children));
+      resolved = param ?? this.classes.get(typeName) ?? DTypes.resolve(this.qualify(typeName, this.lineOf(children)));
     }
 
     if (children.Shared && DTypes.isUserClass(resolved)) {
@@ -398,4 +467,16 @@ export class CSTPrinter {
     if (children.Const) return { ...resolved, const: true };
     return resolved;
   }
+}
+
+// Index of the `}` closing a `${`, skipping nested braces and strings. -1 if there is none
+function closingBrace(text: string, from: number): number {
+  const token = /"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|[{}]/g;
+  token.lastIndex = from;
+  let depth = 0;
+  for (let m; (m = token.exec(text));) {
+    if (m[0] === '{') depth++;
+    else if (m[0] === '}' && depth-- === 0) return m.index;
+  }
+  return -1;
 }

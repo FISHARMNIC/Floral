@@ -1,0 +1,99 @@
+// A tiny ASCII raytracer: two lit spheres, rows split between threads
+
+type Vec = {Float x, Float y, Float z}
+type Sphere = {Vec center, Float radius}
+
+const WIDTH = 48
+const HEIGHT = 18
+const THREADS = 3
+const SHADES = ".:-=+*#%@"
+
+def dot(const Vec a, const Vec b) -> Float:
+    return a.x * b.x + a.y * b.y + a.z * b.z
+
+def sub(const Vec a, const Vec b) -> Vec:
+    return Vec { x: a.x - b.x, y: a.y - b.y, z: a.z - b.z }
+
+def scale(const Vec a, Float k) -> Vec:
+    return Vec { x: a.x * k, y: a.y * k, z: a.z * k }
+
+def normalize(const Vec a) -> Vec:
+    return scale(a, 1 / math.sqrt(dot(a, a)))
+
+// distance along the ray (unit `dir`) to the sphere, or -1 on a miss
+def hit(const Vec origin, const Vec dir, const Sphere s) -> Float:
+    let oc = sub(origin, s.center)
+    let b = dot(oc, dir)
+    let disc = b * b - dot(oc, oc) + s.radius * s.radius
+    if(disc < 0):
+        return -1
+    return -b - math.sqrt(disc)
+
+// the character seen along one ray from the camera
+def trace(const Vec dir, const List<Sphere> scene) -> String:
+    let origin = Vec { x: 0, y: 0, z: 0 }
+    let nearest = -1
+    let Float best = 1000
+    repeat(let i = 0, scene.length()):
+        let t = hit(origin, dir, scene[i])
+        if(t > 0 && t < best):
+            best = t
+            nearest = i
+    if(nearest < 0):
+        return " "
+
+    let normal = normalize(sub(scale(dir, best), scene[nearest].center))
+    let light = normalize(Vec { x: -1, y: 1, z: 1 })
+    let Float brightness = math.max(0, dot(normal, light))
+    return SHADES.at((brightness * 8.99).toInteger())
+
+def render(Integer first, Integer last, const List<Sphere> scene) -> List<String>:
+    let List<String> rows = []
+    repeat(let y = first, last):
+        let row = ""
+        repeat(let x = 0, WIDTH):
+            // a character cell is about twice as tall as it is wide
+            let u = (x - WIDTH / 2 + 0.5) / HEIGHT
+            let v = (HEIGHT / 2 - y - 0.5) * 2 / HEIGHT
+            row = row + trace(normalize(Vec { x: u, y: v, z: -1.5 }), scene)
+        rows.push(row)
+    return rows
+
+const scene = [
+    Sphere { center: Vec { x: -0.5, y: 0, z: -3 }, radius: 1 },
+    Sphere { center: Vec { x: 1.1, y: 0.3, z: -3.5 }, radius: 0.6 }
+]
+
+let band = HEIGHT / THREADS
+let workers = [spawn render(0, band, scene)]
+repeat(let i = 1, THREADS):
+    workers.push(spawn render(band * i, band * (i + 1), scene))
+
+// bands are awaited in order, so the picture does not depend on which thread finishes first
+repeat(let i = 0, THREADS):
+    let rows = await workers[i]
+    repeat(let r = 0, rows.length()):
+        print("|${rows[r]}|")
+
+/*
+@@@EXPECTS@@@
+|                                                |
+|                                                |
+|                                                |
+|                                                |
+|                @%%##*                          |
+|            @@@@%%##**++=:      %#              |
+|           @@@%%%##**++==-:  @@@@%#*=           |
+|          @@%%%###**++==-:..%%%%##*+-.          |
+|         %%%%###***++==-::...***+=-:.           |
+|         #####***++==--::.....:::...            |
+|          ****+++==--::.....                    |
+|           +++===--::......                     |
+|            ----:::.......                      |
+|                ......                          |
+|                                                |
+|                                                |
+|                                                |
+|                                                |
+@@@END@@@
+*/

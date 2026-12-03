@@ -1,0 +1,90 @@
+// lambdas that outlive their scope capture by value: numbers and strings are copied,
+// lists, structs, shared values and objects stay the same one
+type Op = {Function<Int, Int> f}
+
+def adder(Int n) -> Function<Int, Int>:
+    return lambda(Int x) -> Int: x + n
+
+def make(Int n) -> Op:
+    let String s = "a long string that lives on the heap ${n}"
+    return Op { f: lambda(Int x) -> Int: x + s.length() }
+
+def pusher(List<Int> out) -> Function<Int, Int>:
+    return lambda(Int x) -> Int: out.length() + x
+
+class C:
+    let k = 41
+    def getter() -> Function<Int, Int>:
+        return lambda(Int x) -> Int: x + k
+    def caller() -> Function<Int, Int>:
+        return lambda(Int x) -> Int: twice(x)
+    def twice(Int x) -> Int:
+        return x * 2 + k
+
+def fromClass() -> Function<Int, Int>:
+    let c = C()
+    return c.getter()
+
+def fromClass2() -> Function<Int, Int>:
+    let c = C()
+    return c.caller()
+
+def apply(Function<Int, Int> f) -> Int:
+    sleep_ms(50)
+    return f(1)
+
+def start:
+    let k = 10
+    let f = lambda(Int x) -> Int: x + k
+    let h = spawn f(1)
+    let g = spawn apply(f)
+    thread.parent.send("x")
+    print(await h, await g)
+
+def semantics:
+    let k = 1
+    let l = [1]
+    shared s = 1
+    let f = lambda(Int x) -> Int: k * 100 + l.length() * 10 + s
+    k = 2
+    l.push(2)
+    s = 5
+    print(f(0))
+    let add = lambda(Int x): l.push(x)
+    add(9)
+    let setS = lambda(Int x) -> Int: s = x
+    setS(8)
+    print(l, s)
+    let total = 0
+    let ignored = l.map(lambda(Int x) -> Int: total = total + x)
+    print(total)
+    let List<Function<Int, Int>> none = genlist<Function<Int, Int>>(3)
+    repeat(let i = 0, 3):
+        none[i] = lambda(Int x) -> Int: x + i
+    print(none[0](0), none[2](0))
+    let h = spawn f(0)
+    print(await h)
+
+print(adder(5)(1))
+print(make(1).f(1))
+print(pusher([1, 2])(3))
+print(fromClass()(1))
+print(fromClass2()(1))
+start()
+semantics()
+
+/*
+@@@EXPECTS@@@
+6
+39
+5
+42
+43
+11 11
+125
+[1, 2, 9] 8
+12
+0 2
+138
+@@@END@@@
+*/

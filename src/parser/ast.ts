@@ -1,3 +1,5 @@
+import type { ProcessedLine } from './indent';
+import type { Walker } from '../compiler/walker';
 // AST Node Types
 import { DTypes } from '../compiler/DTypes';
 
@@ -55,6 +57,7 @@ export interface ReturnStatement extends Base {
 export interface TypeDef extends Base {
   type: 'TypeDef';
   name: string;
+  typeParams?: DTypes.TypeParam[];
   fields: TypeField[];
 }
 
@@ -118,11 +121,21 @@ export interface ImportStatement extends Base {
   type: 'ImportStatement';
   path: string;
   namespace: string;
+  module?: Module; // missing for a circular import
+}
+
+export interface Module {
+  path: string;
+  cppNamespace: string;
+  program: Program;
+  lines: ProcessedLine[];
+  types: Map<string, DTypes.Type>; // exported structs and classes
+  walker?: Walker; // set once its code is generated
 }
 
 export interface ExportDeclaration extends Base {
   type: 'ExportDeclaration';
-  declaration: FunctionDef | Declaration | TypeDef | Identifier;
+  declaration: FunctionDef | Declaration | TypeDef | ClassDef | Identifier;
 }
 
 export type Expression =
@@ -188,6 +201,8 @@ export interface GenList extends Base { type: 'GenList'; itemType: DTypes.Type; 
 export interface StructLiteral extends Base {
   type: 'StructLiteral';
   structName: string;
+  // the instantiated type, for `Name<...>{...}`
+  instance?: DTypes.Type;
   fields: { name: string; value: Expression }[];
 }
 

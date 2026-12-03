@@ -80,7 +80,7 @@ struct _toString {
 
     template<typename T>
     String operator()(const _Local<T>& v) const {
-        return (*this)(const_cast<_Local<T>&>(v).get());
+        return (*this)(v.get());
     }
 };
 inline _toString toString{};
@@ -231,7 +231,7 @@ template <typename T, typename F> void listsort(List<T> &v, F fn)
     v = std::move(sorted);
 }
 
-template <typename T> void listpush(List<T> &v, T item)
+template <typename T> void listpush(List<T> &v, std::type_identity_t<T> item)
 {
     v.push_back(std::move(item));
 }
@@ -244,7 +244,7 @@ template <typename T> T listpop(List<T> &v)
     return val;
 }
 
-template <typename T> void listpushFront(List<T> &v, const T &item)
+template <typename T> void listpushFront(List<T> &v, const std::type_identity_t<T> &item)
 {
     v.insert(v.begin(), item);
 }

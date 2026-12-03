@@ -199,6 +199,19 @@ def greet(String name):
 <p>A local struct or list parameter's mutations won't be visible across spawn/call boundaries. Declare such parameters <code>shared</code> or <code>const</code> instead:</p>
 <pre><code>def fill(shared List&lt;Int&gt; items):
     items.push(1)</code></pre>
+<h2 id="named-arguments">Named arguments</h2>
+<p>Arguments can be passed by parameter name. Positional arguments come first, and every parameter without a default must be given. Function values, <code>print</code> and other variadic builtins, and <code>cppFunction</code> declarations only take positional arguments.</p>
+<pre><code>def box(Int width, Int height):
+    print(width, height)
+
+box(height = 2, width = 1)
+box(1, height = 2)</code></pre>
+<h2 id="function-types">Function types</h2>
+<p><code>Function&lt;Return, Arg1, Arg2, ...&gt;</code> is the type of a function value:</p>
+<pre><code>def total(String a, String b) -&gt; Int:
+    return "${a}${b}".length()
+
+let Function&lt;Int, String, String&gt; f = total</code></pre>
 <h2 id="return-type">Return type</h2>
 <pre><code>def clamp(Int x, Int lo, Int hi) -&gt; Int:
     if(x &lt; lo): 

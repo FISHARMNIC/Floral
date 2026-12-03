@@ -1,0 +1,41 @@
+// same-named types, functions and classes in two modules and the main file do not clash
+import "namespace_a_helper" as a
+import "namespace_b_helper" as b
+
+type Item = {Bool local}
+
+def make(a.Item x) -> a.Item:
+    return a.make(x.id + 1)
+
+let a.Item x = a.Item{id: 4}
+let b.Item y = b.wrap(make(x))
+let Item z = Item{local: true}
+print(y.label)
+print(y)
+print(z)
+
+let List<a.Item> list = [x, a.make(9)]
+print(list[1].id, a.items[0].id, a.hits)
+
+let a.Counter c = a.Counter()
+c.add(2)
+await spawn c.add(3)
+print(c.add(0))
+
+let a.Box<a.Item> box = a.Box<a.Item>()
+box.put(x)
+print(box.first().id)
+let h = spawn a.make(7)
+print((await h).id)
+
+/*
+@@@EXPECTS@@@
+item 5
+Item {label: "item 5"}
+Item {local: true}
+9 1 2
+5
+4
+7
+@@@END@@@
+*/

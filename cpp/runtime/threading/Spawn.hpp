@@ -23,23 +23,24 @@ inline std::mutex _detached_mutex;
 inline thread_local std::deque<std::function<void()>> _spawned_here;
 
 // shared_future so a handle can be awaited more than once (and done() after await)
-template <typename T> inline T await(std::shared_future<T> &f) { return f.get(); }
+template <typename T> inline T await(const std::shared_future<T> &f) { return f.get(); }
 
-template <typename T> inline bool done(std::shared_future<T> &f)
+template <typename T> inline bool done(const std::shared_future<T> &f)
 {
     return f.valid() && f.wait_for(std::chrono::seconds(0)) == std::future_status::ready;
 }
 
-template<typename T>
-struct is_local : std::false_type {};
-
-template<typename T>
-struct is_local<_Local<T>> : std::true_type {};
-
+// The new thread gets its own copy of every list and struct, also of those a lambda captured.
+// Shared values and objects stay the same ones
 template<typename T>
 decltype(auto) prepare_arg(T&& arg) {
-    if constexpr (is_local<std::decay_t<T>>::value) {
-        return arg.copyOnThread();
+    if constexpr (std::is_copy_constructible_v<std::decay_t<T>>) {
+        struct Copying {
+            std::map<const void *, std::shared_ptr<void>> copies;
+            Copying() { Daisy::_threadCopies = &copies; }
+            ~Copying() { Daisy::_threadCopies = nullptr; }
+        } copying;
+        return std::decay_t<T>(arg);
     } else {
         return std::forward<T>(arg);
     }
@@ -66,17 +67,17 @@ template <typename T> struct Handler {
         _detached_futures.push_back(std::async(std::launch::deferred, [h = handle]() { h.wait(); }));
     }
 
-    inline Daisy::String receive() { return channel.receive(); }
+    inline Daisy::String receive() const { return channel.receive(); }
 
-    inline Daisy::String receive(Daisy::Integer timeoutMs) { return channel.receive(timeoutMs); }
+    inline Daisy::String receive(Daisy::Integer timeoutMs) const { return channel.receive(timeoutMs); }
 
-    inline bool canReceive() { return channel.canReceive(); }
+    inline bool canReceive() const { return channel.canReceive(); }
 
-    inline Daisy::Integer pending() { return channel.pending(); }
+    inline Daisy::Integer pending() const { return channel.pending(); }
 
-    inline void send(Daisy::String data = "") { channel.send(data); }
+    inline void send(Daisy::String data = "") const { channel.send(data); }
 
-    inline T await()
+    inline T await() const
     {
         checkAlive(); // a cancelled thread must unwind as _CancelledException, not a catchable error
         // the child's cancellation is an ordinary error for whoever awaits it
@@ -92,7 +93,7 @@ template <typename T> struct Handler {
         }
     }
 
-    inline bool done() { return Daisy::Threads::done(this->handle); }
+    inline bool done() const { return Daisy::Threads::done(this->handle); }
 
 };
 

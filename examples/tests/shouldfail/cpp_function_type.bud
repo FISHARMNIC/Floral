@@ -1,0 +1,5 @@
+// @@@FAILS@@@
+cpp("struct A{}; struct B{}; inline void f(A&){}")
+cppFunction(None, "f", cppType("A"))
+let cppType("B") b
+f(b)

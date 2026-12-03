@@ -2,7 +2,7 @@ import "module_export" as myModule;
 
 let a = 123
 shared b = "hi"
-let c = Human{name: "Nico", age: 19}
+let c = myModule.Human{name: "Nico", age: 19}
 
 myModule.worker(a, b, c)
 print(b)

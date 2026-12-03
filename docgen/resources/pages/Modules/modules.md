@@ -18,7 +18,7 @@ import "module_export" as myModule;
 
 let a = 123
 shared b = "hi"
-let c = Human{name: "Nico", age: 19} // types are imported as top level (for now)
+let myModule.Human c = myModule.Human{name: "Nico", age: 19}
 
 myModule.worker(a, b, c)
 print(b)
@@ -31,4 +31,23 @@ let count = 0
 export count
 ```
 
-For now the following can be exported: variables, function defs, types
+Variables, functions, types and classes can be exported. Everything a module exports is reached through its alias, types too (`myModule.Human`, `List<myModule.Human>`), so modules and the importing file can use the same names without clashing.
+
+```
+// file 1
+export class Counter:
+    let count = 0
+    def next -> Int:
+        count = count + 1
+        return count
+```
+
+```
+// file 2
+import "counter" as c
+
+let c.Counter a = c.Counter()
+print(a.next())
+```
+
+A generic class is constructed the same way: `c.Box<Int>()`.

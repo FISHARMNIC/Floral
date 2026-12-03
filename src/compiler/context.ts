@@ -1,3 +1,5 @@
+import type { Module } from '../parser/ast';
+
 export class Stack<T> {
     stack: T[];
 
@@ -12,14 +14,17 @@ export class Stack<T> {
 }
 
 class CompileSession {
-    importCache: Map<string, any> = new Map();
+    // parsed modules by path, undefined while one is being parsed
+    importCache: Map<string, Module | undefined> = new Map();
     inputFileStack: Stack<string> = new Stack('');
     lineNumberStack: Stack<number> = new Stack(1);
+    renamed = 0;
 
     reset(initialFile: string): void {
         this.importCache = new Map();
         this.inputFileStack = new Stack(initialFile);
         this.lineNumberStack = new Stack(1);
+        this.renamed = 0;
     }
 }
 

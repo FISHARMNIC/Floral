@@ -58,11 +58,26 @@ export function CompareTypes(actual: DTypes.Type, expected: DTypes.Type): boolea
     return matchesCast || matchesDirectly;
 }
 
+// An Integer going where a Float is declared becomes a Float, also inside a list literal
+export function Widen(value: DTypes.TypedValue, expected: DTypes.Type): DTypes.TypedValue {
+    // `label`: a named argument keeps its name
+    if (DTypes.isFloat(expected) && DTypes.isInteger(value.type)) {
+        return { ...TypeString(DTypes.resolve("Float"), `static_cast<${DTypes.Primitive.Float}>(${Unwrap(value)})`), label: value.label };
+    }
+    if (DTypes.isList(expected) && value.elements) {
+        const entries = value.elements.map(x => Widen(x, expected.type.itemType));
+        if (entries.some((x, i) => x !== value.elements![i])) return { ...Generator.Expressions.arrayLiteral(entries), label: value.label };
+    }
+    return value;
+}
+
+// Widened arguments are written back into `args`
 export function CheckArgumentTypes(args: DTypes.TypedValue[], params: DTypes.TypedValue[], context: string, variadic: boolean = false): void {
     const checkCount = variadic ? Math.min(args.length, params.length) : args.length;
     for (let i = 0; i < checkCount; i++) {
-        const arg = args[i];
         const param = params[i];
+        if (param.type.wrapType !== "shared") args[i] = Widen(args[i], param.type);
+        const arg = args[i];
 
         if (!CompareTypes(arg.type, param.type)) {
             throw new DSError(`Argument ${i + 1} of '${context}': expected ${StringifyType(param.type)}, got ${StringifyType(arg.type)}`);
@@ -84,12 +99,31 @@ export function Unwrap(value: DTypes.TypedValue): string {
 
 // A const list or struct entering a mutable place is deep copied, so it cannot be changed through the new name
 export function Detach(value: DTypes.TypedValue): DTypes.TypedValue {
-    if (!value.type.const || !isNested(value.type)) return value;
-    return TypeString({ ...value.type, const: false, wrapType: "local" }, `Daisy::deepCopy(${value.name})`);
+    return value.type.const ? Isolate(value) : value;
+}
+
+// A list or struct, copied together with everything nested in it
+function Isolate(value: DTypes.TypedValue): DTypes.TypedValue {
+    if (!isNested(value.type)) return value;
+    const plain = Plain(value);
+    return TypeString({ ...plain.type, const: false, wrapType: "local" }, `Daisy::deepCopy(${plain.name})`);
 }
 
 export function DetachArgs(args: DTypes.TypedValue[], params: DTypes.TypedValue[]): DTypes.TypedValue[] {
     return args.map((a, i) => params[i] && !params[i].type.const && isNested(params[i].type) ? Detach(a) : a);
+}
+
+// The value held by a shared variable, for places that take a plain one
+export function Plain(value: DTypes.TypedValue): DTypes.TypedValue {
+    const t = value.type;
+    if (t.wrapType !== "shared" || !(DTypes.isPrimitive(t) || DTypes.isList(t) || DTypes.isStruct(t))) return value;
+    if (!isNested(t)) return TypeString({ ...t, wrapType: undefined }, `${value.name}->get()`);
+    const local: DTypes.Type = { ...t, wrapType: "local" };
+    return TypeString(local, `${DTypes.toCpp(local)}(${value.name}->get())`);
+}
+
+export function PlainArgs(args: DTypes.TypedValue[], params: DTypes.TypedValue[]): DTypes.TypedValue[] {
+    return args.map((a, i) => params[i]?.type.wrapType === "shared" ? a : Plain(a));
 }
 
 export function isNested(type: DTypes.Type): boolean {
@@ -114,23 +148,27 @@ function underLock(locked: NonNullable<DTypes.TypedValue["locked"]>, body: strin
 export namespace Generator {
 
     export namespace Types {
-        export function createStruct(struct: DTypes.Struct): string
+        function templateHeader(typeParams?: DTypes.TypeParam[]): string {
+            return typeParams ? `template <${typeParams.map(p => `typename${p.pack ? "..." : ""} ${p.name}`).join(", ")}> ` : "";
+        }
+
+        export function createStruct(struct: DTypes.Struct, typeParams?: DTypes.TypeParam[]): string
         {
             const printed = Object.keys(struct.properties).map((x, i) => ` + "${i ? ", " : ""}${x}: " + Daisy::util::repr(this->${x})`).join("");
-            return `\nexport struct ${struct.name} {
+            const name = struct.name.split("::").pop(); // declared inside its module's namespace
+            return `\nexport ${templateHeader(typeParams)}struct ${name} {
             ${Object.entries(struct.properties).map(x => `${DTypes.toCpp(x[1])} ${x[0]};`).join("\n")}
             template <typename F> void _daisyEachField(F _daisyFn) { ${Object.keys(struct.properties).map(x => `_daisyFn(this->${x});`).join(" ")} }
-            Daisy::String _daisyToString() const { return Daisy::String("${struct.name} {")${printed} + "}"; }
+            Daisy::String _daisyToString() const { return Daisy::String("${name} {")${printed} + "}"; }
             };\n`
         }
 
         // Objects are always held by shared_ptr, spawned methods keep theirs alive
         export function createClass(name: string, members: string, ctor?: DTypes.Function, typeParams?: DTypes.TypeParam[]): string {
-            const template = typeParams ? `template <${typeParams.map(p => `typename${p.pack ? "..." : ""} ${p.name}`).join(", ")}> ` : "";
             const self = typeParams ? `${name}<${typeParams.map(p => p.pack ? `${p.name}...` : p.name).join(", ")}>` : name;
             const params = ctor?.params ?? [];
             const construct = ctor ? `__obj->constructor(${["Daisy::Threads::activeSlaveChannel", ...params.map(p => p.name)].join(", ")});\n` : "";
-            return `\nexport ${template}struct ${name} : public std::enable_shared_from_this<${self}> {
+            return `\nexport ${templateHeader(typeParams)}struct ${name} : public std::enable_shared_from_this<${self}> {
 ${members}
 static std::shared_ptr<${name}> _Daisy_new(${params.map(p => DTypes.toCppTypedValue(p)).join(", ")}) {
 Daisy::Threads::checkAlive();
@@ -166,10 +204,14 @@ ${construct}return __obj;
                 wrappedValue = raw;
             }
 
-            return TypeString(target, `auto ${name} = ${wrappedValue};\n`);
+            // not on lambdas: a const closure could not be called if it is mutable
+            const constant = target.const && !DTypes.isFunction(target) ? "const " : "";
+            return TypeString(target, `${constant}auto ${name} = ${wrappedValue};\n`);
         }
 
-        export function declareGlobal(name: string, value: DTypes.TypedValue, declaredType: DTypes.Type): { forward: string; assign: string } | null {
+        // constant: the value is a literal, so a const global can be initialized where it is declared.
+        // shortcut: other const globals are assigned in main() and stay mutable in C++, upgrade if their reads show up in profiles
+        export function declareGlobal(name: string, value: DTypes.TypedValue, declaredType: DTypes.Type, constant = false): { forward: string; assign: string } | null {
             const cppType = DTypes.toCpp(declaredType);
             if (cppType === "auto") return null;
 
@@ -177,6 +219,8 @@ ${construct}return __obj;
             const eqIdx = decl.name.indexOf('=');
             const semiIdx = decl.name.lastIndexOf(';');
             const initExpr = decl.name.slice(eqIdx + 1, semiIdx).trim();
+
+            if (constant) return { forward: `export const ${cppType} ${name} = ${initExpr};\n`, assign: "" };
 
             return {
                 forward: `export ${cppType} ${name} = {};\n`,
@@ -187,8 +231,10 @@ ${construct}return __obj;
     }
 
     export namespace Statements {
-        export function return_(expr: DTypes.TypedValue): DTypes.TypedValue {
-            const code = `return ${Unwrap(expr)};\n`;
+        // shared: the function returns a handle, a plain value gets a new one
+        export function return_(expr: DTypes.TypedValue, shared = false): DTypes.TypedValue {
+            const value = !shared ? Unwrap(expr) : expr.type.wrapType === "shared" ? expr.name : `Daisy::NewShared(${Unwrap(expr)})`;
+            const code = `return ${value};\n`;
             return TypeString(expr.type, code);
         }
 
@@ -266,25 +312,24 @@ ${construct}return __obj;
         }
 
         export function methodCall(object: DTypes.TypedValue, method: DTypes.Function, args: DTypes.TypedValue[], methodDef: DTypes.Function): DTypes.TypedValue {
-            args = method.mutates ? args.map((a, i) => i ? Detach(a) : a) : DetachArgs(args, method.params);
+            // what is stored inside a shared value must not stay reachable from outside it
+            const intoShared = object.type.wrapType === "shared" || !!object.locked;
+            args = method.mutates ? args.map((a, i) => i ? (intoShared ? Isolate(a) : Detach(a)) : a) : DetachArgs(args, method.params);
+            // a receiver stays as it is (see below), print formats a shared value under its lock
+            const hasSelf = method.isPseudomethod && method.params[0]?.name === "self";
+            if (!method.variadic) args = args.map((a, i) => (i === 0 && hasSelf) || method.params[i]?.type.wrapType === "shared" ? a : Plain(a));
             const argsStr = args.map(a => (method.variadic ? printable(a) : undefined) ?? a.name).join(", ");
             if (method.isPseudomethod) {
-                if (method.cname) {
-                    // A shared receiver is passed to the builtin under its lock, so the call is atomic
-                    const call = `${method.cname}(${argsStr})`;
-                    // a list or struct handed out must not point back into the shared value
-                    const result = isNested(methodDef.returnType) ? `Daisy::deepCopy(${call})` : call;
-                    const code = object.type.wrapType === "shared"
-                        ? `${object.name}->with([&](auto& __self){ return ${result}; })`
-                        : object.locked
-                            ? underLock(object.locked, `auto&& __self = ${Unwrap({ ...object, name: object.locked.expr })}; return ${result};`)
-                            : call;
-                    return TypeString(methodDef.returnType, code);
-                } else {
-                    // Imported user-defined function - needs SlaveChannel via Daisy::Threads::call
-                    const code = `Daisy::Threads::call(${method.name}${argsStr.length ? `, ${argsStr}` : ''})`;
-                    return TypeString(methodDef.returnType, code);
-                }
+                // A shared receiver is passed to the builtin under its lock, so the call is atomic
+                const call = `${method.cname}(${argsStr})`;
+                // a list or struct handed out must not point back into the shared value
+                const result = isNested(methodDef.returnType) ? `Daisy::deepCopy(${call})` : call;
+                const code = object.type.wrapType === "shared"
+                    ? `${object.name}->with([&](auto& __self){ return ${result}; })`
+                    : object.locked
+                        ? underLock(object.locked, `auto&& __self = ${Unwrap({ ...object, name: object.locked.expr })}; return ${result};`)
+                        : call;
+                return TypeString(methodDef.returnType, code);
             }
             else {
                 const code = `${object.name}.${method.cname ?? method.name}(${argsStr})`;
@@ -309,7 +354,7 @@ ${construct}return __obj;
                     return TypeString(DTypes.resolve("None"), `${obj}->setProperty(&${typeName}::${field}, [&](auto __v){ return ${RemoveType(setterValue)}; });\n`);
                 }
                 if (object.locked) {
-                    return TypeString(DTypes.resolve("None"), `${underLock(object.locked, `${object.locked.expr}.get().${field} = ${RemoveType(setterValue)};`)};\n`);
+                    return TypeString(DTypes.resolve("None"), `${underLock(object.locked, `${object.locked.expr}.get().${field} = ${RemoveType(Isolate(setterValue))};`)};\n`);
                 }
                 return TypeString(DTypes.resolve("None"), `${accessor} = ${RemoveType(setterValue)};\n`);
             }
@@ -343,8 +388,8 @@ ${construct}return __obj;
             return TypeString(type, `Daisy::Threads::awaitAll(${Unwrap(list)})`);
         }
 
-        export function lambda(params: { name: string; type?: DTypes.Type }[], body: DTypes.TypedValue): DTypes.TypedValue {
-            const paramList = params.map(p => `auto ${p.name}`).join(', ');
+        export function lambda(params: { name: string; type?: DTypes.Type }[], body: DTypes.TypedValue, capture: string, returnType?: DTypes.Type): DTypes.TypedValue {
+            const paramList = params.map(p => `${p.type?.const ? "const " : ""}auto ${p.name}`).join(', ');
             const fnType: DTypes.Type = {
                 kind: "function",
                 type: {
@@ -353,7 +398,13 @@ ${construct}return __obj;
                     returnType: body.type
                 }
             };
-            return TypeString(fnType, `[&](${paramList}){ return ${body.name}; }`);
+            // mutable: a captured list or struct is a handle to the same data, and stays modifiable
+            const mutable = capture === "&" ? "" : " mutable";
+            // a returned lambda must become a std::function, or map and friends would make lists of its closure type
+            const declared = returnType ?? body.type;
+            const cppReturn = DTypes.isFunction(declared) ? DTypes.toCpp(declared) : "auto";
+            const arrow = /\bauto\b/.test(cppReturn) ? "" : ` -> ${cppReturn}`;
+            return TypeString(fnType, `[${capture}](${paramList})${mutable}${arrow} { return ${body.name}; }`);
         }
 
         export function floatLiteral(value: string): DTypes.TypedValue {
@@ -387,7 +438,7 @@ ${construct}return __obj;
             const elems = entries.map(x => RemoveType(x)).join(", ");
             const code = `Daisy::LocalList<${inner}>(Daisy::List<${inner}>{${elems}})`;
             const listType: DTypes.Type = { ...DTypes.resolveGeneric("List", itemType), wrapType: "local" };
-            return TypeString(listType, code);
+            return { ...TypeString(listType, code), elements: entries };
         }
 
         export function arrayIndex(object: DTypes.TypedValue, itemType: DTypes.Type, index: DTypes.TypedValue, setterValue?: DTypes.TypedValue): DTypes.TypedValue {
@@ -397,7 +448,7 @@ ${construct}return __obj;
                 const list = object.locked ? Unwrap({ ...object, name: object.locked.expr }) : "__s";
                 const locked = { root: object.locked?.root ?? object.name, expr: `${list}[${Unwrap(index)}]` };
                 if (!setterValue) return lockedRead(locked, itemType);
-                return TypeString(DTypes.resolve("None"), `${underLock(locked, `${locked.expr} = ${setterValue.name};`)};`);
+                return TypeString(DTypes.resolve("None"), `${underLock(locked, `${locked.expr} = ${Isolate(setterValue).name};`)};`);
             }
 
             if (setterValue) {
@@ -422,7 +473,9 @@ ${construct}return __obj;
 
     export namespace Functions {
          export function create(func: DTypes.Function): string {
-            const returnType = DTypes.toCpp(func.returnType);
+            let returnType = DTypes.toCpp(func.returnType);
+            // a comma in `Name<A, B>` would split the macro's arguments, parentheses keep it whole
+            if (returnType.includes(",")) returnType = `__typeof__(${returnType})`;
             const params = func.params
                 .map(p => `${DTypes.toCppTypedValue(p)}`)
                 .join(", ");
@@ -465,9 +518,16 @@ ${construct}return __obj;
                 return TypeString(handlerType, `Daisy::Threads::spawn(${[run, argsStr].filter(Boolean).join(", ")})`);
             }
 
+            if (func.isValue) {
+                // passed as an argument, so the thread gets its own copy of what the function captured
+                const run = `[](auto, auto __f, auto... __a) { return __f(std::move(__a)...); }`;
+                const values = PlainArgs(args, func.params).map(a => a.name); // as in a direct call of the value
+                return TypeString(handlerType, `Daisy::Threads::spawn(${[run, func.cname, ...values].join(", ")})`);
+            }
+
             if (func.cname) {
                 // Builtin/pseudomethod: doesn't accept SlaveChannel - wrap in a capturing lambda
-                return TypeString(handlerType, `Daisy::Threads::spawn([=](auto __ch){ return ${func.cname}(${argsStr}); })`);
+                return TypeString(handlerType, `Daisy::Threads::spawn([=](auto __ch) mutable { return ${func.cname}(${argsStr}); })`);
             }
 
             return TypeString(handlerType, `Daisy::Threads::spawn(${func.name}${argsStr.length === 0 ? "" : `, ${argsStr}`})`);

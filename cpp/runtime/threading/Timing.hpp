@@ -25,7 +25,7 @@ template <> struct TimeoutResponse<void> {
 };
 
 template <typename T>
-inline TimeoutResponse<T> timeout(Threads::Handler<T>&& child, Daisy::Integer time_ms)
+inline TimeoutResponse<T> timeout(const Threads::Handler<T> &child, Daisy::Integer time_ms)
 {
     TimeoutResponse<T> res;
     auto &killed = child.channel.channel->killchild;
@@ -44,12 +44,6 @@ inline TimeoutResponse<T> timeout(Threads::Handler<T>&& child, Daisy::Integer ti
     }
 
     return res;
-}
-
-template <typename T>
-inline TimeoutResponse<T> timeout(Threads::Handler<T>& child, Daisy::Integer time_ms)
-{
-    return timeout(std::move(child), time_ms);
 }
 } // namespace Timing
 } // namespace Daisy

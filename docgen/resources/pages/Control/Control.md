@@ -109,3 +109,16 @@ Raw C++ can be embedded with `cpp(...)`. To use an expression as a value, give i
 ```
 let raw = cpp(Int, "std::rand() % 100")
 ```
+
+## C++ types and functions
+
+`cppType("name")` names a C++ type. `cppFunction(ReturnType, "name", ArgType, ...)` declares a C++ function, and calls to it are type checked. A namespaced function is called by its last name. C++ types are passed by reference.
+
+```
+cpp("#include <cmath>")
+cpp("#include <ctime>")
+cppFunction(Float, "std::hypot", Float, Float)
+
+let cppType("std::tm") when
+print(hypot(3.0, 4.0))
+```

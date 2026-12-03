@@ -1,0 +1,22 @@
+// generic types and classes inside a module, next to same-named ones in the main file
+import "namespace_generics_helper" as m
+
+type Pair<A> = {A only}
+type Tag = {Int id}
+shared hits = 40
+
+let m.Holder<Tag> h = m.Holder<Tag>()
+h.add(Tag{id: 7}, name = "seven")
+h.show()
+
+let p = Pair<Int>{only: m.hits}
+print(p.only, hits, m.describe(n = 3), m.plain(5))
+print((await spawn m.plain(n = hits)))
+
+/*
+@@@EXPECTS@@@
+Pair {first: Tag {id: 7}, second: Tag {name: "seven"}}
+1 40 3 t 6
+41
+@@@END@@@
+*/

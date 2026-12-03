@@ -170,16 +170,31 @@ Each has a test in `examples/tests/`.
 - **`return` before a multi-line block comment returned nothing** (`return_block_comment.bud`).
 - **Docs:** `docs/` regenerated after all merges.
 
+### Todo batch 5 (2026-12-03)
+
+- **Module namespaces** (`namespace_types.bud`, `namespace_generics.bud`). Each module is a C++ namespace. Imported types are written `m.Name` (**breaking**). `export class` works. An export and a local function may share a name. Exported untyped variables are an error.
+- **Templated typedefs** `type Bob<T,Q> = {...}` (`type_generic.bud`). Exporting generic types is rejected.
+- **Named arguments** `f(b = 2, a = 1)` (`named_args.bud`); **`cppFunction`** and shared `cppType` (`cpp_function.bud`). `Function<R, A...>` already worked. `share()` is not needed.
+- **Returned lambdas read freed memory** (`lambda_escape.bud`). Lambdas now capture by value, except direct `map`/`filter`/`forEach`/`reduce`/`sort` callbacks. Assigning a captured plain local is an error (**breaking**).
+- **C++ `const`** for const locals, parameters and literal globals (`const_cpp.bud`). **Int widens to Float** at declared destinations (`int_to_float.bud`).
+- **`shared` values in plain contexts** such as `push` (`shared_plain_contexts.bud`); **same-named hoisted shared variables** no longer collide (`shared_name_clash.bud`). Top-level redeclaration is an error.
+- **`examples/raytracer.bud`** added.
+
+### Todo batch 6 (2026-12-03)
+
+- **Spawned lambdas shared captured lists without a lock** (`spawn_lambda_copy.bud`). Captures and spawn arguments are deep-copied, as is every shared write.
+- **Lambdas pushed into `Function` lists or produced by `map`** (`lambda_lists.bud`), **`shared s = nestedList` aliasing and `-> shared Int`** (`shared_deep_copy.bud`, `shared_return.bud`), **files named `int.bud` / `const.bud`**, and **construction inside `${...}` in modules** (`interpolation_types.bud`) are fixed.
+
 ## Open issues
 
-- **`items.push(x)` with a `shared x` fails in C++.**
-- **A generic `shared T` where `T` is a class is still null** (found by reading, not tested).
+- **Still shared across threads without copying:** globals used by lambdas, functions stored in shared containers, builtin and `cppFunction` spawn arguments, thread results. Spawned lambdas do not set the thread's channel. No ThreadSanitizer run.
+- **Object-stored lambdas that use fields leak;** field-initializer lambdas do not keep objects alive.
+- **Classes:** methods are not values, no inheritance; leaks and TSan not checked.
 - **`timeout()` on a thread with no return value fails to compile in C++** (`TimeoutResponse<void>`).
 - **Local values stored into shared ones can still alias.** A `const` made from a mutable list still sees changes. Self-containing structs leak.
 - **`waitUntil` wakes only on shared writes;** conditions on `canReceive()`, `done()` or `restricted` can hang.
 - **`lib/Pool.bud` bugs:** `length()`/`popFront()` race, `destroy` does not await workers, idle busy-spin.
 - **List methods on shared struct fields hold the lock while arguments and callbacks run,** so a blocking callback can deadlock.
-- **Classes:** no export, methods are not values, no inheritance; leaks and TSan not checked; classes inside imported modules not tested.
 - **`examples/longer/mandlebrot` is not verified:** SDL is not installed. `__fix.bud` has an older syntax error.
 - **Handler `done()` before spawn returns false.** Decide if this should be an error.
 - **`examples/libs/exec.bud` needs the `bud` command on PATH.**

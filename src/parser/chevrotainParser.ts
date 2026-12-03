@@ -7,8 +7,8 @@ import {
 } from './lexer';
 
 export class DaisyLangParser extends CstParser {
-  // names of this file's generic classes, so `Name<...>(` parses as a construction and not a comparison
-  genericClasses = new Set<string>();
+  // names of this file's generic classes and types, so `Name<...>(` parses as a construction and not a comparison
+  genericNames = new Set<string>();
 
   constructor() {
     super(allTokens, { nodeLocationTracking: 'full' });
@@ -52,6 +52,7 @@ export class DaisyLangParser extends CstParser {
       { ALT: () => this.SUBRULE(this.functionDef) },
       { ALT: () => this.SUBRULE(this.declaration) },
       { ALT: () => this.SUBRULE(this.typeDef) },
+      { ALT: () => this.SUBRULE(this.classDef) },
       { ALT: () => this.CONSUME(Identifier) },
     ]);
   });
@@ -60,12 +61,7 @@ export class DaisyLangParser extends CstParser {
   classDef = this.RULE('classDef', () => {
     this.CONSUME(Class);
     this.CONSUME(Identifier);
-    // <T, ...Rest>
-    this.OPTION2(() => {
-      this.CONSUME(Less);
-      this.AT_LEAST_ONE_SEP({ SEP: Comma, DEF: () => this.SUBRULE(this.typeParam) });
-      this.CONSUME(Greater);
-    });
+    this.OPTION2(() => this.SUBRULE(this.typeParamList));
     this.CONSUME(Colon);
     this.MANY(() => {
       this.OR([
@@ -78,20 +74,40 @@ export class DaisyLangParser extends CstParser {
     this.OPTION4(() => this.CONSUME(End));
   });
 
+  // <T, ...Rest>
+  typeParamList = this.RULE('typeParamList', () => {
+    this.CONSUME(Less);
+    this.AT_LEAST_ONE_SEP({ SEP: Comma, DEF: () => this.SUBRULE(this.typeParam) });
+    this.CONSUME(Greater);
+  });
+
   typeParam = this.RULE('typeParam', () => {
     this.OPTION(() => this.CONSUME(Ellipsis));
     this.CONSUME(Identifier);
   });
 
-  // Name<Type, ...>(args)
+  // Name<Type, ...>(args) or Name<Type, ...>{field: value}
   genericNew = this.RULE('genericNew', () => {
-    this.CONSUME(Identifier);
+    this.OPTION2(() => {
+      this.CONSUME(Identifier);
+      this.CONSUME(Dot);
+    });
+    this.CONSUME2(Identifier);
     this.CONSUME(Less);
     this.AT_LEAST_ONE_SEP({ SEP: Comma, DEF: () => this.SUBRULE(this.type) });
     this.CONSUME(Greater);
-    this.CONSUME(LParen);
-    this.OPTION(() => this.SUBRULE(this.argList));
-    this.CONSUME(RParen);
+    this.OR([
+      { ALT: () => {
+        this.CONSUME(LParen);
+        this.OPTION(() => this.SUBRULE(this.argList));
+        this.CONSUME(RParen);
+      }},
+      { ALT: () => {
+        this.CONSUME(LBrace);
+        this.MANY_SEP({ SEP: Comma, DEF: () => this.SUBRULE(this.structField) });
+        this.CONSUME(RBrace);
+      }},
+    ]);
   });
 
   functionDef = this.RULE('functionDef', () => {
@@ -149,7 +165,12 @@ export class DaisyLangParser extends CstParser {
     const first = this.LA(1);
     const second = this.LA(2).tokenType;
     if ([Shared, Const, Integer, Int, String, Float, Boolean, None].includes(first.tokenType)) return true;
-    return first.tokenType === Identifier && (second === Identifier || second === Less || first.image === 'cppType');
+    return first.tokenType === Identifier && (second === Identifier || second === Dot || second === Less || first.image === 'cppType');
+  }
+
+  // tokens in the upcoming `Name` or `module.Name`
+  private qualifiedLength(): number {
+    return this.LA(2).tokenType === Dot && this.LA(3).tokenType === Identifier ? 3 : 1;
   }
 
   declaration = this.RULE('declaration', () => {
@@ -188,6 +209,7 @@ export class DaisyLangParser extends CstParser {
   typeDef = this.RULE('typeDef', () => {
     this.CONSUME(Type);
     this.CONSUME(Identifier);
+    this.OPTION(() => this.SUBRULE(this.typeParamList));
     this.CONSUME(Equals);
     this.CONSUME(LBrace);
     this.SUBRULE(this.typeField);
@@ -413,7 +435,11 @@ export class DaisyLangParser extends CstParser {
   });
 
   structLiteral = this.RULE('structLiteral', () => {
-    this.CONSUME(Identifier);
+    this.OPTION2(() => {
+      this.CONSUME(Identifier);
+      this.CONSUME(Dot);
+    });
+    this.CONSUME2(Identifier);
     this.CONSUME(LBrace);
     this.OPTION(() => {
       this.SUBRULE(this.structField);
@@ -445,7 +471,7 @@ export class DaisyLangParser extends CstParser {
   primary = this.RULE('primary', () => {
     this.OR([
       {
-        GATE: () => this.LA(1).tokenType === Identifier && this.LA(2).tokenType === LBrace,
+        GATE: () => this.LA(1).tokenType === Identifier && this.LA(this.qualifiedLength() + 1).tokenType === LBrace,
         ALT: () => this.SUBRULE(this.structLiteral),
       },
       {
@@ -453,7 +479,11 @@ export class DaisyLangParser extends CstParser {
         ALT: () => this.SUBRULE(this.genList),
       },
       {
-        GATE: () => this.genericClasses.has(this.LA(1).image) && this.LA(2).tokenType === Less,
+        GATE: () => {
+          const n = this.qualifiedLength();
+          const name = n === 1 ? this.LA(1).image : `${this.LA(1).image}.${this.LA(3).image}`;
+          return this.genericNames.has(name) && this.LA(n + 1).tokenType === Less;
+        },
         ALT: () => this.SUBRULE(this.genericNew),
       },
       { ALT: () => this.CONSUME(Identifier) },
@@ -526,7 +556,13 @@ export class DaisyLangParser extends CstParser {
       { ALT: () => this.CONSUME(Boolean) },
       { ALT: () => this.CONSUME(Float) },
       { ALT: () => this.CONSUME(None) },
-      { ALT: () => this.CONSUME(Identifier) }, // Custom types
+      { ALT: () => { // Custom types, maybe `module.Name`
+        this.CONSUME(Identifier);
+        this.OPTION3(() => {
+          this.CONSUME(Dot);
+          this.CONSUME3(Identifier);
+        });
+      }},
     ]);
     // Optional generic parameter(s) e.g. List<Integer>, Function<None, Integer, String>
     this.OPTION2(() => {

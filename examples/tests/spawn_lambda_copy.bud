@@ -1,0 +1,51 @@
+// a spawned function gets its own copy of the lists and structs it captured or was given, shared values stay shared
+type Box = {List<Int> items}
+type Op = {Function<None, Int> f}
+
+def apply(Function<None, Int> f, Int x):
+    f(x)
+
+def pushNested(const List<List<Int>> l) -> Int:
+    sleep_ms(20)
+    return l[0].length()
+
+def run:
+    let l = [1]
+    let nested = [[1]]
+    let b = Box { items: [1] }
+    shared s = [1]
+    let f = lambda(Int x): l.push(x)
+    let g = lambda(Int x): nested[0].push(x)
+    let k = lambda(Int x): b.items.push(x)
+    let m = lambda(Int x): s.push(x)
+    let outer = lambda(Int x): apply(f, x)
+    let List<Function<None, Int>> fs = [f]
+    let op = Op { f: f }
+    let useArg = lambda(List<Int> a): a.push(7)
+    await spawn f(2)
+    await spawn apply(f, 3)
+    await spawn g(4)
+    await spawn apply(g, 5)
+    await spawn k(6)
+    await spawn m(8)
+    await spawn outer(9)
+    await spawn fs[0](10)
+    await spawn op.f(11)
+    await spawn useArg(l)
+    print(l, nested, b.items, s)
+    f(2)
+    g(4)
+    print(l, nested)
+    let h = spawn pushNested(nested)
+    nested[0].push(0)
+    print(await h)
+
+run()
+
+/*
+@@@EXPECTS@@@
+[1] [[1]] [1] [1, 8]
+[1, 2] [[1, 4]]
+2
+@@@END@@@
+*/

@@ -1,0 +1,3 @@
+// @@@FAILS@@@
+type Bob<T,Q> = {List<T> a, List<Q> b}
+let bob = Bob<Int,String>{a: ["no"], b: ["x"]}

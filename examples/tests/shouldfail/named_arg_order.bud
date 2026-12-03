@@ -1,0 +1,4 @@
+// @@@FAILS@@@
+def f(Int a, Int b):
+    print(a)
+f(a = 1, 2)

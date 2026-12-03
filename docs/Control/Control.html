@@ -270,7 +270,15 @@ print(-7 % 3)       // -1</code></pre>
 print(2.0 ** 0.5)   // 1.4142...</code></pre>
 <h2 id="inline-c">Inline C++</h2>
 <p>Raw C++ can be embedded with <code>cpp(...)</code>. To use an expression as a value, give its type first:</p>
-<pre><code>let raw = cpp(Int, "std::rand() % 100")</code></pre></div>
+<pre><code>let raw = cpp(Int, "std::rand() % 100")</code></pre>
+<h2 id="c-types-and-functions">C++ types and functions</h2>
+<p><code>cppType("name")</code> names a C++ type. <code>cppFunction(ReturnType, "name", ArgType, ...)</code> declares a C++ function, and calls to it are type checked. A namespaced function is called by its last name. C++ types are passed by reference.</p>
+<pre><code>cpp("#include &lt;cmath&gt;")
+cpp("#include &lt;ctime&gt;")
+cppFunction(Float, "std::hypot", Float, Float)
+
+let cppType("std::tm") when
+print(hypot(3.0, 4.0))</code></pre></div>
 
     <div id="__right__"></div>
 

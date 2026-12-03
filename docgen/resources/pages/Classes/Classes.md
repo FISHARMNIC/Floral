@@ -85,4 +85,4 @@ Type arguments are always written out, and cannot be shared types. Generic class
 
 ## Not supported yet
 
-Inheritance, exporting a class from a module, and using a method as a value.
+Inheritance and using a method as a value.

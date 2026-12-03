@@ -84,7 +84,8 @@ try {
     }
     process.exit(1);
 }
-const toCppVarName = (s: string): string => s.replace(/^\d/, '_$&').replace(/\W/g, '_');
+// the prefix keeps `int.bud` or `const.bud` from naming the module a C++ keyword
+const toCppVarName = (s: string): string => s.replace(/\W/g, '_');
 
 const cppCode = `
 module;
@@ -93,8 +94,9 @@ module;
 #include <cstdio>
 #include <string>
 ${walker.includeCode}
-export module ${toCppVarName(baseName)};
+export module daisy_main_${toCppVarName(baseName)};
 
+${walker.moduleCode}
 ${walker.globalCode}
 
 extern "C++" {
@@ -111,6 +113,8 @@ return 0;
 
 // A fresh folder per compile, so two compiles at the same time never overwrite each other
 const buildDir = fs.mkdtempSync(path.join(os.tmpdir(), 'floral-build-'));
+// shortcut: a killed cli (test timeout, Ctrl-C) still leaves its folder, add signal handlers if those pile up
+process.on('exit', () => fs.rmSync(buildDir, { recursive: true, force: true }));
 
 for (const { src, basename } of walker.localIncludes) {
     try {

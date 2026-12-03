@@ -92,7 +92,7 @@ struct Signal
     std::shared_ptr<State> state = std::make_shared<State>();
 
     // Both helpers require state->cv_mutex to be held, and block() a _CancelWake on it
-    void block(std::unique_lock<std::mutex> &lock)
+    void block(std::unique_lock<std::mutex> &lock) const
     {
         if (state->pending) {
             state->pending = false;
@@ -111,7 +111,7 @@ struct Signal
         --state->waiting;
     }
 
-    void release()
+    void release() const
     {
         if (state->waiting == 0) state->pending = true;
         else ++state->gen;
@@ -119,7 +119,7 @@ struct Signal
     }
 
     template <typename U = T>
-    std::enable_if_t<!std::is_same_v<U, void>, U> wait()
+    std::enable_if_t<!std::is_same_v<U, void>, U> wait() const
     {
         Threads::checkAlive();
         Threads::_CancelWake wake(state->cv_mutex, state->cv);
@@ -129,7 +129,7 @@ struct Signal
     }
 
     template <typename U = T>
-    std::enable_if_t<std::is_same_v<U, void>> wait()
+    std::enable_if_t<std::is_same_v<U, void>> wait() const
     {
         Threads::checkAlive();
         Threads::_CancelWake wake(state->cv_mutex, state->cv);
@@ -138,7 +138,7 @@ struct Signal
     }
 
     template <typename U = T>
-    std::enable_if_t<!std::is_same_v<U, void>> notify(U nv = U{})
+    std::enable_if_t<!std::is_same_v<U, void>> notify(U nv = U{}) const
     {
         Threads::checkAlive();
         std::lock_guard<std::mutex> lock(state->cv_mutex);
@@ -147,7 +147,7 @@ struct Signal
     }
 
     template <typename U = T>
-    std::enable_if_t<std::is_same_v<U, void>> notify()
+    std::enable_if_t<std::is_same_v<U, void>> notify() const
     {
         Threads::checkAlive();
         std::lock_guard<std::mutex> lock(state->cv_mutex);
@@ -159,10 +159,11 @@ struct Signal
 template <typename T> struct _SharedData {
     T value;
     // recursive: `s = "${s}b"` reads s while modify() already holds the lock
-    std::recursive_mutex mtx;
+    mutable std::recursive_mutex mtx;
 
     _SharedData() : value() {}
-    _SharedData(T val) : value(val) {}
+    // every write deep copies: a nested list or struct must not stay reachable without the lock
+    _SharedData(T val) : value(deepCopy(val)) {}
 
     void set(const T &newValue)
     {
@@ -170,11 +171,11 @@ template <typename T> struct _SharedData {
         _WriteNotice notice;
         std::lock_guard<std::recursive_mutex> lock(mtx);
 
-        value = newValue;
+        value = deepCopy(newValue);
     }
 
     // Returns a deep copy: a reference, or a nested list, would be read after the lock is released
-    T get()
+    T get() const
     {
         Threads::checkAlive();
         std::lock_guard<std::recursive_mutex> lock(mtx);
@@ -189,7 +190,7 @@ template <typename T> struct _SharedData {
         _WriteNotice notice;
         std::lock_guard<std::recursive_mutex> lock(mtx);
 
-        value = fn(value);
+        value = deepCopy(fn(value));
     }
 
     // Runs fn on the value while holding the lock. Used for builtins such as push
@@ -210,7 +211,7 @@ template <typename T> struct _SharedData {
         _WriteNotice notice;
         std::lock_guard<std::recursive_mutex> lock(mtx);
 
-        value[i] = fn(value[i]);
+        value[i] = deepCopy(fn(value[i]));
     }
 
     template <typename MemberPtr, typename F>
@@ -221,7 +222,7 @@ template <typename T> struct _SharedData {
         _WriteNotice notice;
         std::lock_guard<std::recursive_mutex> lock(mtx);
 
-        value.*field = fn(value.*field);
+        value.*field = deepCopy(fn(value.*field));
     }
 
 };

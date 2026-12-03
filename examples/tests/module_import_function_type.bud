@@ -2,7 +2,7 @@
 import "exports_helper" as h
 
 print(h.add(2, 3))
-let p = Pair { a: 1, b: 2 }
+let p = h.Pair { a: 1, b: 2 }
 print(p.a + p.b)
 
 /*

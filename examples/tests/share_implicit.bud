@@ -1,0 +1,19 @@
+// declaring a shared variable from a plain one copies it into a new shared value, so no share() is needed
+def bump(shared Int n):
+    n = n + 1
+
+let a = 1
+shared b = a
+bump(b)
+print(a, b)
+let l = [1]
+shared m = l
+m.push(2)
+print(l, m)
+
+/*
+@@@EXPECTS@@@
+1 2
+[1] [1, 2]
+@@@END@@@
+*/

@@ -248,7 +248,7 @@ b.add(1)
 let r = Runner&lt;None&gt;()</code></pre>
 <p>Type arguments are always written out, and cannot be shared types. Generic classes compile to C++ templates, so misuse of a value of type <code>T</code> inside the class (such as <code>item + 1</code> when <code>T</code> cannot be added) is reported by the C++ compiler. If the class calls a variadic function, for example <code>job()</code>, the number of types given for <code>...Args</code> must match the number of arguments in that call.</p>
 <h2 id="not-supported-yet">Not supported yet</h2>
-<p>Inheritance, exporting a class from a module, and using a method as a value.</p></div>
+<p>Inheritance and using a method as a value.</p></div>
 
     <div id="__right__"></div>
 

@@ -1,0 +1,51 @@
+cpp("#include <cmath>")
+cpp("#include <ctime>")
+cpp("#include <cstring>")
+cpp("#include <string>")
+cpp("#include <sstream>")
+cpp("struct Counter { int n = 0; }; inline void bump(Counter &c) { c.n++; } inline int count(const Counter &c) { return c.n; }")
+
+cppFunction(Float, "std::hypot", Float, Float)
+cppFunction(Int, "std::stoi", String)
+cppFunction(String, "std::to_string", Int)
+cppFunction(None, "bump", cppType("Counter"))
+cppFunction(Int, "count", cppType("Counter"))
+
+def use(Int n) -> String:
+    let cppType("Counter") c
+    repeat(let i = 0, n):
+        bump(c)
+    return to_string(count(c))
+
+print(hypot(3.0, 4.0))
+print(stoi("41") + 1)
+print(use(3))
+let cppType("Counter") g
+bump(g)
+print(count(g))
+let h = hypot
+print(h(6.0, 8.0))
+let t = spawn stoi("7")
+print(await t)
+let made = cpp(cppType("Counter"), "Counter{5}")
+print(count(made))
+shared cppType("Counter") s
+let snap = s
+print(count(snap))
+let cppType("std::tm") tm
+let Int y = cpp(Int, "tm.tm_year")
+print(y)
+
+/*
+@@@EXPECTS@@@
+5
+42
+3
+1
+10
+7
+5
+0
+0
+@@@END@@@
+*/

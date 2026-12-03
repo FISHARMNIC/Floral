@@ -36,10 +36,11 @@ export namespace DTypes {
     // typeParam: a generic class's type parameter. typeArgs/retype: how to rebuild a generic type with other arguments
     export type Type = TypeBase & { wrapType?: undefined | "shared" | "local", pureCppClass?: boolean, const?: boolean, restricted?: boolean, autoCasts?: Type[], typeParam?: TypeParam, typeArgs?: Type[], retype?: (args: Type[]) => Type };
 
-    export type TypeParam = { name: string, pack: boolean };
+    // needsNonClass: some generic declares `shared T x` without a value, which a class object cannot fill
+    export type TypeParam = { name: string, pack: boolean, needsNonClass?: boolean };
 
     // locked: set on fields reached through a shared struct. `expr` reads the field from `__s` inside root's lock
-    export type TypedValue = { name: string, type: Type, isGlobal?: boolean, locked?: { root: string, expr: string } };
+    export type TypedValue = { name: string, type: Type, isGlobal?: boolean, elements?: TypedValue[], locked?: { root: string, expr: string }, label?: string };
     export type MarkedFunctions = Record<string, Function>;
     export type MarkedTypes = Record<string, Type>;
 
@@ -53,6 +54,10 @@ export namespace DTypes {
         mutates?: boolean,
         minParams?: number,
         variadic?: boolean,
+        // its parameters have no names to pass arguments by
+        positional?: boolean,
+        // a function held by a variable, field or expression, `cname` reads it
+        isValue?: boolean,
         // cannot be the target of `spawn`
         noSpawn?: boolean,
         // the argument is wrapped in a lambda so the builtin can re-evaluate it
@@ -66,15 +71,17 @@ export namespace DTypes {
 
     export type Struct = {
         properties: MarkedTypes,
-        name: string
+        name: string,
+        // set on a generic type
+        typeParams?: TypeParam[]
     };
 
     export type Class = {
         properties: MarkedTypes,
         name: string,
         methods: MarkedFunctions,
-        // an imported module: its properties are C++ globals, not members
-        isNamespace?: boolean,
+        // set on an imported module: the C++ name of each of its variables
+        globals?: Record<string, string>,
         // declared with `class`: values are references (std::shared_ptr) to one object
         isUserClass?: boolean,
         // set on a generic class
@@ -524,20 +531,36 @@ export namespace DTypes {
         return { kind: "struct", type: { name: param.pack ? `${param.name}...` : param.name, properties: {} }, pureCppClass: true, typeParam: param };
     }
 
-    export function instantiate(base: Type, args: Type[]): Type {
-        const cls = (base as Extract<Type, { kind: "class" }>).type;
-        const params = cls.typeParams!;
+    // A generic class or type with its arguments filled in
+    export function instantiate(base: Type, args: Type[], line?: number): Type {
+        const decl = (base as Extract<Type, { kind: "class" | "struct" }>).type;
+        const what = base.kind === "class" ? "Class" : "Type";
+        const params = decl.typeParams!;
         const packed = params.at(-1)!.pack;
         const fixed = params.length - (packed ? 1 : 0);
         if (args.length < fixed || (!packed && args.length > fixed)) {
-            throw new DSError(`Class '${cls.name}' expects ${packed ? "at least " : ""}${fixed} type arguments, got ${args.length}`);
+            throw new DSError(`${what} '${decl.name}' expects ${packed ? "at least " : ""}${fixed} type arguments, got ${args.length}`, line);
         }
-        return {
-            kind: "class",
-            type: { ...cls, name: `${cls.name}<${args.map(toCpp).join(", ")}>`, typeParams: undefined, generic: cls },
-            typeArgs: args,
-            retype: (next: Type[]) => instantiate(base, next)
-        };
+        params.slice(0, fixed).forEach((p, i) => {
+            if (!p.needsNonClass) return;
+            if (args[i].typeParam) args[i].typeParam!.needsNonClass = true;
+            else if (isUserClass(args[i])) throw new DSError(`'${decl.name}' uses '${p.name}' in a 'shared' field without a value, so it cannot be the class '${StringifyType(args[i])}': class objects cannot be shared`, line);
+        });
+        const name = `${decl.name}<${args.map(toCpp).join(", ")}>`;
+        const rebuild = { typeArgs: args, retype: (next: Type[]) => instantiate(base, next, line) };
+        if (base.kind === "struct") {
+            // read on demand: a type can mention itself before its fields are all known
+            const struct: Struct = { name, get properties() {
+                const bound = bind(params, args);
+                return Object.fromEntries(Object.entries(base.type.properties).map(([k, v]) => [k, substitute(v, bound)]));
+            } };
+            return { kind: "struct", type: struct, ...rebuild };
+        }
+        return { kind: "class", type: { ...(decl as Class), name, typeParams: undefined, generic: decl as Class }, ...rebuild };
+    }
+
+    function bind(params: TypeParam[], args: Type[]): Map<string, Type[]> {
+        return new Map(params.map((p, i) => [p.name, p.pack ? args.slice(i) : [args[i]]]));
     }
 
     // Replaces type parameters with the arguments bound to them
@@ -566,7 +589,7 @@ export namespace DTypes {
     export function bindMethod(object: Type, method: Function): Function {
         const generic = isClass(object) ? object.type.generic : undefined;
         if (!generic) return method;
-        const bound = new Map(generic.typeParams!.map((p, i) => [p.name, p.pack ? object.typeArgs!.slice(i) : [object.typeArgs![i]]]));
+        const bound = bind(generic.typeParams!, object.typeArgs!);
         return {
             ...method,
             params: method.params.map(p => ({ ...p, type: substitute(p.type, bound) })),
@@ -638,7 +661,7 @@ export namespace DTypes {
             });
         }
         if (isStruct(type)) {
-            if (type.typeParam && type.wrapType === "shared") return `Daisy::_Shared<${type.type.name}>`;
+            if ((type.typeParam || type.pureCppClass) && type.wrapType === "shared") return `Daisy::_Shared<${type.type.name}>`;
             if (type.pureCppClass) return type.type.name;
             return wrapTypeTrinary(type, {
                 local: `Daisy::_Local<${type.type.name}>`,
@@ -659,7 +682,7 @@ export namespace DTypes {
     }
 
     export function toCppTypedValue(value: TypedValue, reference: boolean = false): string {
-        return `${toCpp(value.type)}${reference? "&" : ""} ${value.name}`;
+        return `${value.type.const ? "const " : ""}${toCpp(value.type)}${reference? "&" : ""} ${value.name}`;
     }
 
     export function getPseudomethods(type: Type): MarkedFunctions | undefined {

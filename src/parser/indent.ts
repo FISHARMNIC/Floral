@@ -64,9 +64,6 @@ export function addEnds(content: string): ProcessedLine[] {
         const indent = lines[start].match(/^[ \t]*/)![0];
         const text = lines[start].trim();
 
-        // checked here so the message is not buried under syntax errors from the class body
-        if (/^export\s+class\b/.test(text)) throw new DSError(`Exporting classes is not supported yet`, start + 1);
-
         while (copied < start) result.push({ lineNumber: copied + 1, content: lines[copied++] });
 
         const top = () => indents[indents.length - 1];

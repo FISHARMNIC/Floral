@@ -1,0 +1,50 @@
+// const values become C++ const, and can still be used everywhere
+type Box = {List<Int> items, Signal<Int> sig}
+const N = 5
+const Float F = -2
+const String S = "hi"
+const L = [1, 2]
+shared total = 0
+
+def work() -> Int:
+    return N
+
+def use(const Box b, const List<Int> l, const Int k) -> Int:
+    b.sig.notify(k)
+    return b.sig.wait() + l.length() + b.items[0]
+
+def run:
+    const h = spawn work()
+    print(h.done() || true, await h)
+    const t = spawn work()
+    let r = timeout(t, 1000)
+    print(r.fail, r.res)
+    const Signal<Int> s
+    s.notify(3)
+    print(s.wait())
+    const b = Box { items: [4], sig: s }
+    print(use(b, L, N), b, L)
+    const f = lambda(Int x) -> Int: x + N
+    print(f(1))
+    const copy = L
+    let m = copy
+    m.push(3)
+    print(m, copy)
+
+run()
+print(N, F / 4, S, L)
+const inner = 3
+print(inner)
+
+/*
+@@@EXPECTS@@@
+true 5
+false 5
+3
+11 Box {items: [4], sig: <opaque>} [1, 2]
+6
+[1, 2, 3] [1, 2]
+5 -0.5 hi [1, 2]
+3
+@@@END@@@
+*/

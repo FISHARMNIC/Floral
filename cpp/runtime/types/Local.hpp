@@ -8,6 +8,11 @@
 #include "Types.hpp"
 
 namespace Daisy {
+
+// Set while spawn() copies a value for a new thread: copying a handle then copies its data, also handles
+// captured by lambdas. Maps an original to its copy, so a struct that contains itself terminates
+inline thread_local std::map<const void *, std::shared_ptr<void>> *_threadCopies = nullptr;
+
 template <typename T> class _Local {
 
     std::shared_ptr<T> ptr;
@@ -16,31 +21,40 @@ template <typename T> class _Local {
     _Local() : ptr(std::make_shared<T>()) {}
     _Local(T value) : ptr(std::make_shared<T>(std::move(value))) {}
     _Local(_Local &&other) noexcept : ptr(std::move(other.ptr)) {}
-    _Local(const _Local &other) : ptr(other.ptr) {}
+    _Local(const _Local &other) : ptr(other.ptr) { if (_threadCopies) detach(); }
     _Local &operator=(_Local &&other) noexcept { ptr = std::move(other.ptr); return *this; }
-    _Local &operator=(const _Local &other) { ptr = other.ptr; return *this; }
-
-    _Local copyOnThread() const
-    {
-        _Local l;
-        l.ptr = std::make_shared<T>(*ptr);
-        return l;
-    }
+    _Local &operator=(const _Local &other) { ptr = _Local(other).ptr; return *this; }
 
     T &get() { return *ptr; }
     const T &get() const { return *ptr; }
+
+  private:
+    void detach()
+    {
+        auto [entry, fresh] = _threadCopies->try_emplace(ptr.get());
+        if (!fresh) {
+            ptr = std::static_pointer_cast<T>(entry->second);
+            return;
+        }
+        auto original = std::move(ptr);
+        ptr = std::make_shared<T>();
+        entry->second = ptr;
+        *ptr = *original;
+    }
 };
 
 template <typename T> using LocalList = _Local<List<T>>;
 
 template <typename T> struct _IsList : std::false_type {};
 template <typename T> struct _IsList<List<T>> : std::true_type {};
+template <typename T> struct _IsLocal : std::false_type {};
+template <typename T> struct _IsLocal<_Local<T>> : std::true_type {};
 
 // Copies a value together with every list and struct nested in it
 // `seen` maps an original handle to its copy, so a struct that contains itself terminates
 template <typename T> T deepCopy(const T &v, std::map<const void *, std::shared_ptr<void>> &seen)
 {
-    if constexpr (requires { v.copyOnThread(); }) {
+    if constexpr (_IsLocal<T>::value) {
         auto found = seen.find(&v.get());
         if (found != seen.end()) return *std::static_pointer_cast<T>(found->second);
         auto copy = std::make_shared<T>();

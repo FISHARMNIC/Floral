@@ -3,29 +3,19 @@ BIG (near future)
     -> lets you wait on a message and a thread result at once, or on several threads' messages
     -> breaking change: receive() returns String today, and Threading.md shows the blocking form everywhere
     -> plan: blocking receive(timeout) is done (DONE below); build the future form on top of it
-* export class (imported class names are unknown at parse time, not a small change)
 
 FIX
-* items.push(x) with a shared x fails in C++
-* generic shared T with a class T is still null (untested)
+* still shared across threads uncopied: globals in lambdas, functions in shared containers, cppFunction spawn args, thread results
+* spawned lambdas do not set the thread channel (thread.parent)
 * switch cpp backend to lock-free based system i.e. lock free queues and stuff maybe using CAS or best system
 * add a condition variable timeout, like kill if variable ever goes true
-* make bud consts generate cpp consts for better optimization. need to const many runtime methods
-* add cppFunction(returnType, Name, argType, argType, argType)
 * restricteds should be atomics maybe
 
 * maybe handler shouldnt be innately shared? force user to write shared handler = spawn ...
-* shared variables are hoisted WHICH IS OK, but that means naming conflicts
-    * in scope, variables need to have cname also
-* improve templating to allow templated typedefs. type Bob<T,Q> = {List<T> a, List<Q> b}
 * !! Add handler.onFinish(function<handler type>), should execute before the await finishes or after?
 * make sure a thread calling another method normally, that method can still call send and receive()
     -> By implementation, this wont work due to fakeChannel. Maybe should stay like this?
-* import types are declared globally -> add a types list to classes for namespaced types
-    -> requires decent changes in parser and lexer
 FEATURES:
-* maybe allow for cppType("SDL_Event")?
-* not sure how safe capturing everything by reference in a lambda is. Shareds? Locals? etc
 * add some method to shorten:
 
     repeat(let i = 0, num_workers):
@@ -38,9 +28,6 @@ FEATURES:
     * like workers.spawnAndAwait
 
 * auto backprop to resolve if int or float so you dont have to type 0.0 on creation
-* make a raytracer
-* add "share(variable or seomthing)" to cast to shared (first check if its needed at all or it does implicitly)
-* add naming parameters
 * add expression to call c++ with template strings (evals expression and calls template strings specially) callCPP("Daisy::util::print", v)
     -> wraps in call appropriately
 
@@ -49,7 +36,6 @@ FEATURES:
 
 * allow comma or semi-c to separate lines in lambda, then multi-lines requires a return statement
 * !! add export and import similar to ts (maybe use c++20 modules?)
-* function explicit type Function<RETURN, ARG1, ARG2,...> i.e. Function<Int, String, String>
 * add a binary semaphores that can be used across threads to signal ready between threads, signal.wait(mySignal) and signal.send(mySignal)
 * DONT use atomic type instead of sharedptr for primitives, but keep sharedptr in all other types for reference counting across threads
     -> wrapped with cancelled exception
@@ -58,11 +44,6 @@ FEATURES:
 
 OPEN ISSUES FROM AUDIT
 * Handler done() before spawn returns false - decide if this should be an error - Spawn.hpp
-* generic-type registry (_generics in DTypes.ts): check it still works
-* examples/libs/exec.bud needs the bud command on PATH
-* untracked lib/Pool.bud: keep or delete (decision: keep, it is the classes draft)
-* docs disagree on Integer: Types.html still says "64-bit unsigned integer" in the generated docs (docgen source is fixed)
-* docs/ HTML is not regenerated from docgen/ (docgen/gen/main.js writes into docs/ via pagesFrom; not run yet)
 * Handler held in a global and never awaited: fixed in DONE, but the exit now waits for it, so a long thread delays exit. Confirm that is the intended behaviour
 
 DROPPED
@@ -70,6 +51,9 @@ DROPPED
 * colon syntax for thread builtins (parent:send, signal:wait). Dot syntax everywhere.
 
 DONE (details in CHANGES.md)
+* spawn copies, lambda lists, shared deep copy and shared return, int.bud/const.bud, ${...} construction in modules
+* module namespaces, export class, templated typedefs, named arguments, cppFunction/cppType, Function<R,A...>
+* lambda capture safety, C++ consts, Int to Float, shared hoisted names, examples/raytracer.bud
 * thread.children, await on a list of handles, thread.parent.send/receive/canReceive/pending (bare builtins removed)
 * shared without a value, timeout() on no-return thread, return before block comment
 * docs/ regenerated

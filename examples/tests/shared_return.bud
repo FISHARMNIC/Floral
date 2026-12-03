@@ -1,0 +1,32 @@
+// a function can return a shared value: the handle, or a new one for a plain value
+shared count = 1
+
+def get() -> shared Int:
+    return count
+
+def fresh(Int n) -> shared Int:
+    return n + 1
+
+def items() -> shared List<Int>:
+    let l = [1]
+    return l
+
+def bump(shared Int x):
+    x = x + 1
+
+bump(get())
+let shared Int mine = fresh(4)
+bump(mine)
+let copy = get()
+bump(get())
+print(count, mine, copy, items(), get() + 1)
+let h = spawn get()
+bump(await h)
+print(count)
+
+/*
+@@@EXPECTS@@@
+3 6 2 [1] 4
+4
+@@@END@@@
+*/
