@@ -185,9 +185,22 @@ Each has a test in `examples/tests/`.
 - **Spawned lambdas shared captured lists without a lock** (`spawn_lambda_copy.bud`). Captures and spawn arguments are deep-copied, as is every shared write.
 - **Lambdas pushed into `Function` lists or produced by `map`** (`lambda_lists.bud`), **`shared s = nestedList` aliasing and `-> shared Int`** (`shared_deep_copy.bud`, `shared_return.bud`), **files named `int.bud` / `const.bud`**, and **construction inside `${...}` in modules** (`interpolation_types.bud`) are fixed.
 
+### Todo batch 7 (2026-12-03)
+
+- **`receive()` returns a `Future<String>`** (`receive_future.bud`): use `await`, or `timeout(f, ms)`. `receive(ms)` and `"__DT_TIMEOUT"` are removed (**breaking**). Shorthand `send`/`receive`/`canReceive`/`pending` are back (`shorthand_channel.bud`).
+- **`thread.id`, `thread.cancelled`, `thread.children.pending()`** (`thread_id.bud`, `thread_cancelled.bud`). Reading `thread.cancelled` makes the thread cooperative; waits still unwind.
+- **Untyped template parameters** (`templates.bud`, `shouldfail/template_*.bud`). Class methods cannot have them.
+- **ThreadSanitizer fixes** (`thread_isolation.bud`): spawned lambdas set the thread channel, thread results and each `await` are copies, spawning a mutating method on a shared value is an error.
+- **Builds use `-O2`;** an `-O` in `--cflags` wins (`src/cli.ts`).
+- **Build folders in `$TMPDIR` were never deleted** and filled the disk. A killed CLI also left the program running. Fix: `exit` and signal handlers in `src/cli.ts`.
+- **`shouldfail/list_literal_type.bud` was skipped** because it had no `@@@FAILS@@@` marker.
+- Test status: 172 passed, 4 print-only, 13 skipped (helper files), 0 failed.
+
 ## Open issues
 
-- **Still shared across threads without copying:** globals used by lambdas, functions stored in shared containers, builtin and `cppFunction` spawn arguments, thread results. Spawned lambdas do not set the thread's channel. No ThreadSanitizer run.
+- **Still shared across threads without copying:** globals used by lambdas, functions stored in shared containers, `cppFunction` and `cppType` spawn arguments. Receive futures have not run under ThreadSanitizer.
+- **`timeout()` does not cancel the threads that the cancelled thread spawned.** If one of them waits for its parent, the program never exits. Needs an author decision.
+- **Class methods cannot have untyped parameters;** uncalled template bodies are not checked.
 - **Object-stored lambdas that use fields leak;** field-initializer lambdas do not keep objects alive.
 - **Classes:** methods are not values, no inheritance; leaks and TSan not checked.
 - **`timeout()` on a thread with no return value fails to compile in C++** (`TimeoutResponse<void>`).
@@ -209,6 +222,6 @@ Each has a test in `examples/tests/`.
 - **`**` with a negative Integer exponent gives 0.** Integer results cannot hold fractions, so the result is 0.
 - **Float printing uses 17 significant digits.** This is `max_digits10`, so a Float prints back to the same value.
 - **`a = b = 9` is a syntax error.** It used to print `2 2` silently.
-- **`receive(ms)` timeout result is the string `"__DT_TIMEOUT"`.** It follows the `__DT_NO_SPAWN` sentinel style, and needs no new Option type. Like that sentinel, a message with the same text would be read as a timeout.
+- **A receive future takes the next unread message when first awaited** and keeps it. A future that times out stays usable.
 - **Class objects are references** (never copied), all fields are private from outside, and there is no automatic destructor. Pending author confirmation.
 - **Struct print format:** `Item {name: "apple", qty: 2}`.

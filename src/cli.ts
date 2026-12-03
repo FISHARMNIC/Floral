@@ -113,8 +113,15 @@ return 0;
 
 // A fresh folder per compile, so two compiles at the same time never overwrite each other
 const buildDir = fs.mkdtempSync(path.join(os.tmpdir(), 'floral-build-'));
-// shortcut: a killed cli (test timeout, Ctrl-C) still leaves its folder, add signal handlers if those pile up
 process.on('exit', () => fs.rmSync(buildDir, { recursive: true, force: true }));
+// a killed cli (test timeout, Ctrl-C) takes the compiler or program with it and still cleans up
+let child: ReturnType<typeof spawn> | undefined;
+for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) {
+    process.on(signal, () => {
+        child?.kill('SIGKILL');
+        process.exit(1);
+    });
+}
 
 for (const { src, basename } of walker.localIncludes) {
     try {
@@ -154,7 +161,7 @@ if (shouldGenerate) {
         spinner.start()
 
         await new Promise<void>((resolve, reject) => {
-            const proc = spawn('clang++', clangArgs, { cwd: buildDir });
+            const proc = child = spawn('clang++', clangArgs, { cwd: buildDir });
             proc.stdout?.pipe(process.stdout);
             proc.stderr?.pipe(process.stderr);
             proc.on('close', (code) => {
@@ -182,7 +189,7 @@ if (shouldGenerate) {
         if (shouldRun) {
             await new Promise<void>((resolve, reject) => {
                 // const proc = spawn((shouldTime? "time " : "") + binPath, [], { stdio: ['inherit', 'inherit', 'inherit'] });
-                const proc = spawn(shouldTime ? "time" : binPath, shouldTime ? [binPath] : [], {
+                const proc = child = spawn(shouldTime ? "time" : binPath, shouldTime ? [binPath] : [], {
                     stdio: ['inherit', 'inherit', 'inherit'],
                 });
                 proc.on('close', (code, signal) => {

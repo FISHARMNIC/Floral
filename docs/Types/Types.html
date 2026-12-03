@@ -244,6 +244,8 @@ let nums = [1, 2, 3]    // inferred as List&lt;Integer&gt;</code></pre>
 
 let h = spawn compute()
 let result = await h    // result is Integer</code></pre>
+<h3 id="futurestring"><code>Future&lt;String&gt;</code></h3>
+<p>What <code>receive()</code> gives. <code>await</code> it to get the message, see <a href="/Floral/Threading/Threading.html">Threading</a>.</p>
 <h3 id="signalt"><code>Signal&lt;T&gt;</code></h3>
 <p>A synchronisation primitive for broadcasting a value to waiting threads. Declare as <code>shared</code> so multiple threads can access it.</p>
 <table>
@@ -273,7 +275,7 @@ def listener:
 spawn listener()
 sig.notify("hello")</code></pre>
 <h3 id="timeoutresponset"><code>TimeoutResponse&lt;T&gt;</code></h3>
-<p>Returned by <code>timeout</code>. Contains the result of a timed wait on a <code>Handler&lt;T&gt;</code>.</p>
+<p>Returned by <code>timeout</code>. Contains the result of a timed wait on a <code>Handler&lt;T&gt;</code> or a <code>Future&lt;String&gt;</code>.</p>
 <table>
 <thead>
 <tr>
@@ -286,7 +288,7 @@ sig.notify("hello")</code></pre>
 <tr>
 <td><code>fail</code></td>
 <td><code>Bool</code></td>
-<td><code>true</code> if the thread did not finish in time</td>
+<td><code>true</code> if the thread did not finish, or no message arrived, in time</td>
 </tr>
 <tr>
 <td><code>res</code></td>

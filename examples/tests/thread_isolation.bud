@@ -40,7 +40,7 @@ def run:
 
     let t = lambda(): talk()
     let c = spawn t()
-    print(c.receive(5000))
+    print(await c.receive())
     await c
 
 run()

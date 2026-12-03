@@ -186,19 +186,34 @@
     </div>
 
     <div id="__main__"><h1 id="functions">Functions</h1>
-<p>Functions are declared with <code>def</code> or <code>function</code>. Parameters require explicit types. The return type follows <code>-&gt;</code> and defaults to <code>None</code> if omitted.</p>
+<p>Functions are declared with <code>def</code> or <code>function</code>. The return type follows <code>-&gt;</code> and defaults to <code>None</code> if omitted, except for functions with <a href="#untyped-parameters">untyped parameters</a>.</p>
 <pre><code>def add(Int a, Int b) -&gt; Int:
     return a + b
 
 def greet(String name):
     print("hello", name)</code></pre>
 <h2 id="parameters">Parameters</h2>
-<p>Each parameter is written as <code>Type name</code>. Shared parameters use <code>shared Type</code>:</p>
+<p>A parameter is written as <code>Type name</code>, or just <code>name</code> (see below). Shared parameters use <code>shared Type</code>:</p>
 <pre><code>def increment(shared Int counter):
     counter = counter + 1</code></pre>
 <p>A local struct or list parameter's mutations won't be visible across spawn/call boundaries. Declare such parameters <code>shared</code> or <code>const</code> instead:</p>
 <pre><code>def fill(shared List&lt;Int&gt; items):
     items.push(1)</code></pre>
+<h2 id="untyped-parameters">Untyped parameters</h2>
+<p>A function with a parameter that has no type is compiled once for each combination of argument types, and its body is checked for each of them. Typed and untyped parameters can be mixed:</p>
+<pre><code>def add(a, b):
+    return a + b
+
+add(1, 2)
+add("a", "b")
+add(1, "b")    // error: Operator '+' cannot be used with 'Integer' and 'String'</code></pre>
+<ul>
+<li>Without <code>-&gt;</code> the return type is inferred, and all returns must agree. A recursive call needs <code>-&gt;</code>, or an earlier non-recursive <code>return</code>.</li>
+<li>A shared argument stays shared inside the function. A const argument is copied, as for a typed parameter.</li>
+<li>Such a function must be declared at the top level. It can be exported, called and spawned, but not used as a value: wrap it in a lambda with typed parameters.</li>
+<li>Class methods do not support untyped parameters yet.</li>
+<li>A body that is never called is not checked.</li>
+</ul>
 <h2 id="named-arguments">Named arguments</h2>
 <p>Arguments can be passed by parameter name. Positional arguments come first, and every parameter without a default must be given. Function values, <code>print</code> and other variadic builtins, and <code>cppFunction</code> declarations only take positional arguments.</p>
 <pre><code>def box(Int width, Int height):

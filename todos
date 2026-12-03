@@ -1,12 +1,5 @@
-BIG (near future)
-* receive as a future: `let f = handle.receive()` returns a future you can `await`, or wait on with a timeout, instead of blocking at the call.
-    -> lets you wait on a message and a thread result at once, or on several threads' messages
-    -> breaking change: receive() returns String today, and Threading.md shows the blocking form everywhere
-    -> plan: blocking receive(timeout) is done (DONE below); build the future form on top of it
-
 FIX
-* still shared across threads uncopied: globals in lambdas, functions in shared containers, cppFunction spawn args, thread results
-* spawned lambdas do not set the thread channel (thread.parent)
+* still shared across threads uncopied: globals in lambdas, functions in shared containers, cppFunction and cppType spawn args
 * switch cpp backend to lock-free based system i.e. lock free queues and stuff maybe using CAS or best system
 * add a condition variable timeout, like kill if variable ever goes true
 * restricteds should be atomics maybe
@@ -39,10 +32,10 @@ FEATURES:
 * add a binary semaphores that can be used across threads to signal ready between threads, signal.wait(mySignal) and signal.send(mySignal)
 * DONT use atomic type instead of sharedptr for primitives, but keep sharedptr in all other types for reference counting across threads
     -> wrapped with cancelled exception
-* !! templates params when untyped
 * semi colon insertion is lazy, worst case use clang tidy? or preproc that inserts semic into .bud and walker reads that and just adds semic in generator
 
 OPEN ISSUES FROM AUDIT
+* timeout() does not cancel the cancelled thread's own children, so one waiting on its parent hangs the exit - should cancel cascade?
 * Handler done() before spawn returns false - decide if this should be an error - Spawn.hpp
 * Handler held in a global and never awaited: fixed in DONE, but the exit now waits for it, so a long thread delays exit. Confirm that is the intended behaviour
 
@@ -51,6 +44,10 @@ DROPPED
 * colon syntax for thread builtins (parent:send, signal:wait). Dot syntax everywhere.
 
 DONE (details in CHANGES.md)
+* receive as a future, with await and timeout(): examples/tests/receive_future.bud
+* untyped template parameters: examples/tests/templates.bud
+* spawned lambdas set the thread channel, thread results are copied: examples/tests/thread_isolation.bud
+* thread.id, thread.cancelled, thread.children.pending(), shorthand send/receive
 * spawn copies, lambda lists, shared deep copy and shared return, int.bud/const.bud, ${...} construction in modules
 * module namespaces, export class, templated typedefs, named arguments, cppFunction/cppType, Function<R,A...>
 * lambda capture safety, C++ consts, Int to Float, shared hoisted names, examples/raytracer.bud
@@ -67,7 +64,7 @@ DONE (details in CHANGES.md)
 * parentheses/grouping in generated code, block comment indentation, warnings show file and line
 * exit and repeat timeout/await on a timed-out handle no longer abort
 * nested shared field print is locked, Signal struct fields compile
-* receive(ms) timeout on the child and on the handle: examples/tests/receive_timeout.bud
+* receive timeout, now timeout(f, ms): examples/tests/receive_timeout.bud
 * repeat has one form, repeat(let i = start, n): old form removed from the grammar
 * list pop() / popFront() on an empty list throws a catchable error: examples/tests/pop_empty.bud
 * Signal wait wakes and cancels when its thread is cancelled by timeout: examples/tests/signal_cancel.bud

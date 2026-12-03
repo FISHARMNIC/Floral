@@ -30,8 +30,13 @@ def silent:
     print("unreachable")
 end
 
+// ends on its own: cancelling a thread does not cancel its children
+def quiet:
+    sleep_ms(200)
+end
+
 def waitsOnChild:
-    let c = spawn silent()
+    let c = spawn quiet()
     try:
         print(await c.receive())
     catch(e):
