@@ -33,9 +33,13 @@ export namespace DTypes {
         | { kind: "list", type: List }
 
     // wrapped: true means this value requires ->get() to read
-    export type Type = TypeBase & { wrapType?: undefined | "shared" | "local", pureCppClass?: boolean, const?: boolean, restricted?: boolean, autoCasts?: Type[] };
+    // typeParam: a generic class's type parameter. typeArgs/retype: how to rebuild a generic type with other arguments
+    export type Type = TypeBase & { wrapType?: undefined | "shared" | "local", pureCppClass?: boolean, const?: boolean, restricted?: boolean, autoCasts?: Type[], typeParam?: TypeParam, typeArgs?: Type[], retype?: (args: Type[]) => Type };
 
-    export type TypedValue = { name: string, type: Type, isGlobal?: boolean };
+    export type TypeParam = { name: string, pack: boolean };
+
+    // locked: set on fields reached through a shared struct. `expr` reads the field from `__s` inside root's lock
+    export type TypedValue = { name: string, type: Type, isGlobal?: boolean, locked?: { root: string, expr: string } };
     export type MarkedFunctions = Record<string, Function>;
     export type MarkedTypes = Record<string, Type>;
 
@@ -45,8 +49,16 @@ export namespace DTypes {
         name: string,
         cname?: string,
         isPseudomethod?: boolean,
+        // modifies its receiver, so it cannot be called on a const value
+        mutates?: boolean,
         minParams?: number,
         variadic?: boolean,
+        // cannot be the target of `spawn`
+        noSpawn?: boolean,
+        // the argument is wrapped in a lambda so the builtin can re-evaluate it
+        lazy?: boolean,
+        // set on class methods: C++ expression for the object the method runs on
+        receiver?: string,
         inferReturnType?: (objectType: Type, lambdaReturnType: Type) => Type,
         inferReturnTypeFromSelf?: (objectType: Type) => Type,
         inferReturnTypeFromArgs?: (args: TypedValue[]) => Type,
@@ -62,7 +74,15 @@ export namespace DTypes {
         name: string,
         methods: MarkedFunctions,
         // an imported module: its properties are C++ globals, not members
-        isNamespace?: boolean
+        isNamespace?: boolean,
+        // declared with `class`: values are references (std::shared_ptr) to one object
+        isUserClass?: boolean,
+        // set on a generic class
+        typeParams?: TypeParam[],
+        // set on an instantiation of one
+        generic?: Class,
+        // how many types the variadic parameter must have, fixed by calls inside the class
+        packArity?: number
     };
 
     export type List = {
@@ -114,32 +134,39 @@ export namespace DTypes {
                 methods: {
                     "await": {
                         name: "await",
+                        noSpawn: true,
                         params: [],
                         returnType: t
                     },
                     "send": {
                         name: "send",
+                        noSpawn: true,
                         params: [{ name: "msg", type: resolve("String") }],
                         returnType: resolve("None"),
                         minParams: 0
                     },
                     "receive": {
                         name: "receive",
-                        params: [],
-                        returnType: resolve("String")
+                        noSpawn: true,
+                        params: [{ name: "timeoutMs", type: resolve("Integer") }],
+                        returnType: resolve("String"),
+                        minParams: 0
                     },
                     "done": {
                         name: "done",
+                        noSpawn: true,
                         params: [],
                         returnType: resolve("Bool")
                     },
                     "canReceive": {
                         name: "canReceive",
+                        noSpawn: true,
                         params: [],
                         returnType: resolve("Bool")
                     },
                     "pending": {
                         name: "pending",
+                        noSpawn: true,
                         params: [],
                         returnType: resolve("Integer")
                     }
@@ -159,7 +186,7 @@ export namespace DTypes {
                 name: `Daisy::Timing::TimeoutResponse<${toCpp(t)}>`,
                 properties: {
                     "fail": resolve("Bool"),
-                    "res": t
+                    ...(toCpp(t) !== Primitive.None && { "res": t })
                 },
                 methods: {}
             }
@@ -172,12 +199,14 @@ export namespace DTypes {
                 methods: {
                     "wait": {
                         name: "wait",
+                        noSpawn: true,
                         params: [],
                         returnType: t,
                         minParams: 0
                     },
                     "notify": {
                         name: "notify",
+                        noSpawn: true,
                         params: [{name: "nv", type: t}],
                         returnType: resolve("None"),
                         minParams: 0
@@ -375,9 +404,21 @@ export namespace DTypes {
                 isPseudomethod: true,
                 inferReturnType: (_self, lambdaRet) => lambdaRet
             },
+            "sort": {
+                name: "sort",
+                cname: "Daisy::util::listsort",
+                mutates: true,
+                params: [
+                    { name: "self", type: { kind: "any" } },
+                    { name: "fn", type: { kind: "function", type: { name: "comparator", params: [{ name: "a", type: { kind: "any" } }, { name: "b", type: { kind: "any" } }], returnType: { kind: "any" } } } }],
+                minParams: 1,
+                returnType: resolve("None"),
+                isPseudomethod: true
+            },
             "push": {
                 name: "push",
                 cname: "Daisy::util::listpush",
+                mutates: true,
                 params: [{ name: "self", type: { kind: "any" } }, { name: "item", type: { kind: "any" } }],
                 returnType: resolve("None"),
                 isPseudomethod: true
@@ -385,6 +426,7 @@ export namespace DTypes {
             "pop": {
                 name: "pop",
                 cname: "Daisy::util::listpop",
+                mutates: true,
                 params: [{ name: "self", type: { kind: "any" } }],
                 returnType: { kind: "any" },
                 isPseudomethod: true,
@@ -393,6 +435,7 @@ export namespace DTypes {
             "pushFront": {
                 name: "pushFront",
                 cname: "Daisy::util::listpushFront",
+                mutates: true,
                 params: [{ name: "self", type: { kind: "any" } }, { name: "item", type: { kind: "any" } }],
                 returnType: resolve("None"),
                 isPseudomethod: true
@@ -400,6 +443,7 @@ export namespace DTypes {
             "popFront": {
                 name: "popFront",
                 cname: "Daisy::util::listpopFront",
+                mutates: true,
                 params: [{ name: "self", type: { kind: "any" } }],
                 returnType: { kind: "any" },
                 isPseudomethod: true,
@@ -408,6 +452,7 @@ export namespace DTypes {
             "delete": {
                 name: "delete",
                 cname: "Daisy::util::listdelete",
+                mutates: true,
                 params: [{ name: "self", type: { kind: "any" } }, { name: "index", type: resolve("Integer") }],
                 returnType: resolve("None"),
                 isPseudomethod: true
@@ -415,6 +460,7 @@ export namespace DTypes {
             "resize": {
                 name: "resize",
                 cname: "Daisy::util::listresize",
+                mutates: true,
                 params: [{ name: "self", type: { kind: "any" } }, { name: "size", type: resolve("Integer") }],
                 returnType: resolve("None"),
                 isPseudomethod: true
@@ -452,10 +498,11 @@ export namespace DTypes {
     }
 
     export function resolve(name: string): Type {
-        const resolved = _declared[name];
+        // own keys only: `constructor` must not find Object.prototype
+        const resolved = Object.hasOwn(_declared, name) ? _declared[name] : undefined;
         // console.log("RESOLVED", resolved, !resolved)
         if (!resolved) {
-            if (_generics[name]) {
+            if (Object.hasOwn(_generics, name)) {
                 throw new DSError(`Type "${name}" is a template`);
             }
             // @todo fix unknown
@@ -465,12 +512,66 @@ export namespace DTypes {
         return resolved;
     }
 
-    export function resolveGeneric(name: string, t: Type): Type {
-        const resolved = _generics[name]?.(t);
+    export function resolveGeneric(name: string, t: Type, line?: number): Type {
+        const resolved = Object.hasOwn(_generics, name) ? _generics[name](t) : undefined;
         if (!resolved) {
-            throw new DSError(`Unable to resolve generic "${name}" with type "${DTypes.toCpp(t)}"`);
+            throw new DSError(`Unable to resolve generic "${name}" with type "${DTypes.toCpp(t)}"`, line);
         }
-        return resolved;
+        return { ...resolved, typeArgs: [t], retype: ([arg]: Type[]) => resolveGeneric(name, arg) };
+    }
+
+    export function typeParamRef(param: TypeParam): Type {
+        return { kind: "struct", type: { name: param.pack ? `${param.name}...` : param.name, properties: {} }, pureCppClass: true, typeParam: param };
+    }
+
+    export function instantiate(base: Type, args: Type[]): Type {
+        const cls = (base as Extract<Type, { kind: "class" }>).type;
+        const params = cls.typeParams!;
+        const packed = params.at(-1)!.pack;
+        const fixed = params.length - (packed ? 1 : 0);
+        if (args.length < fixed || (!packed && args.length > fixed)) {
+            throw new DSError(`Class '${cls.name}' expects ${packed ? "at least " : ""}${fixed} type arguments, got ${args.length}`);
+        }
+        return {
+            kind: "class",
+            type: { ...cls, name: `${cls.name}<${args.map(toCpp).join(", ")}>`, typeParams: undefined, generic: cls },
+            typeArgs: args,
+            retype: (next: Type[]) => instantiate(base, next)
+        };
+    }
+
+    // Replaces type parameters with the arguments bound to them
+    export function substitute(type: Type, bound: Map<string, Type[]>): Type {
+        let result: Type;
+        if (type.typeParam) {
+            result = bound.get(type.typeParam.name)![0];
+        } else if (type.typeArgs) {
+            result = type.retype!(substituteList(type.typeArgs, bound));
+        } else if (isFunction(type)) {
+            const params = type.type.params.flatMap(p => substituteList([p.type], bound).map(t => ({ name: p.name, type: t })));
+            result = { ...type, type: { ...type.type, params, returnType: substitute(type.type.returnType, bound) } };
+        } else {
+            return type;
+        }
+        const { wrapType, const: isConst, restricted } = type;
+        return { ...result, ...(wrapType && { wrapType }), ...(isConst && { const: isConst }), ...(restricted && { restricted }) };
+    }
+
+    // a variadic parameter expands to all of its arguments
+    function substituteList(types: Type[], bound: Map<string, Type[]>): Type[] {
+        return types.flatMap(t => t.typeParam?.pack ? bound.get(t.typeParam.name)! : [substitute(t, bound)]);
+    }
+
+    // A method signature as seen on an object of an instantiated generic class
+    export function bindMethod(object: Type, method: Function): Function {
+        const generic = isClass(object) ? object.type.generic : undefined;
+        if (!generic) return method;
+        const bound = new Map(generic.typeParams!.map((p, i) => [p.name, p.pack ? object.typeArgs!.slice(i) : [object.typeArgs![i]]]));
+        return {
+            ...method,
+            params: method.params.map(p => ({ ...p, type: substitute(p.type, bound) })),
+            returnType: substitute(method.returnType, bound)
+        };
     }
 
     export function isPrimitive(type: Type): type is { kind: "primitive"; type: Primitive } {
@@ -499,6 +600,10 @@ export namespace DTypes {
 
     export function isClass(type: Type): type is { kind: "class"; type: Class } {
         return type.kind === "class";
+    }
+
+    export function isUserClass(type: Type): boolean {
+        return isClass(type) && !!type.type.isUserClass;
     }
 
     export function isFunction(type: Type): type is { kind: "function"; type: Function } {
@@ -533,6 +638,7 @@ export namespace DTypes {
             });
         }
         if (isStruct(type)) {
+            if (type.typeParam && type.wrapType === "shared") return `Daisy::_Shared<${type.type.name}>`;
             if (type.pureCppClass) return type.type.name;
             return wrapTypeTrinary(type, {
                 local: `Daisy::_Local<${type.type.name}>`,
@@ -541,6 +647,7 @@ export namespace DTypes {
             })
         }
         if (isClass(type)) {
+            if (type.type.isUserClass) return `std::shared_ptr<${type.type.name}>`;
             return type.type.name;
         }
         if (isFunction(type)) {

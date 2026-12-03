@@ -1,7 +1,7 @@
 // three threads pushing into one shared list must not crash or lose items
 shared List<Int> l = [0]
 def w(shared List<Int> l):
-    repeat(i, 20000):
+    repeat(let i = 0, 20000):
         l.push(i)
 let a = spawn w(l)
 let b = spawn w(l)

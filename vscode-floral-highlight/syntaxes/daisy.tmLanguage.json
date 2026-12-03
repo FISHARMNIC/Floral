@@ -96,7 +96,7 @@
         },
         {
           "name": "keyword.control.floral",
-          "match": "\\b(if|elif|else|while|repeat|break|continue|return|function|def|end|let|restricted|spawn|await|try|catch|genlist|shared|cpp|lam|lambda|const|import|export|as)\\b"
+          "match": "\\b(if|elif|else|while|repeat|break|continue|return|function|def|end|let|restricted|spawn|await|try|catch|genlist|shared|cpp|lam|lambda|const|import|export|as|class)\\b"
         }
       ]
     },
@@ -134,11 +134,6 @@
         {
           "name": "support.type.floral",
           "match": "\\b(None|Bool|Integer|Int|String|Float|Handler)\\b"
-        },
-        {
-          "comment": "User-defined type names (PascalCase) used as values e.g. struct literals",
-          "name": "entity.name.type.floral",
-          "match": "\\b[A-Z][a-zA-Z0-9_]*\\b"
         }
       ]
     },
@@ -161,8 +156,16 @@
     "functions": {
       "patterns": [
         {
+          "match": "\\b(thread)(\\.)(parent|children)\\b",
+          "captures": {
+            "1": { "name": "variable.language.floral" },
+            "2": { "name": "punctuation.floral" },
+            "3": { "name": "variable.language.floral" }
+          }
+        },
+        {
           "name": "support.function.floral",
-          "match": "\\b(send|receive|print)\\s*(?=\\()"
+          "match": "\\b(send|receive|canReceive|pending|print)\\s*(?=\\()"
         },
         {
           "name": "entity.name.function.floral",

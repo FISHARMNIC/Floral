@@ -1,0 +1,134 @@
+// generic classes, including a variadic type parameter
+
+// lib/Pool.bud with the length()/popFront() race handled and destroy() waiting for the workers
+class Pool<ReturnType,...ArgumentType>:
+
+    shared List<Function<ReturnType,...ArgumentType>> jobQueue = []
+
+    let workerCount = 0
+    let List<Handler<None>> handlers = []
+
+    restricted kill = false
+
+    def __worker:
+        while(true):
+            while(jobQueue.length() > 0):
+                // another worker may take the job between length() and popFront()
+                try:
+                    const task = jobQueue.popFront()
+                    task()
+                catch(e):
+                    continue
+            if(kill):
+                break
+            sleep_ms(1)
+
+    def constructor(Int numWorkers):
+        workerCount = numWorkers
+        repeat(let i = 0, workerCount):
+            handlers.push(spawn __worker())
+
+    def append(Function<ReturnType,...ArgumentType> func):
+        jobQueue.push(func)
+
+    def destroy:
+        kill = true
+        repeat(let i = 0, workerCount):
+            await handlers[i]
+
+// type parameters as fields, parameters, return types and list items
+class Box<T>:
+    shared List<T> items = []
+    let T last
+
+    def constructor(T first):
+        add(first)
+
+    def add(T item):
+        items.push(item)
+        last = item
+
+    def all -> List<T>:
+        return items
+
+    def newest -> T:
+        shared T copy = last
+        return copy
+
+    def same -> Box<T>:
+        let Box<T> other = Box<T>(newest())
+        return other
+
+// the variadic parameter takes any number of types
+class Holder<R,...A>:
+    let List<Function<R,...A>> stored = []
+
+    def keep(Function<R,...A> f):
+        stored.push(f)
+
+    def take -> Function<R,...A>:
+        return stored.pop()
+
+class Caller<R,A,B>:
+    def apply(Function<R,A,B> f, A a, B b) -> R:
+        return f(a, b)
+
+shared done = 0
+
+def job:
+    done = done + 1
+
+def seven -> Int:
+    done = done + 1
+    return 7
+
+def addUp(Int a, Int b) -> Int:
+    return a + b
+
+def useBox(Box<Int> b) -> Int:
+    return b.newest() + 1
+
+let pool = Pool<None>(4)
+repeat(let i = 0, 50):
+    pool.append(job)
+pool.destroy()
+print("jobs done: ${done}")
+
+let intPool = Pool<Int>(2)
+repeat(let i = 0, 10):
+    intPool.append(seven)
+intPool.destroy()
+print("jobs done: ${done}")
+
+let b = Box<Int>(1)
+b.add(2)
+print(useBox(b))
+print(b.all().length())
+print(b.same().newest())
+
+let words = Box<String>("a")
+words.add("b")
+print(words.all().join(","))
+
+let h = Holder<Int,Int,Int>()
+h.keep(addUp)
+let f = h.take()
+print(f(2, 3))
+
+let c = Caller<Int,Int,Int>()
+print(c.apply(addUp, 4, 5))
+print(await spawn c.apply(addUp, 6, 7))
+
+/*
+@@@EXPECTS@@@
+jobs done: 50
+jobs done: 60
+3
+2
+2
+a,b
+5
+9
+13
+@@@END@@@
+*/

@@ -156,7 +156,9 @@
     <div id="__link_train__"><a href="/Floral">Floral</a> > <a href="/Floral/Methods">Methods</a> > <a href="/Floral/Methods/Files">Files</a></div>
     <div class="sidenav">
         <a href="https://fisharmnic.github.io/Floral/" style="font-size: larger; background-color:#7a7a7a">Home</a>
-        </details><details><summary>Control</summary>
+        </details><details><summary>Classes</summary>
+<a href="/Floral/Classes/Classes.html">• Classes</a>
+</details><details><summary>Control</summary>
 <a href="/Floral/Control/Control.html">• Control</a>
 </details><details><summary>Functions</summary>
 <a href="/Floral/Functions/Functions.html">• Functions</a>
@@ -168,6 +170,7 @@
 <a href="/Floral/Methods/Process.html">• Process</a>
 <a href="/Floral/Methods/Signal.html">• Signal</a>
 <a href="/Floral/Methods/Strings.html">• Strings</a>
+<a href="/Floral/Methods/Timer.html">• Timer</a>
 <a href="/Floral/Methods/Web.html">• Web</a>
 </details><details><summary>Modules</summary>
 <a href="/Floral/Modules/modules.html">• modules</a>
@@ -199,11 +202,11 @@ let contents = file.read(file.resolve("data.txt"))</code></pre>
 <pre><code>file.append("/tmp/log.txt", "another line\n")</code></pre>
 <h2 id="exists">exists</h2>
 <p>Returns <code>true</code> if a file or directory exists at the given path.</p>
-<pre><code>if file.exists("/tmp/out.txt"):
+<pre><code>if(file.exists("/tmp/out.txt")):
     print("found it")</code></pre>
-<h2 id="remove">remove</h2>
-<p>Deletes a file. Returns <code>true</code> if the file was removed.</p>
-<pre><code>file.remove("/tmp/out.txt")</code></pre>
+<h2 id="delete">delete</h2>
+<p>Deletes a file. Returns <code>true</code> if the file was deleted.</p>
+<pre><code>file.delete("/tmp/out.txt")</code></pre>
 <h2 id="mkdir">mkdir</h2>
 <p>Creates a directory and any missing parents. Returns <code>true</code> if created.</p>
 <pre><code>file.mkdir("/tmp/myapp/data")</code></pre>

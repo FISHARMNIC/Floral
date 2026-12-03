@@ -1,0 +1,12 @@
+class Box<T>:
+    let List<T> items = []
+
+    def add(T item):
+        items.push(item)
+
+let b = Box<Int>()
+b.add("text")
+
+/*
+@@@FAILS@@@
+*/

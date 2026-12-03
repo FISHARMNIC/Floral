@@ -156,7 +156,9 @@
     <div id="__link_train__"><a href="/Floral">Floral</a> > <a href="/Floral/Types">Types</a> > <a href="/Floral/Types/Types">Types</a></div>
     <div class="sidenav">
         <a href="https://fisharmnic.github.io/Floral/" style="font-size: larger; background-color:#7a7a7a">Home</a>
-        </details><details><summary>Control</summary>
+        </details><details><summary>Classes</summary>
+<a href="/Floral/Classes/Classes.html">• Classes</a>
+</details><details><summary>Control</summary>
 <a href="/Floral/Control/Control.html">• Control</a>
 </details><details><summary>Functions</summary>
 <a href="/Floral/Functions/Functions.html">• Functions</a>
@@ -168,6 +170,7 @@
 <a href="/Floral/Methods/Process.html">• Process</a>
 <a href="/Floral/Methods/Signal.html">• Signal</a>
 <a href="/Floral/Methods/Strings.html">• Strings</a>
+<a href="/Floral/Methods/Timer.html">• Timer</a>
 <a href="/Floral/Methods/Web.html">• Web</a>
 </details><details><summary>Modules</summary>
 <a href="/Floral/Modules/modules.html">• modules</a>
@@ -195,7 +198,7 @@
 <tbody>
 <tr>
 <td><code>Integer</code> / <code>Int</code></td>
-<td>64-bit unsigned integer</td>
+<td>64-bit signed integer</td>
 <td><code>42</code></td>
 </tr>
 <tr>
@@ -209,9 +212,14 @@
 <td><code>"hello"</code></td>
 </tr>
 <tr>
-<td><code>Boolean</code></td>
+<td><code>Bool</code></td>
 <td>true or false</td>
 <td><code>true</code></td>
+</tr>
+<tr>
+<td><code>Byte</code></td>
+<td>8-bit unsigned integer, 0-255 (<code>uint8_t</code>)</td>
+<td><code>let Byte b = 65.toByte()</code></td>
 </tr>
 <tr>
 <td><code>None</code></td>
@@ -220,12 +228,15 @@
 </tr>
 </tbody>
 </table>
+<p><code>Float</code> values print with up to 17 significant digits: <code>3.5</code> prints as <code>3.5</code>, but <code>0.1</code> prints as <code>0.10000000000000001</code>.</p>
 <h2 id="generic-types">Generic types</h2>
 <p>Generic types take a type parameter in angle brackets.</p>
 <h3 id="listt"><code>List&lt;T&gt;</code></h3>
-<p>An ordered, resizable list of elements of type <code>T</code>.</p>
+<p>An ordered, resizable list of elements of type <code>T</code>. See <a href="/Floral/Methods/Lists.html">Lists</a> for methods and <code>genlist</code>.</p>
 <pre><code>let List&lt;String&gt; names = ["alice", "bob"]
 let nums = [1, 2, 3]    // inferred as List&lt;Integer&gt;</code></pre>
+<p>An empty list has no elements to infer from, so it needs a type:</p>
+<pre><code>let List&lt;Int&gt; a = []</code></pre>
 <h3 id="handlert"><code>Handler&lt;T&gt;</code></h3>
 <p>Returned by <code>spawn</code>. Represents a running thread whose return value will be of type <code>T</code>.</p>
 <pre><code>def compute() -&gt; Integer:
@@ -274,7 +285,7 @@ sig.notify("hello")</code></pre>
 <tbody>
 <tr>
 <td><code>fail</code></td>
-<td><code>Boolean</code></td>
+<td><code>Bool</code></td>
 <td><code>true</code> if the thread did not finish in time</td>
 </tr>
 <tr>
@@ -286,15 +297,15 @@ sig.notify("hello")</code></pre>
 </table>
 <pre><code>let result = timeout(spawn compute(), 500)
 
-if result.fail:
+if(result.fail):
     print("timed out")
 else:
     print(result.res)</code></pre>
 <h2 id="user-defined-types-structs">User-defined types (structs)</h2>
-<p>See <a href="/Floral/Types/Structs.html">Structs</a>.</p>
+<p>Define a struct with <code>type Name = {...}</code>. See <a href="/Floral/Types/Structs.html">Structs</a>. To group data with methods, see <a href="/Floral/Classes/Classes.html">Classes</a>.</p>
 <h2 id="shared-types">Shared types</h2>
-<p>Prefix any type with <code>$</code> or the word <code>shared</code> to make it a shared reference, safe to pass across threads.</p>
-<pre><code>def worker($Int n):
+<p>Prefix a type with the word <code>shared</code> to make it a shared reference, safe to pass across threads.</p>
+<pre><code>def worker(shared Int n):
     n = n + 1
 
 def worker2(shared String msg):

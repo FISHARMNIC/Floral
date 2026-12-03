@@ -1,0 +1,6 @@
+let thread = 1
+print(1)
+
+/*
+@@@FAILS@@@
+*/

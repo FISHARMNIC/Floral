@@ -19,6 +19,13 @@ def increment(shared Int counter):
     counter = counter + 1
 ```
 
+A local struct or list parameter's mutations won't be visible across spawn/call boundaries. Declare such parameters `shared` or `const` instead:
+
+```
+def fill(shared List<Int> items):
+    items.push(1)
+```
+
 ## Return type
 
 ```

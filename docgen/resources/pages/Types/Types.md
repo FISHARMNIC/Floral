@@ -8,6 +8,7 @@
 | `Float` | 64-bit float | `3.14` |
 | `String` | UTF-8 string | `"hello"` |
 | `Bool` | true or false | `true` |
+| `Byte` | 8-bit unsigned integer, 0-255 (`uint8_t`) | `let Byte b = 65.toByte()` |
 | `None` | No value (return type only) | |
 
 `Float` values print with up to 17 significant digits: `3.5` prints as `3.5`, but `0.1` prints as `0.10000000000000001`.
@@ -75,7 +76,7 @@ Returned by `timeout`. Contains the result of a timed wait on a `Handler<T>`.
 ```
 let result = timeout(spawn compute(), 500)
 
-if result.fail:
+if(result.fail):
     print("timed out")
 else:
     print(result.res)
@@ -83,7 +84,7 @@ else:
 
 ## User-defined types (structs)
 
-Define a struct with `type Name = {...}`. See [Structs](/Floral/Types/Structs.html).
+Define a struct with `type Name = {...}`. See [Structs](/Floral/Types/Structs.html). To group data with methods, see [Classes](/Floral/Classes/Classes.html).
 
 ## Shared types
 

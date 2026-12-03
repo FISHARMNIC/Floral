@@ -1,8 +1,8 @@
 // $ indicates a variable whos reference is shared across threads
 def myChild(shared String sharedVar, Int normalVar) -> String:
     print(normalVar, sharedVar)
-    send()
-    receive()
+    thread.parent.send()
+    thread.parent.receive()
     print(normalVar, sharedVar)
     return "All done!"
 
@@ -11,7 +11,7 @@ shared someShared = "apples" // declare shared like this
 
 let child1 = spawn myChild(someShared, someNormal)
 
-child1.receive()        // block until child calls send()
+child1.receive()        // block until child calls thread.parent.send()
 someNormal = 456        // wont be updated across the threads
 someShared = "oranges"  // is updated in myChild
 child1.send()

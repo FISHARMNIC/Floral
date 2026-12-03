@@ -3,10 +3,13 @@ import {
   Let, Function, Def, Return, If, Else, Elif, True, False, String, Integer, Boolean, Float,
   Spawn, Await, Lam, LParen, RParen, LBrace, RBrace, LBracket, RBracket, Dot,
   Comma, Colon, Semicolon, Arrow, Equals, EqualEqual, NotEqual, Less, Greater, LessEqual, GreaterEqual, Plus, Minus, Power, Star, Slash, Percent, Bang, Const, AndAnd, OrOr, Lambda, Int,
-  StringLiteral, IntegerLiteral, FloatLiteral, Identifier, While, Repeat, Break, Continue, Try, Catch, Shared, Restricted, Type, Struct, None, End, Import, Export, As, allTokens
+  StringLiteral, IntegerLiteral, FloatLiteral, Identifier, While, Repeat, Break, Continue, Try, Catch, Shared, Restricted, Type, Struct, None, End, Import, Export, As, Class, Ellipsis, allTokens
 } from './lexer';
 
 export class DaisyLangParser extends CstParser {
+  // names of this file's generic classes, so `Name<...>(` parses as a construction and not a comparison
+  genericClasses = new Set<string>();
+
   constructor() {
     super(allTokens, { nodeLocationTracking: 'full' });
     this.performSelfAnalysis();
@@ -21,6 +24,7 @@ export class DaisyLangParser extends CstParser {
       { ALT: () => this.SUBRULE(this.importStatement) },
       { ALT: () => this.SUBRULE(this.exportDeclaration) },
       { ALT: () => this.SUBRULE(this.typeDef) },
+      { ALT: () => this.SUBRULE(this.classDef) },
       { ALT: () => this.SUBRULE(this.declaration) },
       { ALT: () => this.SUBRULE(this.functionDef) },
       { ALT: () => this.SUBRULE(this.whileStatement) },
@@ -50,6 +54,44 @@ export class DaisyLangParser extends CstParser {
       { ALT: () => this.SUBRULE(this.typeDef) },
       { ALT: () => this.CONSUME(Identifier) },
     ]);
+  });
+
+  // class bodies hold only fields and methods
+  classDef = this.RULE('classDef', () => {
+    this.CONSUME(Class);
+    this.CONSUME(Identifier);
+    // <T, ...Rest>
+    this.OPTION2(() => {
+      this.CONSUME(Less);
+      this.AT_LEAST_ONE_SEP({ SEP: Comma, DEF: () => this.SUBRULE(this.typeParam) });
+      this.CONSUME(Greater);
+    });
+    this.CONSUME(Colon);
+    this.MANY(() => {
+      this.OR([
+        { ALT: () => this.SUBRULE(this.declaration) },
+        { ALT: () => this.SUBRULE(this.functionDef) },
+      ]);
+      this.OPTION3(() => this.CONSUME(Semicolon));
+    });
+    // missing when the class ends the file
+    this.OPTION4(() => this.CONSUME(End));
+  });
+
+  typeParam = this.RULE('typeParam', () => {
+    this.OPTION(() => this.CONSUME(Ellipsis));
+    this.CONSUME(Identifier);
+  });
+
+  // Name<Type, ...>(args)
+  genericNew = this.RULE('genericNew', () => {
+    this.CONSUME(Identifier);
+    this.CONSUME(Less);
+    this.AT_LEAST_ONE_SEP({ SEP: Comma, DEF: () => this.SUBRULE(this.type) });
+    this.CONSUME(Greater);
+    this.CONSUME(LParen);
+    this.OPTION(() => this.SUBRULE(this.argList));
+    this.CONSUME(RParen);
   });
 
   functionDef = this.RULE('functionDef', () => {
@@ -170,19 +212,14 @@ export class DaisyLangParser extends CstParser {
     this.SUBRULE(this.block);
   });
 
-  // repeat(i, count)  or  repeat(let i = start, count)
+  // repeat(let i = start, count): runs while i < count
   repeatStatement = this.RULE('repeatStatement', () => {
     this.CONSUME(Repeat);
     this.CONSUME(LParen);
-    this.OR([
-      { ALT: () => {
-        this.CONSUME(Let);
-        this.CONSUME(Identifier);
-        this.CONSUME(Equals);
-        this.SUBRULE(this.expression);
-      }},
-      { ALT: () => this.CONSUME2(Identifier) },
-    ]);
+    this.CONSUME(Let);
+    this.CONSUME(Identifier);
+    this.CONSUME(Equals);
+    this.SUBRULE(this.expression);
     this.CONSUME(Comma);
     this.SUBRULE2(this.expression);
     this.CONSUME(RParen);
@@ -415,6 +452,10 @@ export class DaisyLangParser extends CstParser {
         GATE: () => this.LA(1).image === 'genlist' && this.LA(2).tokenType === Less,
         ALT: () => this.SUBRULE(this.genList),
       },
+      {
+        GATE: () => this.genericClasses.has(this.LA(1).image) && this.LA(2).tokenType === Less,
+        ALT: () => this.SUBRULE(this.genericNew),
+      },
       { ALT: () => this.CONSUME(Identifier) },
       { ALT: () => this.CONSUME(IntegerLiteral) },
       { ALT: () => this.CONSUME(FloatLiteral) },
@@ -469,6 +510,7 @@ export class DaisyLangParser extends CstParser {
     this.OPTION(() => this.OR2([
       { ALT: () => this.CONSUME(Shared) },
       { ALT: () => this.CONSUME(Const) },
+      { ALT: () => this.CONSUME(Ellipsis) },
     ]));
     this.OR([
       // cppType("SDL_Event")

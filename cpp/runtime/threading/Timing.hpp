@@ -19,21 +19,28 @@ template <typename T> struct TimeoutResponse {
     bool fail = true;
 };
 
+// a thread with no return value has no `res`
+template <> struct TimeoutResponse<void> {
+    bool fail = true;
+};
+
 template <typename T>
 inline TimeoutResponse<T> timeout(Threads::Handler<T>&& child, Daisy::Integer time_ms)
 {
-    auto status = child.handle.wait_for(std::chrono::milliseconds(time_ms));
-
     TimeoutResponse<T> res;
+    auto &killed = child.channel.channel->killchild;
+    if (killed->load()) return res; // already timed out
+
+    auto status = child.handle.wait_for(std::chrono::milliseconds(time_ms));
     if (status == std::future_status::timeout) {
-        child.channel.channel->killchild->store(true);
-        // wake the child if it is waiting in receive()
-        child.channel.channel->cv_m2s.notify_all();
+        child.channel.channel->cancel();
         res.fail = true;
     }
     else {
         res.fail = false;
-        res.res = Daisy::Threads::await(child.handle);
+        child.channel.channel->awaited = true;
+        if constexpr (std::is_void_v<T>) Daisy::Threads::await(child.handle);
+        else res.res = Daisy::Threads::await(child.handle);
     }
 
     return res;

@@ -1,0 +1,15 @@
+// two modules import the same module; its code must be emitted once
+import "diamond_a_helper" as a
+import "diamond_b_helper" as b
+
+a.fa()
+b.fb()
+
+/*
+@@@EXPECTS@@@
+hi from c
+a
+hi from c
+b
+@@@END@@@
+*/

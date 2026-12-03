@@ -1,84 +1,44 @@
+BIG (near future)
+* receive as a future: `let f = handle.receive()` returns a future you can `await`, or wait on with a timeout, instead of blocking at the call.
+    -> lets you wait on a message and a thread result at once, or on several threads' messages
+    -> breaking change: receive() returns String today, and Threading.md shows the blocking form everywhere
+    -> plan: blocking receive(timeout) is done (DONE below); build the future form on top of it
+* export class (imported class names are unknown at parse time, not a small change)
+
 FIX
+* items.push(x) with a shared x fails in C++
+* generic shared T with a class T is still null (untested)
 * switch cpp backend to lock-free based system i.e. lock free queues and stuff maybe using CAS or best system
 * add a condition variable timeout, like kill if variable ever goes true
-* !! make receive a future instead that you can timeout or await
-* add a "non spawnable" flag to things like receive
-* allow timeout on message receive function
-* !! no compiler error: let List<List<String>> q = [[1,2,3],[4,5,6],[7,8,9]]
-    * only c++ error
 * make bud consts generate cpp consts for better optimization. need to const many runtime methods
 * add cppFunction(returnType, Name, argType, argType, argType)
 * restricteds should be atomics maybe
-* !! add a waitUntil(condition) -> auto cv's
-* !! Do shared reads really need to mutexed on read???
-    -> think yes, data race
-    -> maybe type "restructed" will be like this? Probably no still
-* exporting a function called "X" then also declaring it locally "X" -> import has no name abstraction = override = BAD
-* !! allow new restricted marking var like:
-    restricted bob = 10
-    -> allows only scope who declared it to modify it
-* warnins show line number
-* !! export variable isnt imported correctly - always has libname. before still
-* !! passing shared struct to parameter type const struct = cpp error
-* highlighter, everything starting with cap is red
-* update docs with Byte, why const/shared is recommended for arugment passing, modulo, repeat statement (once cleaned up)
-* cleanup repeat expression to: repeat(let i = 0, count)
-* add const declration to methods so only certain methods can be called on consts. i.e. .push on a const list should throw fail
-* add test @@@FAILS@@@ to test cases that should fail
 
-* add an await_mine()
-    -> needs to also store all created handles locally
-
-* make sure program exit doesnt throw if tries to await timeout on join_all
-
-* type aliasing. type keyword becomes struct. add using keyword or alias 
 * maybe handler shouldnt be innately shared? force user to write shared handler = spawn ...
-* send, receive, etc should not be pseudo globals in functions, the should be like parent:send, parent:receive
-    * maybe improve names for builtins for threads msgPending instead of just pending instead
-    * pending sounds like its talking about the thread itself
 * shared variables are hoisted WHICH IS OK, but that means naming conflicts
     * in scope, variables need to have cname also
-* block comment indentation aghghhhhhhh, try below
-* get rid of colon syntax for property accesss
-* should be file.delete not remove
 * improve templating to allow templated typedefs. type Bob<T,Q> = {List<T> a, List<Q> b}
-* allow printing struct
 * !! Add handler.onFinish(function<handler type>), should execute before the await finishes or after?
-* make sure explicit List<List<String>> works
 * make sure a thread calling another method normally, that method can still call send and receive()
     -> By implementation, this wont work due to fakeChannel. Maybe should stay like this?
 * import types are declared globally -> add a types list to classes for namespaced types
     -> requires decent changes in parser and lexer
-BUG paste this:
-/*
- * To instead run on the active thread (like a normal function), just call it
- * send() and receive() will be noops
-let res = calculator("Mila", ["40",  "50", "105"], household)
-print("Mila:", res)
-*/
-
-BUG
-let rio = "is: " + "fat"
-print(rio)
-
-
 FEATURES:
 * maybe allow for cppType("SDL_Event")?
 * not sure how safe capturing everything by reference in a lambda is. Shareds? Locals? etc
 * add some method to shorten:
 
-    repeat(i, num_workers):
+    repeat(let i = 0, num_workers):
         workers.push(spawn computer(worker_height * i, worker_height))
 
-    repeat(i, num_workers):
+    repeat(let i = 0, num_workers):
         await workers[i]
         print("Worker [${i}] done")
 
     * like workers.spawnAndAwait
 
-* auto backprop to resolve if int or float so you dont have to type 0.0 on creation 
+* auto backprop to resolve if int or float so you dont have to type 0.0 on creation
 * make a raytracer
-* add a timer clas like timer.start() then timer.finish()
 * add "share(variable or seomthing)" to cast to shared (first check if its needed at all or it does implicitly)
 * add naming parameters
 * add expression to call c++ with template strings (evals expression and calls template strings specially) callCPP("Daisy::util::print", v)
@@ -90,29 +50,53 @@ FEATURES:
 * allow comma or semi-c to separate lines in lambda, then multi-lines requires a return statement
 * !! add export and import similar to ts (maybe use c++20 modules?)
 * function explicit type Function<RETURN, ARG1, ARG2,...> i.e. Function<Int, String, String>
-* add .sort like in js
-* add a binary semaphores that can be used across threads to signal ready between threads, signal:wait(mySignal) and signal:send(mySignal)
+* add a binary semaphores that can be used across threads to signal ready between threads, signal.wait(mySignal) and signal.send(mySignal)
 * DONT use atomic type instead of sharedptr for primitives, but keep sharedptr in all other types for reference counting across threads
     -> wrapped with cancelled exception
-* !! classes
 * !! templates params when untyped
-* dont think parenthesis are passed to generated - things like binary ops should just wrap codegen in ()
 * semi colon insertion is lazy, worst case use clang tidy? or preproc that inserts semic into .bud and walker reads that and just adds semic in generator
 
 OPEN ISSUES FROM AUDIT
-* diamond import duplicates module code (C++ redefinition error) - walker.ts visitImportStatement
-* shared struct field read is not locked - generator.ts propertyAccess
-* Handler held in a global and never awaited is not joined at exit - Spawn.hpp, cli.ts main
-* Signal::wait() is not woken when its thread is cancelled by timeout - Shared.hpp
-* list.pop() / popFront() on an empty list is undefined behaviour - methods.hpp
 * Handler done() before spawn returns false - decide if this should be an error - Spawn.hpp
 * generic-type registry (_generics in DTypes.ts): check it still works
 * examples/libs/exec.bud needs the bud command on PATH
-* untracked lib/Pool.bud: keep or delete
-* docs disagree on Integer: check for any remaining mention of unsigned
-* docs/ HTML is not regenerated from docgen/
+* untracked lib/Pool.bud: keep or delete (decision: keep, it is the classes draft)
+* docs disagree on Integer: Types.html still says "64-bit unsigned integer" in the generated docs (docgen source is fixed)
+* docs/ HTML is not regenerated from docgen/ (docgen/gen/main.js writes into docs/ via pagesFrom; not run yet)
+* Handler held in a global and never awaited: fixed in DONE, but the exit now waits for it, so a long thread delays exit. Confirm that is the intended behaviour
+
+DROPPED
+* `using` keyword for type aliases (author decision)
+* colon syntax for thread builtins (parent:send, signal:wait). Dot syntax everywhere.
 
 DONE (details in CHANGES.md)
+* thread.children, await on a list of handles, thread.parent.send/receive/canReceive/pending (bare builtins removed)
+* shared without a value, timeout() on no-return thread, return before block comment
+* docs/ regenerated
+* generic classes; lib/Pool.bud compiles unchanged
+* await_mine(), waitUntil(condition), non-spawnable builtins, Signal cancel wake
+* const alias bypass, nested shared access, def main, mid-line block comments
+* file.listDir, % on Float/Byte, divide by zero, generic argument errors
+* classes phase 1, non-generic: examples/tests/class_basic.bud, class_pool.bud
+* const is enforced, including mutating list methods: examples/tests/shouldfail/const_*.bud
+* printing structs, list .sort, timer.start()/finish()
+* parentheses/grouping in generated code, block comment indentation, warnings show file and line
+* exit and repeat timeout/await on a timed-out handle no longer abort
+* nested shared field print is locked, Signal struct fields compile
+* receive(ms) timeout on the child and on the handle: examples/tests/receive_timeout.bud
+* repeat has one form, repeat(let i = start, n): old form removed from the grammar
+* list pop() / popFront() on an empty list throws a catchable error: examples/tests/pop_empty.bud
+* Signal wait wakes and cancels when its thread is cancelled by timeout: examples/tests/signal_cancel.bud
+* global handler never awaited is joined at exit: examples/tests/global_handler_exit.bud
+* diamond import emits each module once: examples/tests/diamond_import.bud
+* export and local function with the same name is a compile error ("conflicts with"). No runner test yet, see CHANGES.md
+* shared struct field reads go through the lock: examples/tests/struct_shared_field_read.bud
+* shared struct passed to a const struct parameter: examples/tests/struct_shared_const_param.bud
+* List<List<String>> literal with wrong element type is a Bud error: examples/tests/shouldfail/list_literal_type.bud
+* @@@FAILS@@@ test marker: examples/tests/shouldfail/
+* highlighter: capitalised identifiers no longer all red (PascalCase catch-all removed)
+* file.remove renamed to file.delete: examples/tests/file_delete.bud
+* docs: Byte row in Types.md; parameter guidance in Functions.md
 * exponentiation (**) - CHANGES.md: Language features added
 * continue keyword - CHANGES.md: Language features added
 * try/catch, runtime errors only (cancellation is never caught) - CHANGES.md: Language features added
@@ -120,6 +104,11 @@ DONE (details in CHANGES.md)
 * await a, b, c - CHANGES.md: Language features added
 * export of an identifier declared earlier - CHANGES.md: Language features added
 * get rid of $ for shared - CHANGES.md: Decisions
+* get rid of colon syntax for property access; dot access is in use (m.name, handle.receive()) - CHANGES.md: Decisions
+* type keyword becomes struct (`type Name = {...}`) - CHANGES.md: Decisions
+* do shared reads need a mutex: yes, get() copies under the lock - CHANGES.md: Runtime (C++)
+* restricted marking var (`restricted k = 10`) works - examples/tests, Pool.bud draft
+* export variable imported with its real name (m.name) - CHANGES.md: Compiler, module_import_variable.bud
 * double printing precision (17 significant digits) - CHANGES.md: Runtime (C++)
 * fetch shell safety (URL single-quoted) - CHANGES.md: Audit fixes
 * Signal wakeup on notify-before-wait - CHANGES.md: Runtime (C++)

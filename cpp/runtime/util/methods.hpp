@@ -3,6 +3,9 @@
 #ifndef DAISY_UTIL_METHODS_H
 #define DAISY_UTIL_METHODS_H
 
+#include <algorithm>
+#include <chrono>
+#include <cmath>
 #include <filesystem>
 #include <fstream>
 #include <iomanip>
@@ -10,7 +13,9 @@
 #include <limits>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <sstream>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -53,7 +58,19 @@ struct _toString {
 
     template<typename T>
     String operator()(const std::shared_ptr<_SharedData<T>>& v) const {
-        return (*this)(v->get());
+        // formatted under the lock: a copy would still share nested lists
+        return v->with([this](const auto &value) { return (*this)(value); });
+    }
+
+    // user structs, see Generator.Types.createStruct
+    template<typename T> requires requires(const T &s) { s._daisyToString(); }
+    String operator()(const T& v) const {
+        // a struct can contain itself through a list, print that occurrence as {...}
+        static thread_local std::vector<const void *> open;
+        if (std::find(open.begin(), open.end(), &v) != open.end()) return "{...}";
+        open.push_back(&v);
+        struct Pop { ~Pop() { open.pop_back(); } } pop;
+        return v._daisyToString();
     }
 
     String operator()(const Complex& v) const {
@@ -67,6 +84,14 @@ struct _toString {
     }
 };
 inline _toString toString{};
+
+// A struct field as printed: strings are quoted like in lists
+template <typename T> String repr(const T &v)
+{
+    if constexpr (IsString<T>::value) return "\"" + v + "\"";
+    else if constexpr (requires { toString(v); }) return toString(v);
+    else return "<opaque>";
+}
 
 struct _toInteger {
     Integer operator()(const String& v) const { return static_cast<Integer>(std::stoull(v)); }
@@ -114,6 +139,23 @@ inline Integer ipow(Integer base, Integer exp)
         exp >>= 1;
     }
     return result;
+}
+
+// `/` and `%`: C++ leaves integer division by zero undefined, and has no `%` for floats
+template <typename A, typename B> auto divide(const A &a, const B &b)
+{
+    if constexpr (std::is_integral_v<A> && std::is_integral_v<B>)
+        if (b == 0) throw std::runtime_error("division by zero");
+    return a / b;
+}
+
+template <typename A, typename B> auto modulo(const A &a, const B &b)
+{
+    if constexpr (std::is_integral_v<A> && std::is_integral_v<B>) {
+        if (b == 0) throw std::runtime_error("modulo by zero");
+        return a % b;
+    }
+    else return std::fmod(a, b);
 }
 
 // List - templates must remain in the header
@@ -173,6 +215,22 @@ template <typename T, typename F> auto listreduce(const List<T> &v, F fn)
     return accum;
 }
 
+// Both sort a copy, so a comparator that throws cannot leave the list half sorted
+template <typename T> void listsort(List<T> &v)
+{
+    List<T> sorted = v;
+    std::stable_sort(sorted.begin(), sorted.end());
+    v = std::move(sorted);
+}
+
+// JS style comparator: negative puts a before b
+template <typename T, typename F> void listsort(List<T> &v, F fn)
+{
+    List<T> sorted = v;
+    std::stable_sort(sorted.begin(), sorted.end(), [&](const auto &a, const auto &b) { return fn(a, b) < 0; });
+    v = std::move(sorted);
+}
+
 template <typename T> void listpush(List<T> &v, T item)
 {
     v.push_back(std::move(item));
@@ -180,6 +238,7 @@ template <typename T> void listpush(List<T> &v, T item)
 
 template <typename T> T listpop(List<T> &v)
 {
+    if (v.empty()) throw std::runtime_error("pop from empty list");
     T val = v.back();
     v.pop_back();
     return val;
@@ -192,6 +251,7 @@ template <typename T> void listpushFront(List<T> &v, const T &item)
 
 template <typename T> T listpopFront(List<T> &v)
 {
+    if (v.empty()) throw std::runtime_error("pop from empty list");
     T val = v.front();
     v.erase(v.begin());
     return val;
@@ -217,10 +277,10 @@ String resolve(const String &filename);
 Bool write(const String &path, const String &content);
 Bool append(const String &path, const String &content);
 Bool exists(const String &path);
-Bool remove(const String &path);
+Bool fileDelete(const String &path);
 Bool mkdir(const String &path);
 Integer size(const String &path);
-List<String> list(const String &path);
+_Local<List<String>> list(const String &path);
 
 } // namespace file
 namespace process {
@@ -231,12 +291,21 @@ namespace web {
 String fetch(const String &url);
 }
 
-namespace io {
+namespace timer {
+// shortcut: one stopwatch per thread, make it a value type if overlapping timers are needed
+inline thread_local std::optional<std::chrono::steady_clock::time_point> _started;
 
-template <typename T> void _printOne(const T &arg)
+inline void start() { _started = std::chrono::steady_clock::now(); }
+
+// Milliseconds since the last start() on this thread
+inline Integer finish()
 {
-    std::cout << Daisy::util::toString(arg);
+    if (!_started) throw std::runtime_error("timer.finish() called before timer.start()");
+    return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - *_started).count();
 }
+} // namespace timer
+
+namespace io {
 
 // @todo make not inline
 inline std::mutex _output_mutex;
@@ -245,16 +314,18 @@ inline std::mutex _input_mutex;
 template <typename... Args> void print(const Args &...args)
 {
     Daisy::Threads::checkAlive();
-    std::lock_guard<std::mutex> lock(_output_mutex);
+    // formatted before taking the output lock: formatting a shared value takes its lock
+    String line;
     bool first = true;
-    auto printArg = [&](const auto &arg) {
+    auto addArg = [&](const auto &arg) {
         if (!first)
-            std::cout << " ";
+            line += " ";
         first = false;
-        _printOne(arg);
+        line += Daisy::util::toString(arg);
     };
-    (printArg(args), ...);
-    std::cout << std::endl;
+    (addArg(args), ...);
+    std::lock_guard<std::mutex> lock(_output_mutex);
+    std::cout << line << std::endl;
 }
 
 template <typename T> inline String prompt(T arg = T{})

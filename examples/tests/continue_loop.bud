@@ -1,5 +1,5 @@
 // continue skips the rest of one loop pass
-repeat(i, 5):
+repeat(let i = 0, 5):
     if(i == 2):
         continue
     print(i)

@@ -15,8 +15,7 @@ export const DIM = '\x1b[2m';
 export const RESET = '\x1b[0m';
 
 export function DSWarn(message: string): void {
-    // @todo improve line number etc, make like DSError
-    console.warn(`${YELLOW}Warning [line ${session.lineNumberStack.getActive()}]: ${message}${RESET}`);
+    console.warn(`${YELLOW}Warning [${session.inputFileStack.getActive()}:${session.lineNumberStack.getActive()}]: ${message}${RESET}`);
 }
 
 export class DSError extends Error {

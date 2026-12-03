@@ -1,0 +1,14 @@
+// a handler kept in a global variable and never awaited is still joined at exit
+def worker:
+    sleep_ms(100)
+    print("worker done")
+
+let h = spawn worker()
+print("main done")
+
+/*
+@@@EXPECTS@@@
+main done
+worker done
+@@@END@@@
+*/

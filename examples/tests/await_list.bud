@@ -1,0 +1,82 @@
+// `await <list of handles>` gives the results in list order, from locals, shared lists and class fields
+def sq(Int n) -> Int:
+    sleep_ms(30 - n)
+    return n * n
+end
+
+def nothing:
+    sleep_ms(10)
+end
+
+let List<Handler<Int>> xs = []
+repeat(let i = 0, 4):
+    xs.push(spawn sq(i))
+end
+print(await xs)
+
+let List<Handler<None>> ns = []
+ns.push(spawn nothing())
+ns.push(spawn nothing())
+await ns
+print(ns[0].done() && ns[1].done())
+
+shared List<Handler<Int>> ss = []
+ss.push(spawn sq(5))
+let results = await ss
+print(results, ss.length())
+
+class Pool:
+    let List<Handler<Int>> items = []
+    shared List<Handler<None>> others = []
+
+    def run -> List<Int>:
+        items.push(spawn sq(6))
+        others.push(spawn nothing())
+        await others
+        return await items
+    end
+end
+
+let p = Pool()
+print(p.run())
+
+// the shared list stays usable while it is being awaited
+def slow -> Int:
+    sleep_ms(200)
+    return 1
+end
+shared List<Handler<Int>> busy = []
+def waiter -> List<Int>:
+    return await busy
+end
+busy.push(spawn slow())
+let w = spawn waiter()
+sleep_ms(50)
+busy.push(spawn sq(2))
+print(busy.length(), w.done())
+await w
+
+// the first error is rethrown
+def bad -> Int:
+    let List<Int> l = []
+    return l.pop()
+end
+let List<Handler<Int>> mixed = []
+mixed.push(spawn sq(1))
+mixed.push(spawn bad())
+try:
+    await mixed
+catch(e):
+    print("caught", e)
+end
+
+/*
+@@@EXPECTS@@@
+[0, 1, 4, 9]
+true
+[25] 1
+[36]
+2 false
+caught pop from empty list
+@@@END@@@
+*/

@@ -156,7 +156,9 @@
     <div id="__link_train__"><a href="/Floral">Floral</a> > <a href="/Floral/Variables">Variables</a> > <a href="/Floral/Variables/Variables">Variables</a></div>
     <div class="sidenav">
         <a href="https://fisharmnic.github.io/Floral/" style="font-size: larger; background-color:#7a7a7a">Home</a>
-        </details><details><summary>Control</summary>
+        </details><details><summary>Classes</summary>
+<a href="/Floral/Classes/Classes.html">• Classes</a>
+</details><details><summary>Control</summary>
 <a href="/Floral/Control/Control.html">• Control</a>
 </details><details><summary>Functions</summary>
 <a href="/Floral/Functions/Functions.html">• Functions</a>
@@ -168,6 +170,7 @@
 <a href="/Floral/Methods/Process.html">• Process</a>
 <a href="/Floral/Methods/Signal.html">• Signal</a>
 <a href="/Floral/Methods/Strings.html">• Strings</a>
+<a href="/Floral/Methods/Timer.html">• Timer</a>
 <a href="/Floral/Methods/Web.html">• Web</a>
 </details><details><summary>Modules</summary>
 <a href="/Floral/Modules/modules.html">• modules</a>
@@ -195,18 +198,29 @@ let Int x = 10</code></pre>
 shared List&lt;String&gt; names = ["alice", "bob"]</code></pre>
 <p>Accessing an unshared global variable from inside a function produces a warning. Use <code>shared</code> for any variable that will be read or written across thread boundaries.</p>
 <h2 id="const">const</h2>
-<p>Declares an immutable global constant. No warning is produced when accessing a <code>const</code> from inside a function.</p>
+<p>Declares an immutable value. No warning is produced when accessing a global <code>const</code> from inside a function.</p>
 <pre><code>const MAX = 100
 const GREETING = "hello"</code></pre>
+<p>The compiler rejects reassigning a <code>const</code>, assigning to its elements or fields, and calling <code>push</code>, <code>pop</code>, <code>pushFront</code>, <code>popFront</code>, <code>delete</code>, <code>resize</code> or <code>sort</code> on it. Lists and structs reached through it are <code>const</code> too. Parameters can be declared <code>const</code> in the same way:</p>
+<pre><code>type Box = {List&lt;Int&gt; items}
+
+def count(const Box b) -&gt; Int:
+    // b.items.push(1) would not compile
+    return b.items.length()
+
+const box = Box { items: [1, 2] }
+print(count(box))   // 2</code></pre>
+<p>Using a const list or struct where it could be modified (<code>let b = a</code>, storing it in another list or struct, passing it to a non-const parameter, returning it) makes a deep copy. A <code>const</code> made from a mutable list is not a copy, so it still sees later changes.</p>
 <h2 id="restricted">restricted</h2>
 <p>Declares a variable that can only be written to by the current functional scope (i.e. a <code>while</code> statement doesnt matter). This is is not recommended to be used on important data (due to possible torn reads) and should only be used in programs that require more speed, as <code>shared</code> has an overhead</p>
-<p>```<br />
-restricted x = 100</p>
-<p>def jon:<br />
-    print(x) // non-atomic read<br />
-    // x = 123 &lt;- not allowed, compiler throws error</p>
-<p>repeat(i, 10):<br />
-    x = i // is allowed, but is not atomic</p></div>
+<pre><code>restricted x = 100
+
+def jon:
+    print(x) // non-atomic read
+    // x = 123 &lt;- not allowed, compiler throws error
+
+repeat(let i = 0, 10):
+    x = i // is allowed, but is not atomic</code></pre></div>
 
     <div id="__right__"></div>
 

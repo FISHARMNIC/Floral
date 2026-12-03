@@ -1,0 +1,13 @@
+// timer.finish returns the milliseconds since timer.start
+timer.start()
+sleep_ms(50)
+let ms = timer.finish()
+print(ms >= 50)
+print(ms < 5000)
+
+/*
+@@@EXPECTS@@@
+true
+true
+@@@END@@@
+*/

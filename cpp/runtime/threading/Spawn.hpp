@@ -1,9 +1,12 @@
 #pragma once
 
 #include <chrono>
+#include <deque>
 #include <exception>
+#include <functional>
 #include <future>
 #include <mutex>
+#include <stdexcept>
 #include <vector>
 
 #include "Channel.hpp"
@@ -11,9 +14,13 @@
 
 namespace Daisy {
 namespace Threads {
-// Registry of fire-and-forget futures - joined at program exit
+// Waiters for every spawned thread - joined at program exit
 inline std::vector<std::future<void>> _detached_futures;
 inline std::mutex _detached_mutex;
+
+// One entry per thread spawned by the current thread since its last `await thread.children`
+// shortcut: entries of explicitly awaited threads stay until `await thread.children` or thread exit, prune on spawn if spawn counts get huge
+inline thread_local std::deque<std::function<void()>> _spawned_here;
 
 // shared_future so a handle can be awaited more than once (and done() after await)
 template <typename T> inline T await(std::shared_future<T> &f) { return f.get(); }
@@ -39,21 +46,29 @@ decltype(auto) prepare_arg(T&& arg) {
 }
 
 
+// Copies refer to the same thread (shared lists and `await list` copy handlers)
 template <typename T> struct Handler {
     std::shared_future<T> handle;
     MasterChannel channel;
 
     Handler() = default;
+    // Registered at spawn, not on destruction: a global handler is destroyed after join_all() has run
+    // shortcut: every spawn keeps a small waiter in the registry until exit, upgrade to pruning finished ones if spawn counts get huge
     Handler(std::future<T> f, MasterChannel ch)
         : handle(f.share()), channel(std::move(ch))
     {
+        _spawned_here.push_back([h = handle, ch = channel.channel]() {
+            // a thread cancelled by timeout() has no result to wait for
+            if (ch->killchild->load() || ch->awaited.exchange(true)) return;
+            (void)h.get(); // only the wait and a possible error matter
+        });
+        std::lock_guard<std::mutex> lock(_detached_mutex);
+        _detached_futures.push_back(std::async(std::launch::deferred, [h = handle]() { h.wait(); }));
     }
-    Handler(Handler &&) = default;
-    Handler &operator=(Handler &&) = default;
-    Handler(const Handler &) = delete;
-    Handler &operator=(const Handler &) = delete;
 
     inline Daisy::String receive() { return channel.receive(); }
+
+    inline Daisy::String receive(Daisy::Integer timeoutMs) { return channel.receive(timeoutMs); }
 
     inline bool canReceive() { return channel.canReceive(); }
 
@@ -64,28 +79,49 @@ template <typename T> struct Handler {
     inline T await()
     {
         checkAlive(); // a cancelled thread must unwind as _CancelledException, not a catchable error
-        return Daisy::Threads::await(this->handle);
+        // the child's cancellation is an ordinary error for whoever awaits it
+        const char *cancelled = "cannot await a thread that was cancelled by timeout";
+        if (channel.channel->killchild->load()) throw std::runtime_error(cancelled);
+        channel.channel->awaited = true;
+        try {
+            return Daisy::Threads::await(this->handle);
+        }
+        catch (const _CancelledException &) {
+            checkAlive();
+            throw std::runtime_error(cancelled);
+        }
     }
 
     inline bool done() { return Daisy::Threads::done(this->handle); }
 
-    // When a Handler is discarded as a statement, move its future into the
-    // registry so the thread keeps running and is joined at exit.
-    ~Handler()
-    {
-        if (handle.valid() && !done()) {
-            std::lock_guard<std::mutex> lock(_detached_mutex);
-            _detached_futures.push_back(
-                std::async(std::launch::deferred, [h = handle]() {
-                    try {
-                        (void)h.get();
-                    }
-                    catch (...) {
-                    }
-                }));
-        }
-    }
 };
+
+// `await thread.children`: awaits, in spawn order, every thread this thread spawned that has not been awaited.
+// Results are discarded. A child's error is rethrown here; the threads after it stay listed for the next call
+inline void awaitChildren()
+{
+    while (!_spawned_here.empty()) {
+        checkAlive();
+        auto next = std::move(_spawned_here.front());
+        _spawned_here.pop_front();
+        next();
+    }
+    checkAlive();
+}
+
+// `await list`: in list order, the first error is rethrown. Takes a copy, so a shared list is not locked while waiting
+template <typename T> auto awaitAll(Daisy::List<Handler<T>> handlers)
+{
+    if constexpr (std::is_void_v<T>) {
+        for (auto &h : handlers) h.await();
+    }
+    else {
+        Daisy::List<T> results;
+        results.reserve(handlers.size());
+        for (auto &h : handlers) results.push_back(h.await());
+        return Daisy::_Local<Daisy::List<T>>(std::move(results));
+    }
+}
 
 // Join all fire-and-forget threads - call at end of main
 // Threads can still register new detached threads while we wait, so keep going until none are left

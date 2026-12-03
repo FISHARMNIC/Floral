@@ -1,0 +1,10 @@
+def worker:
+    let h = spawn thread.parent.receive()
+    await h
+end
+
+await spawn worker()
+
+/*
+@@@FAILS@@@
+*/

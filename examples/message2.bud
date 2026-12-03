@@ -1,8 +1,8 @@
 def worker:
     sleep_ms(10)
-    send("hi")
-    send("okay")
-    send("bye")
+    thread.parent.send("hi")
+    thread.parent.send("okay")
+    thread.parent.send("bye")
     // @todo locks if you put sleep 300 here
 
 let child = spawn worker()

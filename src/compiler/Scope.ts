@@ -8,37 +8,58 @@ export enum ScopeType {
     If = "if",
     Function = "function",
     Global = "global",
-    While = "while"
+    While = "while",
+    Class = "class"
 }
 
 type ScopeEntry = { type: ScopeType, info?: ScopeInfo, variables: Record<string, DTypes.Type>, functions: Record<string, DTypes.Type> };
 
-const BUILTIN_FUNCTIONS: Record<string, DTypes.Function> = {
+// methods of `thread.parent`, the channel to the spawning thread
+export const PARENT_METHODS: Record<string, DTypes.Function> = {
     send: {
-        name: "send",
+        name: "thread.parent.send",
+        noSpawn: true,
         cname: "__DAISY_channel.send",
         params: [{ name: "msg", type: DTypes.resolve("String") }],
         returnType: DTypes.resolve("None"),
         minParams: 0
     },
     receive: {
-        name: "receive",
+        name: "thread.parent.receive",
+        noSpawn: true,
         cname: "__DAISY_channel.receive",
-        params: [],
-        returnType: DTypes.resolve("String")
+        params: [{ name: "timeoutMs", type: DTypes.resolve("Integer") }],
+        returnType: DTypes.resolve("String"),
+        minParams: 0
     },
     canReceive: {
-        name: "canReceive",
+        name: "thread.parent.canReceive",
+        noSpawn: true,
         cname: "__DAISY_channel.canReceive",
         params: [],
         returnType: DTypes.resolve("Bool")
     },
     pending: {
-        name: "pending",
+        name: "thread.parent.pending",
+        noSpawn: true,
         cname: "__DAISY_channel.pending",
         params: [],
-        returnType: DTypes.resolve("Bool")
-    },
+        returnType: DTypes.resolve("Integer")
+    }
+};
+
+export const THREAD_USAGE = "'thread' is reserved, it can only be used as 'thread.parent.<method>(...)' or 'await thread.children'";
+
+function checkNotThread(name: string) {
+    if (name === "thread") throw new DSError("'thread' is reserved for the thread object (thread.parent, thread.children), choose another name");
+}
+
+// send & co. used to be bare builtins
+function checkBareChannelCall(name: string) {
+    if (Object.hasOwn(PARENT_METHODS, name)) throw new DSError(`'${name}' is not a builtin, to talk to the parent thread use 'thread.parent.${name}(...)'`);
+}
+
+const BUILTIN_FUNCTIONS: Record<string, DTypes.Function> = {
     print: {
         name: "print",
         cname: "Daisy::builtin::io::print",
@@ -49,8 +70,17 @@ const BUILTIN_FUNCTIONS: Record<string, DTypes.Function> = {
     },
     sleep_ms: {
         name: "sleep_ms",
+        noSpawn: true,
         cname: "Daisy::Timing::sleep_ms",
         params: [{ name: "value", type: DTypes.resolve("Integer") }],
+        returnType: DTypes.resolve("None")
+    },
+    waitUntil: {
+        name: "waitUntil",
+        noSpawn: true,
+        lazy: true,
+        cname: "Daisy::Threads::waitUntil",
+        params: [{ name: "condition", type: DTypes.resolve("Bool") }],
         returnType: DTypes.resolve("None")
     },
     toInteger: {
@@ -82,6 +112,7 @@ const BUILTIN_FUNCTIONS: Record<string, DTypes.Function> = {
     },
     timeout: {
         name: "timeout",
+        noSpawn: true,
         cname: "Daisy::Timing::timeout",
         params: [
             { name: "child", type: { kind: "any" } as DTypes.Type },
@@ -161,9 +192,9 @@ export class Scope {
                             params: [{ name: "path", type: DTypes.resolve("String") }],
                             isPseudomethod: true
                         },
-                        "remove": {
-                            name: "remove",
-                            cname: "Daisy::builtin::file::remove",
+                        "delete": {
+                            name: "delete",
+                            cname: "Daisy::builtin::file::fileDelete",
                             returnType: DTypes.resolve("Bool"),
                             params: [{ name: "path", type: DTypes.resolve("String") }],
                             isPseudomethod: true
@@ -203,6 +234,30 @@ export class Scope {
                             cname: "Daisy::builtin::web::fetch",
                             returnType: DTypes.resolve("String"),
                             params: [{ name: "path", type: DTypes.resolve("String") }],
+                            isPseudomethod: true
+                        }
+                    }
+                }, const: true
+            },
+            timer: {
+                kind: "class", type: {
+                    properties: {},
+                    name: "timer",
+                    methods: {
+                        "start": {
+                            name: "start",
+                            noSpawn: true,
+                            cname: "Daisy::builtin::timer::start",
+                            returnType: DTypes.resolve("None"),
+                            params: [],
+                            isPseudomethod: true
+                        },
+                        "finish": {
+                            name: "finish",
+                            noSpawn: true,
+                            cname: "Daisy::builtin::timer::finish",
+                            returnType: DTypes.resolve("Integer"),
+                            params: [],
                             isPseudomethod: true
                         }
                     }
@@ -421,6 +476,7 @@ export class Scope {
         functions: {
             print: { kind: "function", type: BUILTIN_FUNCTIONS.print },
             sleep_ms: { kind: "function", type: BUILTIN_FUNCTIONS.sleep_ms },
+            waitUntil: { kind: "function", type: BUILTIN_FUNCTIONS.waitUntil },
             toInteger: { kind: "function", type: BUILTIN_FUNCTIONS.toInteger },
             toFloat: { kind: "function", type: BUILTIN_FUNCTIONS.toFloat },
             timeout: { kind: "function", type: BUILTIN_FUNCTIONS.timeout },
@@ -460,6 +516,7 @@ export class Scope {
     }
 
     function_mark(name: string, func: DTypes.Function, scopeit: boolean = false) {
+        checkNotThread(name);
         const variables = this.stack.at(-1) ?? this.globals;
         variables.functions[name] = { kind: "function", type: func };
 
@@ -469,12 +526,6 @@ export class Scope {
                 this.variable_mark(param);
                 // wrapped is already encoded in param.type - no separate markShared needed
             });
-
-            this.function_mark("send", BUILTIN_FUNCTIONS.send);
-            this.function_mark("receive", BUILTIN_FUNCTIONS.receive);
-            this.function_mark("canReceive", BUILTIN_FUNCTIONS.canReceive);
-            this.function_mark("pending", BUILTIN_FUNCTIONS.pending);
-
         }
     }
 
@@ -494,6 +545,7 @@ export class Scope {
             return globalFunc.type;
         }
 
+        checkBareChannelCall(name);
         throw new DSError(`Function '${name}' not found`);
     }
 
@@ -509,6 +561,7 @@ export class Scope {
     }
 
     variable_mark(info: DTypes.TypedValue, global: boolean = false): void {
+        checkNotThread(info.name);
         if (global) {
             this.globals.variables[info.name] = info.type;  // @todo prototype pollution
         }
@@ -531,7 +584,21 @@ export class Scope {
             return globalVar;
         }
 
+        if (name === "thread") throw new DSError(THREAD_USAGE);
+        checkBareChannelCall(name);
         throw new DSError(`Variable '${name}' not found`);
+    }
+
+    variable_exists(name: string): boolean {
+        return this.stack.some(entry => name in entry.variables) || name in this.globals.variables;
+    }
+
+    variable_isField(name: string): boolean {
+        for (let i = 1; i <= this.stack.length; i++) {
+            const entry = this.stack.at(-i)!;
+            if (name in entry.variables) return entry.type === ScopeType.Class;
+        }
+        return false;
     }
 
     variable_exists_local(name: string): boolean {

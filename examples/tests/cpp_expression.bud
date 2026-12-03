@@ -1,0 +1,9 @@
+// the inline C++ example from the Control docs
+let raw = cpp(Int, "std::rand() % 100")
+print(raw >= 0 && raw < 100)
+
+/*
+@@@EXPECTS@@@
+true
+@@@END@@@
+*/

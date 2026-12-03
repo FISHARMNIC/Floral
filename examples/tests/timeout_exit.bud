@@ -1,0 +1,20 @@
+// timed out threads that are only joined at exit end cleanly
+def sleeper -> Int:
+    sleep_ms(100)
+    return 1
+
+def outer -> Int:
+    let i = spawn sleeper()
+    sleep_ms(100)
+    return await i
+
+let h = spawn sleeper()
+let r = timeout(h, 10)
+let r2 = timeout(spawn outer(), 10)
+print("timed out", r.fail, r2.fail)
+
+/*
+@@@EXPECTS@@@
+timed out true true
+@@@END@@@
+*/

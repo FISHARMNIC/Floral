@@ -1,0 +1,15 @@
+// a shared struct passed to a const struct parameter reads the caller's value
+type Counter = {Int hits}
+
+shared c = Counter { hits: 3 }
+
+def show(const Counter k):
+    print(k.hits)
+
+show(c)
+
+/*
+@@@EXPECTS@@@
+3
+@@@END@@@
+*/

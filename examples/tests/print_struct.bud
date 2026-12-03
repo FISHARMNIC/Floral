@@ -1,0 +1,29 @@
+// printing structs: nested, in lists, and shared
+type Item = {String name, Int qty}
+type Box = {Item first, List<Item> items, Bool open}
+
+let apple = Item { name: "apple", qty: 2 }
+let List<Item> items = [apple, Item { name: "pear", qty: 5 }]
+let box = Box { first: apple, items: items, open: true }
+print(apple)
+print(items)
+print(box)
+print("item: ${apple}")
+
+shared s = Item { name: "fig", qty: 1 }
+shared List<Int> nums = [1, 2]
+print(s, nums)
+io.print(s)
+print("${s}")
+
+/*
+@@@EXPECTS@@@
+Item {name: "apple", qty: 2}
+[Item {name: "apple", qty: 2}, Item {name: "pear", qty: 5}]
+Box {first: Item {name: "apple", qty: 2}, items: [Item {name: "apple", qty: 2}, Item {name: "pear", qty: 5}], open: true}
+item: Item {name: "apple", qty: 2}
+Item {name: "fig", qty: 1} [1, 2]
+Item {name: "fig", qty: 1}
+Item {name: "fig", qty: 1}
+@@@END@@@
+*/

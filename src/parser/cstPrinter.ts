@@ -4,6 +4,12 @@ import { DSError } from '../compiler/DSError';
 import { DaisyParser } from './index';
 
 export class CSTPrinter {
+  // classes seen so far, so type names resolve to them
+  private classes = new Map<string, DTypes.Type>();
+  private generics = new Map<string, DTypes.Type>();
+  // type parameters of the generic class being visited
+  private typeParams = new Map<string, DTypes.Type>();
+
   constructor(private lineMap: number[] = [], private parser?: DaisyParser) {}
 
   visit(cst: any): ast.Program {
@@ -34,6 +40,7 @@ export class CSTPrinter {
     if (children.importStatement)   return [this.visitImportStatement(only('importStatement'))];
     if (children.exportDeclaration) return [this.visitExportDeclaration(only('exportDeclaration'))];
     if (children.typeDef)           return [this.visitTypeDef(only('typeDef'))];
+    if (children.classDef)          return [this.visitClassDef(only('classDef'))];
     if (children.declaration)       return [this.visitDeclaration(only('declaration'))];
     if (children.functionDef)       return [this.visitFunctionDef(only('functionDef'))];
     if (children.whileStatement)    return [this.visitWhileStatement(only('whileStatement'))];
@@ -107,6 +114,30 @@ export class CSTPrinter {
     return { type: 'TypeDef', name, fields, line: this.lineOf(children) };
   }
 
+  private visitClassDef(children: any): ast.ClassDef {
+    const name = children.Identifier[0].image;
+    const typeParams: DTypes.TypeParam[] | undefined = children.typeParam?.map((p: any) => ({
+      name: p.children.Identifier[0].image,
+      pack: !!p.children.Ellipsis,
+    }));
+    const classType: DTypes.Type = { kind: 'class', type: { name, properties: {}, methods: {}, isUserClass: true, typeParams } };
+    if (typeParams) {
+      if (typeParams.slice(0, -1).some(p => p.pack)) throw new DSError(`Only the last type parameter of '${name}' can be variadic`, this.lineOf(children));
+      if (new Set(typeParams.map(p => p.name)).size !== typeParams.length) throw new DSError(`Duplicate type parameter in class '${name}'`, this.lineOf(children));
+      for (const p of typeParams) this.typeParams.set(p.name, DTypes.typeParamRef(p));
+      this.generics.set(name, classType);
+      // inside its own body the bare name means this instantiation
+      this.classes.set(name, DTypes.instantiate(classType, [...this.typeParams.values()]));
+    } else {
+      this.classes.set(name, classType);
+    }
+    const fields = (children.declaration ?? []).map((d: any) => this.visitDeclaration(d.children));
+    const methods = (children.functionDef ?? []).map((f: any) => this.visitFunctionDef(f.children));
+    if (typeParams) this.classes.delete(name);
+    this.typeParams.clear();
+    return { type: 'ClassDef', name, classType, fields, methods, line: this.lineOf(children) };
+  }
+
   private visitWhileStatement(children: any): ast.WhileStatement {
     const condition = this.visitExpression(children.expression[0].children);
     const body = this.visitBlock(children.block?.[0]);
@@ -116,7 +147,7 @@ export class CSTPrinter {
   private visitRepeatStatement(children: any): ast.RepeatStatement {
     const counter = children.Identifier[0].image;
     const expressions = children.expression.map((e: any) => this.visitExpression(e.children));
-    const start = children.Let ? expressions.shift() : undefined;
+    const start = expressions.shift();
     const body = this.visitBlock(children.block?.[0]);
     return { type: 'RepeatStatement', counter, start, times: expressions[0], body, line: this.lineOf(children) };
   }
@@ -222,6 +253,7 @@ export class CSTPrinter {
         expr = { type: 'FieldAccess', object: expr, field: name, line };
       } else {
         const args = (suffix.argList?.[0].children.expression ?? []).map((e: any) => this.visitExpression(e.children));
+        if (expr.type === 'Identifier' && this.generics.has(expr.name)) throw new DSError(`Generic class '${expr.name}' needs type arguments: ${expr.name}<...>(...)`, line);
         if (expr.type === 'Identifier')       expr = { type: 'FunctionCall', name: expr.name, args, line };
         else if (expr.type === 'FieldAccess') expr = { type: 'MethodCall', object: expr.object, method: expr.field, args, line };
         else                                  expr = { type: 'ExprCall', callee: expr, args, line };
@@ -251,6 +283,12 @@ export class CSTPrinter {
     if (children.lambda)        return this.visitLambda(children.lambda[0].children);
     if (children.listLiteral)   return this.visitListLiteral(children.listLiteral[0].children);
     if (children.structLiteral) return this.visitStructLiteral(children.structLiteral[0].children);
+    if (children.genericNew) {
+      const gen = children.genericNew[0].children;
+      const name = gen.Identifier[0].image;
+      const args = (gen.argList?.[0].children.expression ?? []).map((e: any) => this.visitExpression(e.children));
+      return { type: 'FunctionCall', name, args, instance: this.instance(name, gen.type, line), line };
+    }
     if (children.genList) {
       const gen = children.genList[0].children;
       return { type: 'GenList', itemType: this.getType(gen.type[0].children), size: this.visitExpression(gen.expression[0].children), line };
@@ -293,7 +331,20 @@ export class CSTPrinter {
     return { type: 'LambdaExpr', params, body, returnType, line: this.lineOf(children) };
   }
 
-  private getType(children: any): DTypes.Type {
+  // `...Pack` is only valid as the last entry of a Function's parameters or of a generic class's arguments
+  private typeList(nodes: any[]): DTypes.Type[] {
+    return nodes.map((t, i) => this.getType(t.children, i === nodes.length - 1));
+  }
+
+  private instance(name: string, nodes: any[], line?: number): DTypes.Type {
+    const base = this.generics.get(name);
+    if (!base) throw new DSError(`Generic class '${name}' must be declared before it is used`, line);
+    const args = this.typeList(nodes);
+    if (args.some(a => a.wrapType === "shared")) throw new DSError(`Shared types cannot be used as type arguments of '${name}'`, line);
+    return DTypes.instantiate(base, args);
+  }
+
+  private getType(children: any, allowPack = false): DTypes.Type {
     if (children.LParen) {
       const name = children.StringLiteral[0].image.slice(1, -1);
       return { kind: "struct", type: { name, properties: {} }, pureCppClass: true };
@@ -306,9 +357,20 @@ export class CSTPrinter {
     else if (children.Boolean)                 typeName = 'Bool';
     else if (children.Float)                   typeName = 'Float';
 
+    const param = this.typeParams.get(typeName);
+    if (children.Ellipsis || param?.typeParam?.pack) {
+      if (!children.Ellipsis || !param?.typeParam?.pack || !allowPack || children.type) {
+        throw new DSError(`'...' is only for a variadic type parameter, as in Function<R, ...Args>`, this.lineOf(children));
+      }
+      return param;
+    }
+
     let resolved: DTypes.Type;
-    if (children.type) {
-      const [first, ...rest] = children.type.map((t: any) => this.getType(t.children)) as DTypes.Type[];
+    if (children.type && this.generics.has(typeName)) {
+      resolved = this.instance(typeName, children.type, this.lineOf(children));
+    } else if (children.type) {
+      const [first, ...rest] = this.typeList(children.type);
+      if (first.typeParam?.pack) throw new DSError(`A variadic type parameter cannot be used here`, this.lineOf(children));
       if (typeName === 'Function') {
         resolved = {
           kind: 'function',
@@ -318,10 +380,18 @@ export class CSTPrinter {
         if (first.wrapType === "shared") {
           throw new DSError(`Shared type cannot be used as a sub-type, use shared ${typeName}<...> instead of ${typeName}<shared ...>`, this.lineOf(children));
         }
-        resolved = DTypes.resolveGeneric(typeName, first);
+        if (rest.length) {
+          throw new DSError(`Type '${typeName}' takes one type argument, got ${rest.length + 1}`, this.lineOf(children));
+        }
+        resolved = DTypes.resolveGeneric(typeName, first, this.lineOf(children));
       }
     } else {
-      resolved = DTypes.resolve(typeName);
+      if (this.generics.has(typeName) && !this.classes.has(typeName)) throw new DSError(`Generic class '${typeName}' needs type arguments`, this.lineOf(children));
+      resolved = param ?? this.classes.get(typeName) ?? DTypes.resolve(typeName);
+    }
+
+    if (children.Shared && DTypes.isUserClass(resolved)) {
+      throw new DSError(`Class objects cannot be shared, make the fields of '${typeName}' shared instead`, this.lineOf(children));
     }
 
     if (children.Shared) return { ...resolved, wrapType: "shared" };

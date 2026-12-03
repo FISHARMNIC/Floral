@@ -56,6 +56,16 @@ Concatenates all elements into a string with a separator.
 let s = ["a", "b", "c"].join(", ")   // "a, b, c"
 ```
 
+## sort
+
+Sorts the list in place (stable). Without arguments it works on lists of `Int`, `Byte`, `Float`, `String` or `Bool`, in ascending order. Other lists need a comparator that returns a number, like in JavaScript: negative puts `a` first.
+
+```
+let List<Int> nums = [3, 1, 2]
+nums.sort()                                        // [1, 2, 3]
+nums.sort(lambda(Int a, Int b) -> Int: b - a)      // [3, 2, 1]
+```
+
 ## push
 
 Appends an element to the end of the list. Mutates in place.

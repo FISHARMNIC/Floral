@@ -24,12 +24,27 @@ Accessing an unshared global variable from inside a function produces a warning.
 
 ## const
 
-Declares an immutable global constant. No warning is produced when accessing a `const` from inside a function.
+Declares an immutable value. No warning is produced when accessing a global `const` from inside a function.
 
 ```
 const MAX = 100
 const GREETING = "hello"
 ```
+
+The compiler rejects reassigning a `const`, assigning to its elements or fields, and calling `push`, `pop`, `pushFront`, `popFront`, `delete`, `resize` or `sort` on it. Lists and structs reached through it are `const` too. Parameters can be declared `const` in the same way:
+
+```
+type Box = {List<Int> items}
+
+def count(const Box b) -> Int:
+    // b.items.push(1) would not compile
+    return b.items.length()
+
+const box = Box { items: [1, 2] }
+print(count(box))   // 2
+```
+
+Using a const list or struct where it could be modified (`let b = a`, storing it in another list or struct, passing it to a non-const parameter, returning it) makes a deep copy. A `const` made from a mutable list is not a copy, so it still sees later changes.
 
 ## restricted
 
@@ -42,5 +57,6 @@ def jon:
     print(x) // non-atomic read
     // x = 123 <- not allowed, compiler throws error
 
-repeat(i, 10):
+repeat(let i = 0, 10):
     x = i // is allowed, but is not atomic
+```

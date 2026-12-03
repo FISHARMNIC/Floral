@@ -156,7 +156,9 @@
     <div id="__link_train__"><a href="/Floral">Floral</a> > <a href="/Floral/Types">Types</a> > <a href="/Floral/Types/Structs">Structs</a></div>
     <div class="sidenav">
         <a href="https://fisharmnic.github.io/Floral/" style="font-size: larger; background-color:#7a7a7a">Home</a>
-        </details><details><summary>Control</summary>
+        </details><details><summary>Classes</summary>
+<a href="/Floral/Classes/Classes.html">• Classes</a>
+</details><details><summary>Control</summary>
 <a href="/Floral/Control/Control.html">• Control</a>
 </details><details><summary>Functions</summary>
 <a href="/Floral/Functions/Functions.html">• Functions</a>
@@ -168,6 +170,7 @@
 <a href="/Floral/Methods/Process.html">• Process</a>
 <a href="/Floral/Methods/Signal.html">• Signal</a>
 <a href="/Floral/Methods/Strings.html">• Strings</a>
+<a href="/Floral/Methods/Timer.html">• Timer</a>
 <a href="/Floral/Methods/Web.html">• Web</a>
 </details><details><summary>Modules</summary>
 <a href="/Floral/Modules/modules.html">• modules</a>
@@ -195,11 +198,14 @@ let alice = Person { name: "Alice", age: 30 }</code></pre>
 print(alice.age)    // 30</code></pre>
 <h2 id="field-assignment">Field assignment</h2>
 <pre><code>alice.age = 31</code></pre>
+<h2 id="printing">Printing</h2>
+<p><code>print</code> shows the type name and every field. Nested structs and lists work too, and a shared struct is read under its lock.</p>
+<pre><code>print(alice)   // Person {name: "Alice", age: 31}</code></pre>
 <h2 id="shared-structs">Shared structs</h2>
-<p>Prefix with <code>$</code> or <code>shared</code> to make the whole struct shared across threads.</p>
+<p>Declare with <code>shared</code> to make the whole struct shared across threads.</p>
 <pre><code>shared bob = Person { name: "Bob", age: 25 }
 
-def birthday($Person p):
+def birthday(shared Person p):
     p.age = p.age + 1
 
 spawn birthday(bob)</code></pre>

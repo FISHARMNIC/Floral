@@ -1,0 +1,19 @@
+// pop and popFront on an empty list throw a catchable runtime error
+let List<Int> a = []
+try:
+    print(a.pop())
+catch(e):
+    print("caught pop:", e)
+try:
+    print(a.popFront())
+catch(e):
+    print("caught popFront:", e)
+print("after")
+
+/*
+@@@EXPECTS@@@
+caught pop: pop from empty list
+caught popFront: pop from empty list
+after
+@@@END@@@
+*/

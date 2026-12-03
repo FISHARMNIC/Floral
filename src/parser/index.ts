@@ -1,4 +1,4 @@
-import { daisyLangLexer } from './lexer';
+import { daisyLangLexer, Class, Less } from './lexer';
 import { parser } from './chevrotainParser';
 import { CSTPrinter } from './cstPrinter';
 import { DSError } from '../compiler/DSError';
@@ -22,6 +22,10 @@ export class DaisyParser {
       throw new DSError(lexError.message, toSourceLine(lexError.line ?? 1));
     }
 
+    if (rule === 'program') {
+      const t = lexResult.tokens;
+      parser.genericClasses = new Set(t.filter((x, i) => t[i - 1]?.tokenType === Class && t[i + 1]?.tokenType === Less).map(x => x.image));
+    }
     parser.input = lexResult.tokens;
     const cst = (parser as any)[rule]();
 

@@ -1,0 +1,16 @@
+// generated C++ keeps the grouping of the source expression
+let a = true
+let b = false
+let x = 3
+print((1 + 2) * 3, 10 - (4 - 1), -(2 + 3), !(a && b))
+// `==` and `<` share one level here, unlike in C++
+print(2 == 2 < 1)
+print(- -x, -(-x), 2 * (x + 1) ** 2, "${(x + 1) * 2}")
+
+/*
+@@@EXPECTS@@@
+9 7 -5 true
+false
+3 3 32 8
+@@@END@@@
+*/

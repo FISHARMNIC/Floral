@@ -1,0 +1,12 @@
+// methods starting with __ cannot be called from outside the class
+
+class Vault:
+    def __secret:
+        print("secret")
+
+let v = Vault()
+v.__secret()
+
+/*
+@@@FAILS@@@
+*/

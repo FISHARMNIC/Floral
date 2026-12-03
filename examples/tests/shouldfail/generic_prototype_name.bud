@@ -1,0 +1,4 @@
+// must fail in Bud: constructor is not a generic type
+// @@@FAILS@@@
+let constructor<Int> x = 1
+print(x)

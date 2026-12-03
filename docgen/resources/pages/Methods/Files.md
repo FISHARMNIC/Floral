@@ -40,16 +40,16 @@ file.append("/tmp/log.txt", "another line\n")
 Returns `true` if a file or directory exists at the given path.
 
 ```
-if file.exists("/tmp/out.txt"):
+if(file.exists("/tmp/out.txt")):
     print("found it")
 ```
 
-## remove
+## delete
 
-Deletes a file. Returns `true` if the file was removed.
+Deletes a file. Returns `true` if the file was deleted.
 
 ```
-file.remove("/tmp/out.txt")
+file.delete("/tmp/out.txt")
 ```
 
 ## mkdir

@@ -156,7 +156,9 @@
     <div id="__link_train__"><a href="/Floral">Floral</a> > <a href="/Floral/Syntax">Syntax</a> > <a href="/Floral/Syntax/Syntax">Syntax</a></div>
     <div class="sidenav">
         <a href="https://fisharmnic.github.io/Floral/" style="font-size: larger; background-color:#7a7a7a">Home</a>
-        </details><details><summary>Control</summary>
+        </details><details><summary>Classes</summary>
+<a href="/Floral/Classes/Classes.html">• Classes</a>
+</details><details><summary>Control</summary>
 <a href="/Floral/Control/Control.html">• Control</a>
 </details><details><summary>Functions</summary>
 <a href="/Floral/Functions/Functions.html">• Functions</a>
@@ -168,6 +170,7 @@
 <a href="/Floral/Methods/Process.html">• Process</a>
 <a href="/Floral/Methods/Signal.html">• Signal</a>
 <a href="/Floral/Methods/Strings.html">• Strings</a>
+<a href="/Floral/Methods/Timer.html">• Timer</a>
 <a href="/Floral/Methods/Web.html">• Web</a>
 </details><details><summary>Modules</summary>
 <a href="/Floral/Modules/modules.html">• modules</a>
@@ -184,19 +187,23 @@
 
     <div id="__main__"><h1 id="syntax">Syntax</h1>
 <h2 id="blocks">Blocks</h2>
-<p>A block is a sequence of statements following a <code>:</code>. Indentation is conventional but not enforced.</p>
+<p>A block is a sequence of statements following a <code>:</code>. Indentation defines blocks: a block ends when the indentation returns to the level of its header, and inconsistent indentation is an error.</p>
 <pre><code>def greet(String name):
     print("hello", name)
     print("goodbye", name)</code></pre>
-<p><code>end</code> is not required when the block occupies its own lines. It is only used to close a block that is written inline on the same line as its header:</p>
+<p>A block can also be closed with <code>end</code>. It is required only for a block written inline on the same line as its header:</p>
 <pre><code>if(x &gt; 0): print("positive") end
 
 while(running): tick() end
 
 def noop: end</code></pre>
-<p>Without <code>end</code>, the block runs until the next statement at the same syntactic level.</p>
+<p><code>end</code> on its own line is optional for indented blocks, which close by dedent.</p>
 <p>Lambdas never use <code>end</code> - their body is always a single expression:</p>
 <pre><code>let double = lambda(Int x) -&gt; Int: x * 2</code></pre>
+<h2 id="string-literals">String literals</h2>
+<p>Strings can use double or single quotes. Single-quoted text may contain double quotes, and double-quoted text may contain single quotes:</p>
+<pre><code>let a = 'he said "hi"'
+let b = "it's fine"</code></pre>
 <h2 id="comments">Comments</h2>
 <p>Line comments start with <code>//</code>.</p>
 <pre><code>// this is a comment

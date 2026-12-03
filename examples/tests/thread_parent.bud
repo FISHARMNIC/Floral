@@ -1,0 +1,36 @@
+// thread.parent talks to the spawning thread. The old bare names are free for user functions
+def send(String s):
+    print("user send", s)
+end
+
+def pending -> Int:
+    return 3
+end
+
+def child:
+    thread.parent.send("ready")
+    let m = thread.parent.receive()
+    let Int left = thread.parent.pending()
+    print(m, thread.parent.canReceive(), left, thread.parent.receive(5))
+end
+
+let c = spawn child()
+print(c.receive())
+c.send("go")
+await c
+// called normally there is no parent: these do nothing
+child()
+send("x")
+await spawn send("y")
+print(pending())
+
+/*
+@@@EXPECTS@@@
+ready
+go false 0 __DT_TIMEOUT
+__DT_NO_SPAWN false 0 __DT_NO_SPAWN
+user send x
+user send y
+3
+@@@END@@@
+*/

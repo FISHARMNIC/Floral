@@ -1,11 +1,15 @@
 #pragma once
 
+#include <atomic>
+#include <condition_variable>
+#include <cstdint>
 #include <mutex>
 #include <type_traits>
 #include <vector>
 
 #include "Types.hpp"
 #include "../threading/Channel.hpp"
+#include "Local.hpp"
 
 template<typename>
 struct is_std_vector : std::false_type {};
@@ -15,50 +19,121 @@ struct is_std_vector<std::vector<T,A>> : std::true_type {};
 
 namespace Daisy {
 
+// One condition variable for all shared variables, notified after writes while a waitUntil() is blocked
+// shortcut: any write wakes every waitUntil() to re-check, upgrade to per-variable waiter lists if many waiters contend
+struct _Writes {
+    std::mutex mtx;
+    std::condition_variable cv;
+    uint64_t epoch = 0;
+    std::atomic<int> waiters{0};
+};
+inline _Writes _writes;
+// set while this thread evaluates a waitUntil() condition: its reads through with() are not writes
+inline thread_local bool _checkingCondition = false;
+
+// Declared before a variable's lock, so it notifies after the lock is released
+struct _WriteNotice {
+    ~_WriteNotice()
+    {
+        if (_checkingCondition || _writes.waiters.load() == 0) return;
+        std::lock_guard<std::mutex> lock(_writes.mtx);
+        ++_writes.epoch;
+        _writes.cv.notify_all();
+    }
+};
+
+namespace Threads {
+
+// Blocks until condition() is true. It is re-checked after each write to any shared variable
+template <typename F> void waitUntil(F condition)
+{
+    checkAlive();
+    struct Waiting {
+        Waiting() { ++_writes.waiters; }
+        ~Waiting() { --_writes.waiters; }
+    } waiting;
+    _CancelWake wake(_writes.mtx, _writes.cv);
+    auto &killed = activeSlaveChannel.channel->killchild;
+
+    while (true) {
+        uint64_t seen;
+        {
+            std::lock_guard<std::mutex> lock(_writes.mtx);
+            seen = _writes.epoch;
+        }
+        {
+            struct Checking {
+                bool before = _checkingCondition;
+                Checking() { _checkingCondition = true; }
+                ~Checking() { _checkingCondition = before; }
+            } checking;
+            if (condition()) return;
+        }
+        std::unique_lock<std::mutex> lock(_writes.mtx);
+        _writes.cv.wait(lock, [&] { return _writes.epoch != seen || killed->load(); });
+        if (killed->load()) throw _CancelledException();
+    }
+}
+
+} // namespace Threads
+
 template <typename T> 
 struct Signal
 {
-    std::mutex cv_mutex;
-    std::condition_variable cv;
-    std::conditional_t<!std::is_same_v<T, void>, T, std::monostate> val{};
-    unsigned long gen = 0; // bumped by notify() to release the blocked waiters
-    int waiting = 0;       // waiters blocked in block()
-    bool pending = false;  // notify() with nobody waiting; the next wait() consumes it
+    // behind a pointer so copies (struct fields, shared struct reads) are the same signal
+    struct State {
+        std::mutex cv_mutex;
+        std::condition_variable cv;
+        std::conditional_t<!std::is_same_v<T, void>, T, std::monostate> val{};
+        unsigned long gen = 0; // bumped by notify() to release the blocked waiters
+        int waiting = 0;       // waiters blocked in block()
+        bool pending = false;  // notify() with nobody waiting; the next wait() consumes it
+    };
+    std::shared_ptr<State> state = std::make_shared<State>();
 
-    // Both helpers require cv_mutex to be held
+    // Both helpers require state->cv_mutex to be held, and block() a _CancelWake on it
     void block(std::unique_lock<std::mutex> &lock)
     {
-        if (pending) {
-            pending = false;
+        if (state->pending) {
+            state->pending = false;
             return;
         }
-        unsigned long start = gen;
-        ++waiting;
-        cv.wait(lock, [&] { return gen != start; });
-        --waiting;
+        unsigned long start = state->gen;
+        ++state->waiting;
+        auto &killed = Threads::activeSlaveChannel.channel->killchild;
+        while (state->gen == start) {
+            if (killed->load()) {
+                --state->waiting;
+                throw _CancelledException();
+            }
+            state->cv.wait(lock);
+        }
+        --state->waiting;
     }
 
     void release()
     {
-        if (waiting == 0) pending = true;
-        else ++gen;
-        cv.notify_all();
+        if (state->waiting == 0) state->pending = true;
+        else ++state->gen;
+        state->cv.notify_all();
     }
 
     template <typename U = T>
     std::enable_if_t<!std::is_same_v<U, void>, U> wait()
     {
         Threads::checkAlive();
-        std::unique_lock<std::mutex> lock(cv_mutex);
+        Threads::_CancelWake wake(state->cv_mutex, state->cv);
+        std::unique_lock<std::mutex> lock(state->cv_mutex);
         block(lock);
-        return val;
+        return state->val;
     }
 
     template <typename U = T>
     std::enable_if_t<std::is_same_v<U, void>> wait()
     {
         Threads::checkAlive();
-        std::unique_lock<std::mutex> lock(cv_mutex);
+        Threads::_CancelWake wake(state->cv_mutex, state->cv);
+        std::unique_lock<std::mutex> lock(state->cv_mutex);
         block(lock);
     }
 
@@ -66,8 +141,8 @@ struct Signal
     std::enable_if_t<!std::is_same_v<U, void>> notify(U nv = U{})
     {
         Threads::checkAlive();
-        std::lock_guard<std::mutex> lock(cv_mutex);
-        val = nv;
+        std::lock_guard<std::mutex> lock(state->cv_mutex);
+        state->val = nv;
         release();
     }
 
@@ -75,7 +150,7 @@ struct Signal
     std::enable_if_t<std::is_same_v<U, void>> notify()
     {
         Threads::checkAlive();
-        std::lock_guard<std::mutex> lock(cv_mutex);
+        std::lock_guard<std::mutex> lock(state->cv_mutex);
         release();
     }
 };
@@ -86,29 +161,32 @@ template <typename T> struct _SharedData {
     // recursive: `s = "${s}b"` reads s while modify() already holds the lock
     std::recursive_mutex mtx;
 
+    _SharedData() : value() {}
     _SharedData(T val) : value(val) {}
 
     void set(const T &newValue)
     {
         Threads::checkAlive();
+        _WriteNotice notice;
         std::lock_guard<std::recursive_mutex> lock(mtx);
 
         value = newValue;
     }
 
-    // Returns a copy: a reference would be read after the lock is released
+    // Returns a deep copy: a reference, or a nested list, would be read after the lock is released
     T get()
     {
         Threads::checkAlive();
         std::lock_guard<std::recursive_mutex> lock(mtx);
 
-        return value;
+        return deepCopy(value);
     }
 
     template <typename F>
     void modify(F fn)
     {
         Threads::checkAlive();
+        _WriteNotice notice;
         std::lock_guard<std::recursive_mutex> lock(mtx);
 
         value = fn(value);
@@ -119,6 +197,7 @@ template <typename T> struct _SharedData {
     decltype(auto) with(F fn)
     {
         Threads::checkAlive();
+        _WriteNotice notice;
         std::lock_guard<std::recursive_mutex> lock(mtx);
         return fn(value);
     }
@@ -128,6 +207,7 @@ template <typename T> struct _SharedData {
         requires std::ranges::range<U>
     {
         Threads::checkAlive();
+        _WriteNotice notice;
         std::lock_guard<std::recursive_mutex> lock(mtx);
 
         value[i] = fn(value[i]);
@@ -138,6 +218,7 @@ template <typename T> struct _SharedData {
         requires std::is_class_v<T> && std::is_member_pointer_v<MemberPtr>
     {
         Threads::checkAlive();
+        _WriteNotice notice;
         std::lock_guard<std::recursive_mutex> lock(mtx);
 
         value.*field = fn(value.*field);
@@ -155,6 +236,12 @@ using SharedBool = _Shared<Bool>;
 using SharedByte = _Shared<Byte>;
 
 template <typename T> using SharedList = _Shared<List<T>>;
+
+// A shared variable declared without a value
+template <typename S> S defaultShared()
+{
+    return std::make_shared<typename S::element_type>();
+}
 
 template <typename T> auto NewShared(const T &value)
 {

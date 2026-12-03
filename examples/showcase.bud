@@ -9,7 +9,7 @@ def incrementer(shared Int n, Int steps) -> List<String>:
         print("counter:", n);
         if(n == halfway):
             // send a message over to the parent 
-            send("Halfway there!")
+            thread.parent.send("Halfway there!")
         sleep_ms(50)
         n = n + 1
     return ["hi", "bye"]
@@ -31,7 +31,7 @@ print("Returned:", res)
 // Should be 10, as incrementer was given this shared variable
 print("final counter:", counter)
 
-// it can also be run without spawn, and send() and receive() do nothing
+// it can also be run without spawn, and thread.parent.send() and thread.parent.receive() do nothing
 counter = 0
 res = incrementer(counter, 10)
 print(res)

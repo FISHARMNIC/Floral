@@ -1,0 +1,14 @@
+// warnings name the file and line
+let g = 1
+
+def f -> Int:
+    return g
+
+print(f())
+
+/*
+@@@WARNS@@@ warn_location.bud:5]
+@@@EXPECTS@@@
+1
+@@@END@@@
+*/

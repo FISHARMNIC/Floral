@@ -1,0 +1,9 @@
+def worker:
+    print(receive())
+end
+
+worker()
+
+/*
+@@@FAILS@@@
+*/

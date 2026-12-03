@@ -1,0 +1,30 @@
+// integer division and modulo by zero are catchable runtime errors
+let zero = 0
+try:
+    print(1 % 0)
+catch(e):
+    print("caught modulo")
+end
+try:
+    print(1 / zero)
+catch(e):
+    print("caught division")
+end
+shared s = 5
+try:
+    s = s % zero
+catch(e):
+    print("caught shared")
+end
+print(s)
+print(1.0 / 0.0)
+
+/*
+@@@EXPECTS@@@
+caught modulo
+caught division
+caught shared
+5
+inf
+@@@END@@@
+*/

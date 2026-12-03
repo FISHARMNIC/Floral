@@ -3,7 +3,7 @@ def run:
     let k = 10
     let nums = [1, 2, 3]
     let shifted = nums.map(lambda(Int x) -> Int: x + k)
-    repeat(i, shifted.length()):
+    repeat(let i = 0, shifted.length()):
         print(shifted[i])
 
 run()

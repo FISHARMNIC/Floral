@@ -3,11 +3,12 @@ import path from "path";
 import { spawnSync } from "child_process";
 
 // Runs every example that has an @@@EXPECTS@@@ block (exact stdout match)
-// or an @@@PRINT@@@ block (must compile and run). Each file is run with a
-// time limit so a deadlock fails the test instead of hanging the suite.
+// or an @@@PRINT@@@ block (must compile and run). @@@WARNS@@@ checks stderr. A file with @@@FAILS@@@
+// passes only if it fails to compile or exits non-zero. Each file is run with
+// a time limit so a deadlock fails the test instead of hanging the suite.
 
 const examplesDir = path.join(__dirname, "..", "examples");
-const dirs = [examplesDir, path.join(examplesDir, "libs"), path.join(examplesDir, "tests")];
+const dirs = [examplesDir, path.join(examplesDir, "libs"), path.join(examplesDir, "tests"), path.join(examplesDir, "tests", "shouldfail")];
 const files = dirs.flatMap(dir => fs.readdirSync(dir)
     .filter(f => f.endsWith(".bud"))
     .map(f => path.join(dir, f)));
@@ -16,6 +17,8 @@ const TIMEOUT_MS = 60_000;
 const EXPECTS_START = "@@@EXPECTS@@@\n";
 const EXPECTS_END = "@@@END@@@";
 const PRINT_MARK = "@@@PRINT@@@";
+const FAILS_MARK = "@@@FAILS@@@";
+const WARNS_MARK = /@@@WARNS@@@ (.+)/g;
 
 const color = {
     red: (s: string) => `\x1b[31m${s}\x1b[0m`,
@@ -38,8 +41,9 @@ for (const file of files) {
     const start = contents.indexOf(EXPECTS_START);
     const end = contents.indexOf(EXPECTS_END);
     const shouldPrint = contents.includes(PRINT_MARK);
+    const shouldFail = contents.includes(FAILS_MARK);
 
-    if (start === -1 && !shouldPrint) {
+    if (start === -1 && !shouldPrint && !shouldFail) {
         console.log(color.yellow(`[  SKIP  ] ${rel}`));
         counters.skipped++;
         continue;
@@ -58,8 +62,22 @@ for (const file of files) {
     }
 
     if (timedOut) { fail(rel, `timed out after ${TIMEOUT_MS / 1000}s (hang or deadlock)`); continue; }
+
+    if (shouldFail) {
+        if (res.status !== 0 || err.includes("┏━━")) {
+            console.log(color.green(`[  PASS  ] ${rel} (fails as expected)`));
+            counters.passed++;
+        } else {
+            fail(rel, "expected a compile or runtime failure, but it ran cleanly", out.trim());
+        }
+        continue;
+    }
     if (res.status !== 0) { fail(rel, `exit code ${res.status}`, err.trim()); continue; }
     if (err.includes("┏━━")) { fail(rel, "compiler error", err.trim()); continue; }
+
+    // each `@@@WARNS@@@ text` line must appear in stderr
+    const missing = [...contents.matchAll(WARNS_MARK)].map(m => m[1]).filter(w => !err.includes(w));
+    if (missing.length) { fail(rel, `missing warning: ${missing.join(", ")}`, err.trim()); continue; }
 
     if (start !== -1 && end !== -1) {
         const expected = contents.slice(start + EXPECTS_START.length, end);

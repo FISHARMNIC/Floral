@@ -1,0 +1,4 @@
+// must fail in Bud: List takes one type argument
+// @@@FAILS@@@
+let List<Int,String> x = [1]
+print(x)

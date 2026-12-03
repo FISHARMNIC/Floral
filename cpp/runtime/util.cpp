@@ -108,7 +108,7 @@ CALLABLE_METHOD(Bool, exists, const String &path)
     return std::filesystem::exists(path);
 }
 
-CALLABLE_METHOD(Bool, remove, const String &path)
+CALLABLE_METHOD(Bool, fileDelete, const String &path)
     try {
         return std::filesystem::remove(path);
     }
@@ -135,7 +135,7 @@ CALLABLE_METHOD(Integer, size, const String &path)
     }
 }
 
-CALLABLE_METHOD(List<String>, list, const String &path)
+CALLABLE_METHOD(_Local<List<String>>, list, const String &path)
     List<String> result;
     try {
         for (const auto &entry : std::filesystem::directory_iterator(path)) {
@@ -144,7 +144,7 @@ CALLABLE_METHOD(List<String>, list, const String &path)
     }
     catch (...) {
     }
-    return result;
+    return _Local<List<String>>(std::move(result));
 }
 
 } // namespace file

@@ -29,6 +29,14 @@ print(alice.age)    // 30
 alice.age = 31
 ```
 
+## Printing
+
+`print` shows the type name and every field. Nested structs and lists work too, and a shared struct is read under its lock.
+
+```
+print(alice)   // Person {name: "Alice", age: 31}
+```
+
 ## Shared structs
 
 Declare with `shared` to make the whole struct shared across threads.

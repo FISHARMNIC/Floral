@@ -30,14 +30,12 @@ while(i < 10):
 
 ## repeat
 
-Runs the block once per value of a counter. The counter is a new `Integer` local to the loop.
+`repeat(let i = start, n)` runs the block while the counter is less than `n`. The counter is a new `Integer` local to the loop, starts at `start`, and goes up by 1. The end value `n` is exclusive, it is not a count:
 
 ```
-repeat(i, 3):
+repeat(let i = 0, 3):
     print(i)        // prints 0, 1, 2
 ```
-
-Start the counter at a given value with `let`. The loop runs while the counter is less than the second argument (the upper bound is exclusive, it is not a count):
 
 ```
 repeat(let i = 5, 8):
@@ -59,7 +57,7 @@ while(true):
 Skips the rest of the body and moves to the next iteration of the nearest enclosing `while` or `repeat`.
 
 ```
-repeat(i, 5):
+repeat(let i = 0, 5):
     if(i % 2 == 0):
         continue
     print(i)        // prints 1, 3
@@ -92,6 +90,13 @@ Thread cancellation (from `timeout`) is never caught, so it always unwinds the t
 
 `**` is right associative and binds tighter than unary minus, so `-2 ** 2` is `-4` and `2 ** 3 ** 2` is `2 ** 9`. An `Integer ** Integer` is an `Integer`; if either operand is a `Float` the result is a `Float`. An `Integer` power with a negative exponent gives `0`.
 
+`%` is the remainder (modulo). The result takes the sign of the left operand. If either operand is a `Float` the result is a `Float`. Dividing or taking the remainder of integers by zero is a runtime error that `try`/`catch` can handle.
+
+```
+print(7 % 3)        // 1
+print(-7 % 3)       // -1
+```
+
 ```
 print(2 ** 10)      // 1024
 print(2.0 ** 0.5)   // 1.4142...
@@ -99,8 +104,8 @@ print(2.0 ** 0.5)   // 1.4142...
 
 ## Inline C++
 
-Raw C++ expressions can be embedded with `cpp(...)`:
+Raw C++ can be embedded with `cpp(...)`. To use an expression as a value, give its type first:
 
 ```
-let raw = cpp("std::rand() % 100")
+let raw = cpp(Int, "std::rand() % 100")
 ```

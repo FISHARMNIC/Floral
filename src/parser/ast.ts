@@ -15,6 +15,7 @@ export type Statement =
   | Declaration
   | ReturnStatement
   | TypeDef
+  | ClassDef
   | WhileStatement
   | RepeatStatement
   | IfStatement
@@ -62,6 +63,15 @@ export interface TypeField {
   fieldType: DTypes.Type;
 }
 
+export interface ClassDef extends Base {
+  type: 'ClassDef';
+  name: string;
+  // one object shared by every mention of the class; the walker fills in its methods
+  classType: DTypes.Type;
+  fields: Declaration[];
+  methods: FunctionDef[];
+}
+
 export interface WhileStatement extends Base {
   type: 'WhileStatement';
   condition: Expression;
@@ -71,7 +81,7 @@ export interface WhileStatement extends Base {
 export interface RepeatStatement extends Base {
   type: 'RepeatStatement';
   counter: string;
-  start?: Expression;
+  start: Expression;
   times: Expression;
   body: Statement[];
 }
@@ -149,7 +159,8 @@ export interface NegExpr extends Base { type: 'NegExpr'; expression: Expression 
 export interface NoneExpr extends Base { type: 'NoneExpr' }
 export interface GroupExpr extends Base { type: 'GroupExpr'; expression: Expression }
 
-export interface FunctionCall extends Base { type: 'FunctionCall'; name: string; args: Expression[] }
+// instance: set when constructing a generic class, `Name<...>(...)`
+export interface FunctionCall extends Base { type: 'FunctionCall'; name: string; args: Expression[]; instance?: DTypes.Type }
 export interface MethodCall extends Base { type: 'MethodCall'; object: Expression; method: string; args: Expression[] }
 export interface ExprCall extends Base { type: 'ExprCall'; callee: Expression; args: Expression[] }
 export interface FieldAccess extends Base { type: 'FieldAccess'; object: Expression; field: string }

@@ -8,7 +8,7 @@ def calculator(const Report report, shared Int total) -> Int:
     let sum     = nums.reduce(lambda(Int acc, Int x) -> Int: acc + x)
     total       = total + sum
     // send a status update to our parent
-    send("About to do some more work...")
+    thread.parent.send("About to do some more work...")
     sleep_ms(50) // simulate some heavy job
     print("Worker", report.name, "is done!")
     // return this persons contribution
@@ -20,7 +20,7 @@ let a = spawn calculator(Report{name: "Nico", expenses: ["100", "20",  "35"]}, h
 let b = spawn calculator(Report{name: "Rio",  expenses: ["15",  "150", "25"]}, household)
 
 // * to instead run on the active thread (like a normal function), just call it
-// * (send() and receive() will be noops)
+// * (thread.parent.send() and thread.parent.receive() will be noops)
 // let res = calculator(Report{name: "Mila",  expenses: ["40",  "50", "105"]}, household)
 // print("Mila:", res)
 

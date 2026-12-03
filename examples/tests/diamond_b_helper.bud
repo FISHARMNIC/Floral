@@ -1,0 +1,5 @@
+// helper for diamond_import.bud (no EXPECTS block, so the runner skips it)
+import "diamond_c_helper" as c
+export def fb():
+    c.hi()
+    print("b")

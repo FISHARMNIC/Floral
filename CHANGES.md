@@ -93,12 +93,13 @@ Each has a test in `examples/tests/`.
 - `genlist<T>(n)` (`genlist.bud`).
 - `await a, b, c` (`multi_await.bud`).
 - `export name` for a variable declared earlier (`export_declared_var.bud`).
-- `repeat(let i = start, n)` (`repeat_start_value.bud`). Runs while `i < n`.
+- `repeat(let i = start, n)` (`repeat_start_value.bud`). Runs while `i < n`. This is the only `repeat` form now; the old `repeat(i, n)` form is removed (its uses in `examples/` and `lib/` are migrated to `repeat(let i = 0, n)`).
 - Names that start with a keyword prefix are identifiers (`keyword_prefix.bud`).
 - `Boolean` accepted as an alias for `Bool`.
 - Single-quoted strings (`quotes.bud`).
 - Module variables accessed as `m.name` (`module_import_variable.bud`).
 - `Daisy::String` literals (`string_concat_literals.bud`).
+- `receive(ms)` and `handle.receive(ms)`: optional timeout in milliseconds. Returns `"__DT_TIMEOUT"` when no message arrives in time (`receive_timeout.bud`). Dated 2026-12-03. Files: `cpp/runtime/threading/Channel.hpp`, `cpp/runtime/threading/Spawn.hpp`, `src/compiler/DTypes.ts`, `src/compiler/Scope.ts`.
 
 ### Docs and highlighting
 
@@ -125,27 +126,74 @@ Each has a test in `examples/tests/`.
 
 - `cli-spinners` removed from `package.json` (unused). `package-lock.json` updated to match.
 
+### Todo batch (2026-12-03)
+
+- **Empty `pop()` / `popFront()` is undefined behaviour** (`pop_empty.bud`). Fix: throws "pop from empty list" in `cpp/runtime/util/methods.hpp`.
+- **`Signal` wait not woken on timeout cancel** (`signal_cancel.bud`). Fix: `Signal::block` in `cpp/runtime/types/Shared.hpp` polls the cancel flag every 10 ms. Shortcut, see todos.
+- **Global handler never awaited was not joined at exit** (`global_handler_exit.bud`). Fix: `cpp/runtime/threading/Spawn.hpp` registers the handler in the exit registry. Exit now waits for it.
+- **Diamond import emitted a module twice** (`diamond_import.bud`). Fix: `src/compiler/walker.ts` emits each module's code once (`emittedModules`).
+- **Export and local function with the same name silently overrode each other.** Fix: `src/compiler/walker.ts` gives a compile error ("conflicts with"). No runner test yet: the runner cannot express a compile failure with a message.
+- **Shared struct field read had no lock.** Fix: `src/generator/generator.ts` `propertyAccess` reads through `with()`. Tests: `struct_shared_field_read.bud`, `struct_shared_const_param.bud`.
+- **`List<List<String>>` with integer entries failed only in C++.** Fix: `src/compiler/walker.ts` `visitListLiteral` checks each entry against the declared type. Test: `shouldfail/list_literal_type.bud`.
+- **`@@@FAILS@@@` test marker added** (`src/test.ts`). A file passes when it fails to compile or exits non-zero. `shouldfail/` is scanned.
+- **Known failure:** `shouldfail/nonsharedlist.bud` runs cleanly. `const` parameters are not enforced on index assignment. Open in todos.
+- **Highlighter:** the PascalCase catch-all rule is removed from `vscode-floral-highlight/syntaxes/daisy.tmLanguage.json`.
+- **`file.remove` renamed to `file.delete`** (`file_delete.bud`). C++ name `fileDelete`, since `delete` is a keyword. Changed: `cpp/runtime/util.cpp`, `src/compiler/Scope.ts`, `docgen/resources/pages/Methods/Files.md`.
+- **Docs:** Byte row in `Types.md`; parameter guidance in `Functions.md`. `docs/` HTML not regenerated.
+
+### Todo batch 2 (2026-12-03)
+
+- **Classes, phase 1 (non-generic)** (`class_basic.bud`, `class_pool.bud`, `shouldfail/class_private_method.bud`). Parser, walker, DTypes, generator. Page: `docgen/resources/pages/Classes/Classes.md`. Generic parameters and `export class` are rejected with an error. Function-valued variables can now be called and spawned.
+- **`const` was not enforced** (`shouldfail/const_*.bud`, `const_reads.bud`). Index and field assignment, and mutating list methods (including `sort`), are errors on const values. `examples/longer/mandlebrot` declared `workers` as `const` and now uses `let`.
+- **`print(struct)`** (`print_struct.bud`), **`list.sort()` / `sort(comparator)`** (`list_sort.bud`), **`timer.start()` / `timer.finish()`** in milliseconds (`timer.bud`).
+- **`2 == 2 < 1` regrouped in C++, and `- -x` became `--x`** (`paren_grouping.bud`). Fix: `src/compiler/walker.ts`.
+- **Block comments at column 0 or with code after the closer broke indentation** (`block_comment_indent.bud`). Fix: `src/parser/indent.ts`.
+- **Warnings did not name the file** (`warn_location.bud`, new `@@@WARNS@@@` check in `src/test.ts`).
+- **Second `timeout` or `await` on a timed-out handle aborted** (`timeout_twice.bud`). Fix: `cpp/runtime/threading/Spawn.hpp`, `Timing.hpp`.
+- **Nested shared struct fields were read and written without the lock** (`struct_shared_nested_print.bud`).
+- **`Signal` struct fields did not compile** (`signal_struct_field.bud`). Copies share one signal.
+
+### Todo batch 3 (2026-12-03)
+
+- **Generic and variadic classes** (`class_generic.bud`, `shouldfail/class_generic_*.bud`). `lib/Pool.bud` compiles unchanged (not instantiated). Also fixed: a class ending a file; `push` of functions with parameters.
+- **`await_mine()` and `waitUntil(condition)`** (`await_mine.bud`, `wait_until.bud`). Spawning builtins that make no sense is a Bud error. `Signal` cancel polling replaced by a wake on cancel.
+- **`const` alias bypass:** a `const` list or struct is deep-copied when it becomes mutable (`const_alias_copy.bud`). `sort` on a const list is an error.
+- **Nested shared access is locked and copies out** (`struct_shared_nested_access.bud`).
+- **`def main`** is a Bud error. **Mid-line block comments** and **printing self-containing structs** fixed.
+- **`file.listDir`, Float `%`, Byte `%`** compile. Division or modulo by zero throws a catchable error. Extra generic arguments and `constructor<Int>` are errors. The `cpp()` doc example was corrected.
+- **Docs:** `docs/` HTML regenerated (before the generic-class and last bug-fix merges, so regenerate again).
+
+### Todo batch 4 (2026-12-03)
+
+- **`thread` reflection object** (`await_list.bud`, `await_children.bud`, `thread_parent.bud`, `shouldfail/bare_receive.bud`, `shouldfail/thread_variable.bud`). `await` works on a list of handles. `await thread.children` replaces `await_mine()`. `thread.parent.send/receive/canReceive/pending` replace the bare builtins (**breaking**). `thread` is reserved.
+- **`shared` declared without a value segfaulted** (`shared_no_value.bud`). Primitives, lists and structs now default-initialize.
+- **`return` before a multi-line block comment returned nothing** (`return_block_comment.bud`).
+- **Docs:** `docs/` regenerated after all merges.
+
 ## Open issues
 
-- **Diamond import duplicates module code.** If module A and module B both import C, C is emitted twice and the build fails. File: `src/compiler/walker.ts` `visitImportStatement`. Symptom: C++ compile error about redefinition.
-- **Shared struct field read is not locked.** Reads use `->value.field` with no lock. File: `src/generator/generator.ts` `propertyAccess`.
-- **A Handler held in a global and never awaited is not joined at exit.** File: `cpp/runtime/threading/Spawn.hpp`, `main` in `src/cli.ts`.
-- **`Signal::wait()` is not woken when its thread is cancelled by timeout.** File: `cpp/runtime/types/Shared.hpp`.
-- **`list.pop()` / `popFront()` on an empty list is undefined behaviour.** File: `cpp/runtime/util/methods.hpp`. Fix either in the generator (check first) or in the runtime (throw).
-- **Handler `done()` before spawn returns false.** File: `cpp/runtime/threading/Spawn.hpp`. Decide if this should be an error.
-- **Generic-type registry: check it still works.** File: `src/compiler/DTypes.ts` (`_generics`).
-- **`examples/libs/exec.bud` needs the `bud` command on PATH.** The test depends on the environment.
-- **Untracked `lib/Pool.bud`.** Not part of the planned changes. Lead to decide whether to keep it.
-- **Docs disagree on Integer.** Docs say Integer is 64-bit signed (fixed). Check for any remaining mention of unsigned.
-- **`docs/` HTML not regenerated.** Run the docs build (not done on this branch).
-- **Todos not done (still in `/todos`):** `receive` as a future with timeout and `await`; allow timeout on `receive`; a non-spawnable flag; classes; templates with untyped parameters; a restricted redesign; struct printing; the rest of the list in `/todos`.
+- **`items.push(x)` with a `shared x` fails in C++.**
+- **A generic `shared T` where `T` is a class is still null** (found by reading, not tested).
+- **`timeout()` on a thread with no return value fails to compile in C++** (`TimeoutResponse<void>`).
+- **Local values stored into shared ones can still alias.** A `const` made from a mutable list still sees changes. Self-containing structs leak.
+- **`waitUntil` wakes only on shared writes;** conditions on `canReceive()`, `done()` or `restricted` can hang.
+- **`lib/Pool.bud` bugs:** `length()`/`popFront()` race, `destroy` does not await workers, idle busy-spin.
+- **List methods on shared struct fields hold the lock while arguments and callbacks run,** so a blocking callback can deadlock.
+- **Classes:** no export, methods are not values, no inheritance; leaks and TSan not checked; classes inside imported modules not tested.
+- **`examples/longer/mandlebrot` is not verified:** SDL is not installed. `__fix.bud` has an older syntax error.
+- **Handler `done()` before spawn returns false.** Decide if this should be an error.
+- **`examples/libs/exec.bud` needs the `bud` command on PATH.**
+- **Remaining work:** see `/todos`.
 
 ## Decisions
 
 - **`$` shared shorthand removed.** The todos say to get rid of `$`. Use the explicit shared form instead.
 - **`Boolean` and `Bool` both accepted.** `Boolean` is an alias for `Bool`.
 - **`type Name = {...}` is the struct syntax.** No new `struct` keyword.
-- **`repeat(let i = s, n)` runs while `i < n`.** The end value is exclusive.
+- **`repeat(let i = s, n)` runs while `i < n`.** The end value is exclusive. This is the only `repeat` form; `repeat(i, n)` was removed.
 - **`**` with a negative Integer exponent gives 0.** Integer results cannot hold fractions, so the result is 0.
 - **Float printing uses 17 significant digits.** This is `max_digits10`, so a Float prints back to the same value.
 - **`a = b = 9` is a syntax error.** It used to print `2 2` silently.
+- **`receive(ms)` timeout result is the string `"__DT_TIMEOUT"`.** It follows the `__DT_NO_SPAWN` sentinel style, and needs no new Option type. Like that sentinel, a message with the same text would be read as a timeout.
+- **Class objects are references** (never copied), all fields are private from outside, and there is no automatic destructor. Pending author confirmation.
+- **Struct print format:** `Item {name: "apple", qty: 2}`.

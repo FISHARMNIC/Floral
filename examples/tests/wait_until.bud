@@ -1,0 +1,48 @@
+// waitUntil blocks until a condition over shared variables is true, woken by writes
+shared count = 0
+shared List<Int> items = [0]
+shared go = false
+
+def consumer -> Int:
+    waitUntil(go)
+    waitUntil(items.length() == 4)
+    count = count + 1
+    return items.length()
+end
+
+def producer:
+    repeat(let i = 0, 3):
+        sleep_ms(10)
+        items.push(i)
+    end
+end
+
+let a = spawn consumer()
+let b = spawn consumer()
+sleep_ms(30)
+go = true
+spawn producer()
+waitUntil(count == 2)
+print("count", count, await a, await b)
+
+// already true: returns at once
+waitUntil(count > 0)
+
+// timeout() cancels a thread blocked in waitUntil, so the program can exit
+shared never = false
+
+def stuck -> Int:
+    waitUntil(never)
+    print("unreachable")
+    return 0
+end
+
+let r = timeout(spawn stuck(), 50)
+print("timed out", r.fail)
+
+/*
+@@@EXPECTS@@@
+count 2 4 4
+timed out true
+@@@END@@@
+*/

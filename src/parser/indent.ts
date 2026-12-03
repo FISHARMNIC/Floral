@@ -13,15 +13,23 @@ export function setActiveSourceCode(lines: ProcessedLine[]): void {
 
 // Removes comments (keeping line numbers) so they can never affect indentation.
 function stripComments(source: string): string {
-    return source.replace(
-        /("(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*')|(^[ \t]*)?(\/\*[\s\S]*?\*\/)([ \t]*)|\/\/[^\n]*/gm,
-        (_match, str, lead, block, trail) => {
+    const stripped = source.replace(
+        /("(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*')|^([ \t]*)((?:\/\*[\s\S]*?\*\/[ \t]*)+)|(\/\*[\s\S]*?\*\/)([ \t]*)|\/\/[^\n]*/gm,
+        (_match, str, lead, leading, inline, space, offset: number, text: string) => {
             if (str !== undefined) return str;
+            const block: string | undefined = leading ?? inline;
             if (block === undefined) return '';
             const newlines = block.replace(/[^\n]/g, '');
-            // A comment at the start of a line must not change that line's indentation
-            return (lead ?? '') + newlines + (lead === undefined ? trail : '');
+            // Code after a comment that starts a line keeps the indentation of where the comment began
+            if (leading !== undefined) return newlines + lead;
+            if (!newlines) return inline === undefined ? '' : ' ' + space;
+            // Likewise for one that opens mid-line, but after a `:` the code is that block's body
+            const before = text.slice(text.lastIndexOf('\n', offset) + 1, offset);
+            // a newline would end a `return`, so mark it to pull the value up
+            if (/\breturn$/.test(before.replace(/\/\*.*?\*\//g, '').trimEnd())) return '\0' + newlines + '\0';
+            return newlines + before.match(/^[ \t]*/)![0] + (before.trimEnd().endsWith(':') ? '    ' : '');
         });
+    return stripped.replace(/\0(\n+)\0[ \t]*([^\n]*)/g, ' $2$1');
 }
 
 // Change in bracket depth across one line, ignoring brackets inside strings
@@ -31,7 +39,7 @@ function bracketDelta(line: string): number {
 }
 
 const CONTINUES_BLOCK = /^(elif|else|catch)\b/;
-const OPENS_BLOCK = /^(export\s+)?(if|elif|else|while|repeat|def|function|try|catch)\b/;
+const OPENS_BLOCK = /^(export\s+)?(if|elif|else|while|repeat|def|function|try|catch|class)\b/;
 
 export function addEnds(content: string): ProcessedLine[] {
     const lines = stripComments(content.replace(/\r\n?/g, '\n')).split('\n');
@@ -55,6 +63,9 @@ export function addEnds(content: string): ProcessedLine[] {
 
         const indent = lines[start].match(/^[ \t]*/)![0];
         const text = lines[start].trim();
+
+        // checked here so the message is not buried under syntax errors from the class body
+        if (/^export\s+class\b/.test(text)) throw new DSError(`Exporting classes is not supported yet`, start + 1);
 
         while (copied < start) result.push({ lineNumber: copied + 1, content: lines[copied++] });
 

@@ -28,7 +28,7 @@ const out_height = 256
 // workers
 const num_workers = 4
 const worker_height = out_height / num_workers
-const List<Handler<None>> workers
+let List<Handler<None>> workers
 workers.resize(num_workers)
 
 let Float sx
@@ -43,7 +43,7 @@ shared fullImage = ImageFrame{pixels: pixels, width: out_width, height: out_heig
 def compute_point(Float x, Float y) -> Int:
     const start = complex(x, y)
     let z = complex(0.0 , 0.0)
-    repeat(i, iters):
+    repeat(let i = 0, iters):
         z = z * z + start
         // for burning ship
         // const ship = complex(math.abs(z.real()), math.abs(z.imag()))

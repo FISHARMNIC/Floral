@@ -1,0 +1,53 @@
+// a const list or struct is deep copied wherever it becomes mutable
+type Box = {List<Int> items}
+
+const a = [1]
+const grid = [[1]]
+const box = Box { items: [1] }
+
+let b = a
+b.push(2)
+let c = Box { items: [0] }
+c = box
+c.items.push(2)
+let rows = [a]
+rows[0].push(2)
+rows.push(a)
+rows[1].push(2)
+let d = Box { items: a }
+d.items.push(2)
+let row = grid[0]
+row.push(2)
+
+def grow(List<List<Int>> g):
+    g[0].push(2)
+grow(grid)
+
+def leak() -> List<Int>:
+    return a
+let e = leak()
+e.push(2)
+
+grid.forEach(lambda(List<Int> r) -> None: r.push(2))
+let m = grid.map(lambda(List<Int> r) -> List<Int>: r)
+m[0].push(2)
+let f = grid.filter(lambda(List<Int> r) -> Bool: true)
+f[0].push(2)
+
+print(a)
+print(grid)
+print(box)
+print(b)
+print(c)
+print(rows)
+
+/*
+@@@EXPECTS@@@
+[1]
+[[1]]
+Box {items: [1]}
+[1, 2]
+Box {items: [1, 2]}
+[[1, 2], [1, 2]]
+@@@END@@@
+*/

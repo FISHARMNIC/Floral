@@ -156,7 +156,9 @@
     <div id="__link_train__"><a href="/Floral">Floral</a> > <a href="/Floral/Functions">Functions</a> > <a href="/Floral/Functions/Functions">Functions</a></div>
     <div class="sidenav">
         <a href="https://fisharmnic.github.io/Floral/" style="font-size: larger; background-color:#7a7a7a">Home</a>
-        </details><details><summary>Control</summary>
+        </details><details><summary>Classes</summary>
+<a href="/Floral/Classes/Classes.html">• Classes</a>
+</details><details><summary>Control</summary>
 <a href="/Floral/Control/Control.html">• Control</a>
 </details><details><summary>Functions</summary>
 <a href="/Floral/Functions/Functions.html">• Functions</a>
@@ -168,6 +170,7 @@
 <a href="/Floral/Methods/Process.html">• Process</a>
 <a href="/Floral/Methods/Signal.html">• Signal</a>
 <a href="/Floral/Methods/Strings.html">• Strings</a>
+<a href="/Floral/Methods/Timer.html">• Timer</a>
 <a href="/Floral/Methods/Web.html">• Web</a>
 </details><details><summary>Modules</summary>
 <a href="/Floral/Modules/modules.html">• modules</a>
@@ -190,10 +193,12 @@
 def greet(String name):
     print("hello", name)</code></pre>
 <h2 id="parameters">Parameters</h2>
-<p>Each parameter is written as <code>Type name</code>. Shared parameters use <code>$Type</code> or <code>shared Type</code>:</p>
-<pre><code>// or increment($Int counter)
-def increment(shared Int counter):
+<p>Each parameter is written as <code>Type name</code>. Shared parameters use <code>shared Type</code>:</p>
+<pre><code>def increment(shared Int counter):
     counter = counter + 1</code></pre>
+<p>A local struct or list parameter's mutations won't be visible across spawn/call boundaries. Declare such parameters <code>shared</code> or <code>const</code> instead:</p>
+<pre><code>def fill(shared List&lt;Int&gt; items):
+    items.push(1)</code></pre>
 <h2 id="return-type">Return type</h2>
 <pre><code>def clamp(Int x, Int lo, Int hi) -&gt; Int:
     if(x &lt; lo): 

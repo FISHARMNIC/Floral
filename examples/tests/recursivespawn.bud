@@ -1,9 +1,9 @@
 // My eyes only! Sorry but ignore this eyesore, more for testing
 
 def worker(Integer n) -> String:
-    let id = receive()
+    let id = thread.parent.receive()
     if(n == 0):
-        send("leaf " + id + " ready")
+        thread.parent.send("leaf " + id + " ready")
         return id
     let h1 = spawn worker(n - 1)
     let h2 = spawn worker(n - 1)
@@ -14,7 +14,7 @@ def worker(Integer n) -> String:
     let m1 = h1.receive()
     let m2 = h2.receive()
     let m3 = h3.receive()
-    send("node " + id + " got: [" + m1 + ", " + m2 + ", " + m3 + "]")
+    thread.parent.send("node " + id + " got: [" + m1 + ", " + m2 + ", " + m3 + "]")
     let r1 = await h1
     let r2 = await h2
     let r3 = await h3

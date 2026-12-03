@@ -2,9 +2,9 @@
 def leaf:
     sleep_ms(1)
 def w:
-    repeat(i, 200):
+    repeat(let i = 0, 200):
         spawn leaf()
-repeat(j, 20):
+repeat(let j = 0, 20):
     spawn w()
 print("main done")
 

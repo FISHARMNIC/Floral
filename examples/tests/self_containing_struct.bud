@@ -1,0 +1,17 @@
+// a struct can contain itself through a list: printing and copying it must terminate
+type Node = {Int id, List<Node> kids}
+
+let n = Node { id: 1, kids: genlist<Node>(0) }
+n.kids.push(n)
+print(n)
+
+const c = n
+let d = c
+print(d.kids.length())
+
+/*
+@@@EXPECTS@@@
+Node {id: 1, kids: [{...}]}
+1
+@@@END@@@
+*/

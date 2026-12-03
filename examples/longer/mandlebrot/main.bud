@@ -52,7 +52,7 @@ const center_y = out_height / 2
 // workers
 const num_workers = 16
 const worker_height = out_height / num_workers
-const List<Handler<None>> workers
+let List<Handler<None>> workers
 workers.resize(num_workers)
 
 // buffer
@@ -64,7 +64,7 @@ shared fullImage = ImageFrame{pixels: pixels, width: out_width, height: out_heig
 def compute_point(Float x, Float y) -> Int:
     const start = complex(x, y)
     let z = complex(0.0 , 0.0)
-    repeat(i, iters):
+    repeat(let i = 0, iters):
         z = z * z + start
         // for burning ship
         // const ship = complex(math.abs(z.real()), math.abs(z.imag()))
@@ -98,11 +98,11 @@ def computer(Int start_y, Int height, Float start_im, Float sx, Float sy):
 def draw():
     const sx = zoom/out_width
     const sy = zoom/out_height
-    repeat(i, num_workers):
+    repeat(let i = 0, num_workers):
         workers[i] = spawn computer(worker_height * i, worker_height, start_im, sx, sy)
-    repeat(i, num_workers):
+    repeat(let i = 0, num_workers):
         await workers[i]
-    repeat(i, 10):
+    repeat(let i = 0, 10):
         sdl.drawPixel(fullImage, center_x + i - 5, center_y, Color{red: 0, green: 0, blue: 0})
         sdl.drawPixel(fullImage, center_x, center_y + i - 5, Color{red: 0, green: 0, blue: 0})
     sdl.render(fullImage)

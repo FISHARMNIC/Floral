@@ -4,7 +4,7 @@
 * Any function can be called normally, `spawn`ed onto a new thread, or spawned with a `timeout` (no marking sync vs. async)
 * Floral warns you about discontinuities across calling and spawning, and unsafe variable access
 * Easy spawn/await (No need to wrap return types in futures)
-* Message passing to and from children and unrelated threads (`send`, `receive`, `Signal`)
+* Message passing to and from children and unrelated threads (`thread.parent.send`, `handle.receive`, `Signal`)
 * JS-like methods (`map`, `filter`, `slice`, etc.)
 * [Documentation](https://fisharmnic.github.io/Floral/)
 <p align="center">
@@ -99,6 +99,7 @@ return 0;
 ## Usage
 * install: `npm install -g && npm run build`
 * run: `bud --run examples/showcase.bud`
+* `examples/libs/exec.bud` runs `bud` itself, so it needs `bud` on your PATH (e.g. `npm link`)
 * compile: `bud examples/showcase.bud -o a.out`
 * see generated code: `bud examples/showcase.bud --generate`  
 
@@ -113,7 +114,8 @@ return 0;
   * templates: `Handler, List, Timeout, Signal`, `genlist<Int>(n)`
   * custom structs: `type`
   * string interpolation: `"my name is ${name}"`
-* threading: `spawn, await (also await a, b, c), timeout, signal`
+* threading: `spawn, await (also await a, b, c, or a list of handlers), timeout, signal`
+* the `thread` object: `thread.parent.send/receive/..., await thread.children`
 * spawned handler methods `.send, .receive, .done, .pending, ...etc`
 * js-like methods: `.split, .join, .map, ...etc`
 * type conversions: `.toInteger(), .toString(), ...etc` (first class versions too)

@@ -156,7 +156,9 @@
     <div id="__link_train__"><a href="/Floral">Floral</a> > <a href="/Floral/Threading">Threading</a> > <a href="/Floral/Threading/Threading">Threading</a></div>
     <div class="sidenav">
         <a href="https://fisharmnic.github.io/Floral/" style="font-size: larger; background-color:#7a7a7a">Home</a>
-        </details><details><summary>Control</summary>
+        </details><details><summary>Classes</summary>
+<a href="/Floral/Classes/Classes.html">• Classes</a>
+</details><details><summary>Control</summary>
 <a href="/Floral/Control/Control.html">• Control</a>
 </details><details><summary>Functions</summary>
 <a href="/Floral/Functions/Functions.html">• Functions</a>
@@ -168,6 +170,7 @@
 <a href="/Floral/Methods/Process.html">• Process</a>
 <a href="/Floral/Methods/Signal.html">• Signal</a>
 <a href="/Floral/Methods/Strings.html">• Strings</a>
+<a href="/Floral/Methods/Timer.html">• Timer</a>
 <a href="/Floral/Methods/Web.html">• Web</a>
 </details><details><summary>Modules</summary>
 <a href="/Floral/Modules/modules.html">• modules</a>
@@ -190,26 +193,68 @@
 <h2 id="await">await</h2>
 <p>Blocks until the thread finishes and returns its return value.</p>
 <pre><code>let result = await handle</code></pre>
+<p>Several handlers can be awaited in one statement. They are awaited in order and their results are discarded, so use separate <code>let ... = await</code> statements to keep values:</p>
+<pre><code>await a, b, c</code></pre>
+<p>A list of handlers can be awaited as a whole. A <code>List&lt;Handler&lt;T&gt;&gt;</code> gives a <code>List&lt;T&gt;</code> in the same order, a <code>List&lt;Handler&lt;None&gt;&gt;</code> gives nothing:</p>
+<pre><code>let List&lt;Handler&lt;Int&gt;&gt; workers = []
+repeat(let i = 0, 4):
+    workers.push(spawn square(i))
+end
+let results = await workers</code></pre>
+<p>The handlers are awaited in list order and the first error is thrown. A shared list is copied first, so other threads can use it during the wait.</p>
+<h2 id="await-threadchildren">await thread.children</h2>
+<p><code>await thread.children</code> blocks until every thread spawned by the current thread has finished, skipping the ones already awaited or cancelled by <code>timeout</code>. Results are discarded.</p>
+<pre><code>repeat(let i = 0, 4):
+    spawn worker(i)
+end
+await thread.children</code></pre>
+<p>Threads are awaited in the order they were spawned. If one failed, its error is thrown here and using <code>await thread.children</code> again waits for the rest. Threads spawned by a child belong to that child.</p>
+<h2 id="waituntil">waitUntil</h2>
+<p><code>waitUntil(condition)</code> blocks until the condition is true. The condition is re-checked after every write to a shared variable.</p>
+<pre><code>shared finished = 0
+
+def worker:
+    finished = finished + 1
+end
+
+spawn worker()
+spawn worker()
+waitUntil(finished == 2)</code></pre>
+<p>The condition should only read shared variables. Changes to anything else, including <code>restricted</code> variables, messages (<code>thread.parent.canReceive()</code>) and <code>handle.done()</code>, do not wake it. A <code>waitUntil</code> inside a thread cancelled by <code>timeout</code> stops waiting.</p>
+<h2 id="what-cannot-be-spawned">What cannot be spawned</h2>
+<p>These only make sense on the calling thread, so <code>spawn</code> on them is a compile error: the <code>thread.parent</code> methods, <code>sleep_ms</code>, <code>timeout</code>, <code>waitUntil</code>, <code>timer.start</code>, <code>timer.finish</code>, and the methods of handlers and signals.</p>
 <h2 id="send--receive">send / receive</h2>
 <p>Threads communicate with their parent through a message channel. Messages are strings.</p>
-<p>Inside a spawned function, <code>send</code> sends a message to the parent:</p>
+<p>Inside a spawned function, <code>thread.parent</code> is the channel to the thread that spawned it. <code>thread.parent.send</code> sends a message to the parent:</p>
 <pre><code>def worker(Int n) -&gt; Int:
-    send("halfway")
+    thread.parent.send("halfway")
     return n * 2
 end</code></pre>
 <p>The parent calls <code>.receive()</code> on the handler to block until a message arrives:</p>
 <pre><code>let handle = spawn worker(5)
-let msg = handle.receive()   // blocks until worker calls send()
+let msg = handle.receive()   // blocks until worker sends
 let val = await handle</code></pre>
+<p><code>thread.parent.receive()</code> and <code>handle.receive()</code> take an optional timeout in milliseconds. If no message arrives in time, the call returns the string <code>"__DT_TIMEOUT"</code> instead of blocking. Without a timeout, the call blocks as before:</p>
+<pre><code>def worker:
+    let msg = thread.parent.receive(50)
+    if(msg == "__DT_TIMEOUT"):
+        print("no message in 50 ms")
+    end
+end
+
+let handle = spawn worker()
+let reply = handle.receive(50)   // "__DT_TIMEOUT" if the worker has not sent yet
+await handle</code></pre>
 <p>The same also works vice-versa:</p>
 <pre><code>def worker:
-    let res = receive()
+    let res = thread.parent.receive()
     print("Got:", res)
 end
 
 let handle = spawn worker()
 handle.send("okay")
 await handle</code></pre>
+<p><code>thread.parent.canReceive()</code> and <code>thread.parent.pending()</code> check for unread messages from the parent. <code>thread.parent</code> can only be used inside a function. In a function that was called normally there is no parent: <code>send</code> does nothing, <code>receive</code> returns <code>"__DT_NO_SPAWN"</code> and <code>pending</code> returns 0. <code>thread</code> is a reserved name.</p>
 <h2 id="done--pending">done / pending</h2>
 <pre><code>while(!handle.done() || handle.pending()):
     let msg = handle.receive()
@@ -224,7 +269,7 @@ end</code></pre>
 
 let result = timeout(spawn worker(), 500)
 
-if result.fail:
+if(result.fail):
     print("timed out")
 else:
     print(result.res)</code></pre>
@@ -232,7 +277,7 @@ else:
 <pre><code>let h = spawn worker()
 let result = timeout(h, 100)
 
-if result.fail:
+if(result.fail):
     // h is no longer usable here, do not await it
     print("gave up")</code></pre>
 <h2 id="shared-variables">Shared variables</h2>
