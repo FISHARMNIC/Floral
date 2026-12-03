@@ -1,0 +1,70 @@
+// list.next() hands out threads in the order they finish and removes them
+def napper(Int ms) -> Int:
+    sleep_ms(ms)
+    return ms
+end
+
+def broken -> Int:
+    let List<Int> empty
+    return empty.pop()
+end
+
+def quiet:
+    sleep_ms(200)
+end
+
+def run:
+    let List<Handler<Int>> hs
+    hs.push(spawn napper(200))
+    hs.push(spawn napper(20))
+    hs.push(spawn napper(100))
+    while(hs.length() > 0):
+        const r = await hs.next()
+        print(r, hs.length())
+    end
+
+    try:
+        await hs.next()
+    catch(e):
+        print(e)
+    end
+
+    // a failed thread's error comes out of await, and it is gone from the list
+    hs.push(spawn broken())
+    try:
+        await hs.next()
+    catch(e):
+        print(e, hs.length())
+    end
+
+    // never spawned
+    hs.resize(1)
+    try:
+        await hs.next()
+    catch(e):
+        print(e)
+    end
+end
+
+// a thread waiting in next() can be cancelled
+def waits:
+    let List<Handler<None>> hs
+    hs.push(spawn quiet())
+    await hs.next()
+    print("unreachable")
+end
+
+run()
+print(timeout(spawn waits(), 30).fail)
+
+/*
+@@@EXPECTS@@@
+20 2
+100 1
+200 0
+next() on an empty list
+pop from empty list 0
+next() on a list holding a handle that was never spawned
+true
+@@@END@@@
+*/

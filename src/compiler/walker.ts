@@ -38,12 +38,19 @@ function typeWithoutValue(kind: ast.Declaration['kind'], varType: DTypes.Type): 
     }
 }
 
+// A list or struct variable holds a local handle
+function asLocal(type: DTypes.Type): DTypes.Type {
+    return (DTypes.isStruct(type) || DTypes.isList(type)) && !type.wrapType && !type.pureCppClass
+        ? { ...type, wrapType: "local" }
+        : type;
+}
+
 // The type of a declaration with a value. An explicit type wins over the value's type.
 function typeWithValue(kind: ast.Declaration['kind'], varType: DTypes.Type | undefined, valueType: DTypes.Type): DTypes.Type {
     if (kind === 'const') {
         const constType: DTypes.Type = { ...(varType ?? valueType), const: true };
         if (constType.wrapType === "shared") throw new DSError(`Constant declarations do not need to be shared, as they cannot be modified`);
-        return constType;
+        return asLocal(constType);
     }
     if (kind === 'shared') {
         const base = varType ?? { ...valueType, const: false };
@@ -53,9 +60,7 @@ function typeWithValue(kind: ast.Declaration['kind'], varType: DTypes.Type | und
     // let / restricted: an inferred shared value becomes a plain local value
     const inferred: DTypes.Type = varType ?? { ...valueType, const: false, restricted: false };
     const raw: DTypes.Type = !varType && inferred.wrapType === "shared" ? { ...inferred, wrapType: undefined } : inferred;
-    const base: DTypes.Type = (DTypes.isStruct(raw) || DTypes.isList(raw)) && !raw.wrapType && !raw.pureCppClass
-        ? { ...raw, wrapType: "local" }
-        : raw;
+    const base = asLocal(raw);
     return kind === 'restricted' ? { ...base, restricted: true } : base;
 }
 
@@ -678,6 +683,8 @@ export class Walker {
                 const receiver = hasCallback && DTypes.isList(object.type) && isNested(object.type.type.itemType) ? Detach(object) : object;
                 // A shared receiver is handed to the builtin under its lock (see Generator.Expressions.methodCall)
                 const isShared = object.type.wrapType === "shared";
+                // it would hold the lock for as long as it waits
+                if (node.method === "next" && (isShared || object.locked)) throw new DSError(`'next' cannot be called on a shared list`);
                 args.unshift({ ...object, name: isShared || object.locked ? "__self" : Unwrap(receiver), locked: undefined });
                 args = orderArgs(args, methodDef, node.method);
                 const callbackType = args[1]?.type;

@@ -121,6 +121,34 @@ template <typename H> auto awaitAll(Daisy::List<H> handlers)
     }
 }
 
+// `list.next()`: waits until any thread in the list has ended, removes its handle and returns it.
+// Of several ended ones, the first in list order
+template <typename T> Handler<T> nextFinished(Daisy::List<Handler<T>> &handlers)
+{
+    throwIfCancelled();
+    if (handlers.empty()) throw std::runtime_error("next() on an empty list");
+    for (const auto &h : handlers) {
+        if (!h.handle.valid()) throw std::runtime_error("next() on a list holding a handle that was never spawned");
+    }
+    std::size_t found = 0;
+    {
+        _CancelWake wake(_finished_mtx, _finished_cv);
+        auto &killed = activeSlaveChannel.channel->killchild;
+        std::unique_lock<std::mutex> lock(_finished_mtx);
+        _finished_cv.wait(lock, [&] {
+            for (found = 0; found < handlers.size(); ++found) {
+                if (handlers[found].channel.channel->finished) return true;
+            }
+            return killed->load();
+        });
+        if (killed->load()) throw _CancelledException();
+    }
+    Handler<T> next = std::move(handlers[found]);
+    handlers.erase(handlers.begin() + static_cast<std::ptrdiff_t>(found));
+    next.handle.wait(); // `finished` is set just before the result is ready
+    return next;
+}
+
 // Join all fire-and-forget threads - call at end of main
 // Threads can still register new detached threads while we wait, so keep going until none are left
 inline void join_all()
@@ -150,9 +178,17 @@ auto spawn(FuncT &&function, ArgsT &&...args)
     auto run = [parent](auto fn, SlaveChannel channel, auto... a) -> ReturnType {
         activeSlaveChannel = channel; // lambdas and builtins do not set it themselves
         struct Running {
-            std::shared_ptr<_Channel> parent;
-            ~Running() { --parent->childrenRunning; }
-        } running{parent};
+            std::shared_ptr<_Channel> parent, self;
+            ~Running()
+            {
+                --parent->childrenRunning;
+                {
+                    std::lock_guard<std::mutex> lock(_finished_mtx);
+                    self->finished = true;
+                }
+                _finished_cv.notify_all();
+            }
+        } running{parent, channel.channel};
         if constexpr (std::is_void_v<ReturnType>) {
             std::invoke(std::move(fn), std::move(channel), std::move(a)...);
         }

@@ -196,6 +196,17 @@ Each has a test in `examples/tests/`.
 - **`shouldfail/list_literal_type.bud` was skipped** because it had no `@@@FAILS@@@` marker.
 - Test status: 172 passed, 4 print-only, 13 skipped (helper files), 0 failed.
 
+### Mandelbrot follow-up (2026-12-03)
+
+- **A `const` list or struct set from a call, an `await` or an annotated literal failed in C++** (`const_from_value.bud`). Fix: `const` declarations get a local handle like `let` (`src/compiler/walker.ts`).
+- **`examples/longer/mandlebrot/main.bud` ran slowly,** locking the shared image six times per pixel. Workers now return their own band and `draw()` assigns the frame once.
+- Test status: 173 passed, 4 print-only, 13 skipped, 0 failed.
+
+### `list.next()` (2026-12-03)
+
+- **`await workers.next()`** waits for whichever thread in a list of handlers finishes first, removes it and gives its result (`next_finished.bud`, `shouldfail/next_*.bud`). Runtime in `cpp/runtime/threading/Spawn.hpp`.
+- **Mandelbrot** builds each band with `genlist` and paints bands as their workers finish.
+
 ## Open issues
 
 - **Still shared across threads without copying:** globals used by lambdas, functions stored in shared containers, `cppFunction` and `cppType` spawn arguments. Receive futures have not run under ThreadSanitizer.

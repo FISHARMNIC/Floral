@@ -464,6 +464,21 @@ export namespace DTypes {
                 isPseudomethod: true,
                 inferReturnTypeFromSelf: (self: Type) => isList(self) ? self.type.itemType : { kind: "any" }
             },
+            "next": {
+                name: "next",
+                cname: "Daisy::Threads::nextFinished",
+                mutates: true,
+                params: [{ name: "self", type: { kind: "any" } }],
+                returnType: { kind: "any" },
+                isPseudomethod: true,
+                inferReturnTypeFromSelf: (self: Type) => {
+                    const item = isList(self) ? self.type.itemType : undefined;
+                    if (!item || !isClass(item) || !item.type.name.startsWith("Daisy::Threads::Handler<")) {
+                        throw new DSError(`'next' is only for lists of handlers (results of "spawn")`);
+                    }
+                    return item;
+                }
+            },
             "pushFront": {
                 name: "pushFront",
                 cname: "Daisy::util::listpushFront",

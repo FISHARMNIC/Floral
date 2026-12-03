@@ -51,6 +51,18 @@ Threads are awaited in the order they were spawned. If one failed, its error is 
 
 `thread.children.pending()` returns how many threads spawned by the current thread are still running, without waiting. A thread cancelled by `timeout` is counted until it has actually stopped.
 
+## next
+
+`list.next()` waits until any thread in a list of handlers has finished, removes its handle from the list and returns it. Use `await` on it to get the result. This handles results in the order the threads finish:
+
+```
+while(workers.length() > 0):
+    const result = await workers.next()
+    print(result)
+```
+
+If several threads have already finished, the first of them in the list is taken. If the thread failed, `await` throws its error. Calling `next` on an empty list is an error. It cannot be called on a `const` or `shared` list.
+
 ## thread.id
 
 `thread.id` is an `Integer` that is different for every thread. The main thread is 0. It can be read anywhere, including top level code and class methods.

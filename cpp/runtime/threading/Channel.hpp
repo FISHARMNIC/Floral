@@ -18,6 +18,11 @@
 namespace Daisy {
 namespace Threads {
 
+// Notified whenever a spawned thread ends, for `list.next()`
+// shortcut: every end wakes every next(), upgrade to per-list waiters if many threads wait at once
+inline std::mutex _finished_mtx;
+inline std::condition_variable _finished_cv;
+
 struct _Channel {
     std::queue<Daisy::String> s2m; // spawn -> main
     std::queue<Daisy::String> m2s; // main -> spawn
@@ -35,6 +40,7 @@ struct _Channel {
 
     Daisy::Integer id = 0; // thread.id, set before the thread starts. 0 is the main thread
     std::atomic<Daisy::Integer> childrenRunning{0};
+    bool finished = false; // the thread has ended. Guarded by _finished_mtx
 
     // where the thread is blocked. Guarded by mtx_wake, see _CancelWake
     std::mutex mtx_wake;
