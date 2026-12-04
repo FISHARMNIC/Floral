@@ -1,3 +1,4 @@
+import { cppName } from "../parser/cppNames";
 import { DTypes } from "./DTypes";
 import { DSError } from "./DSError";
 import { StringifyType } from "../generator/generator";
@@ -198,7 +199,7 @@ export class Scope {
                             params: [{ name: "path", type: DTypes.resolve("String") }],
                             isPseudomethod: true
                         },
-                        "delete": {
+                        [cppName("delete")]: {
                             name: "delete",
                             cname: "Daisy::builtin::file::fileDelete",
                             returnType: DTypes.resolve("Bool"),

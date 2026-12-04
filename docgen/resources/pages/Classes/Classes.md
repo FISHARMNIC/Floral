@@ -29,7 +29,7 @@ Methods are called from outside with `object.method()`. Methods whose names star
 
 ## References
 
-Objects are references. Assigning an object, passing it to a function, or passing it to a spawned function never copies it. Make a field `shared` if more than one thread writes it. Objects themselves cannot be declared `shared`.
+Objects are references. Assigning an object, passing it to a function, or passing it to a spawned function never copies it. Make a field `shared` if more than one thread writes it. A method that changes a plain field (by assigning it, its items, or calling `push` and similar) gives a warning, except in the constructor. Objects themselves cannot be declared `shared`.
 
 A `restricted` field can be written by the class's methods. As with other restricted variables, access from several threads is not atomic.
 

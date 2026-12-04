@@ -1,0 +1,36 @@
+cppInclude("./funcs.cpp")
+
+export type Color = {Byte red, Byte green, Byte blue}
+
+export def setup(String title, Int width, Int height):
+    cppCall(None, "cpp_sdl_setup", title, width, height)
+
+export def clear:
+    cppCall(None, "cpp_sdl_clear")
+
+export def line(Float x1, Float y1, Float x2, Float y2, const Color col):
+    cppCall(None, "cpp_sdl_line", x1, y1, x2, y2, col.red, col.green, col.blue)
+
+export def present:
+    cppCall(None, "cpp_sdl_present")
+
+export def stop:
+    cppCall(None, "cpp_sdl_stop")
+
+export def pollEvent -> Bool:
+    return cpp(Bool, "SDL_PollEvent(&event)")
+
+export def eventIs(Int s) -> Bool:
+    return cpp(Bool, "(event.type == s)")
+
+export def keyIs(Int s) -> Bool:
+    return cpp(Bool, "(event.key.keysym.sym == s)")
+
+export def mouseX -> Float:
+    return cpp(Float, "cpp_sdl_mouse_x()")
+
+export def mouseY -> Float:
+    return cpp(Float, "cpp_sdl_mouse_y()")
+
+export def mouseDown(Int button) -> Bool:
+    return cpp(Bool, "(SDL_GetMouseState(nullptr, nullptr) & SDL_BUTTON(button)) != 0")

@@ -1,0 +1,16 @@
+cppInclude("./funcs.cpp")
+
+export def setup(Int width, Int height, Int scale):
+    cppCall(None, "rd_setup", width, height, scale)
+
+export def render(const List<Byte> pixels, Int width):
+    cppCall(None, "rd_render", pixels._dataptr(), width)
+
+export def key -> Int:
+    return cppCall(Int, "rd_key")
+
+export def brush(Int width, Int scale) -> Int:
+    return cppCall(Int, "rd_brush", width, scale)
+
+export def stop:
+    cppCall(None, "rd_stop")

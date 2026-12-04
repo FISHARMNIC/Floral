@@ -1,5 +1,6 @@
 // @todo clean up each primitive is defined like 1000 times throughout this file
 
+import { cppName } from "../parser/cppNames";
 import { StringifyType } from "../generator/generator";
 import { DSError } from "./DSError";
 
@@ -496,7 +497,7 @@ export namespace DTypes {
                 isPseudomethod: true,
                 inferReturnTypeFromSelf: (self: Type) => isList(self) ? self.type.itemType : { kind: "any" }
             },
-            "delete": {
+            [cppName("delete")]: {
                 name: "delete",
                 cname: "Daisy::util::listdelete",
                 mutates: true,

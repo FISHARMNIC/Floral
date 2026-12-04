@@ -216,6 +216,17 @@ Each has a test in `examples/tests/`.
 - **Mandelbrot** uses `unsafe`: about 3 ms per frame headless, against about 28 ms on `main`.
 - Test status: 189 passed, 4 print-only, 13 skipped, 0 failed.
 
+### New demos and two compiler fixes (2026-12-03)
+
+- **`math.pi()`, `math.random()` and `math.randomInt()` failed in C++** (`math_random.bud`). Fix: `cpp/runtime/runtime.hpp` includes `util/math.hpp`.
+- **C++ keywords used as names failed in C++** (`new`, `delete`, `this`, ...; `cpp_keyword_names.bud`). Fix: they get a suffix as they are lexed (`src/parser/cppNames.ts`), removed again in messages and struct printing.
+- **New demos:** `examples/longer/boids` and `examples/longer/reaction`.
+- Test status: 191 passed, 4 print-only, 13 skipped, 0 failed.
+
+### Class field warning (2026-12-03)
+
+- **A method that changes a plain field now warns** (`class_field_warning.bud`), because every thread holding the object shares it. Constructors, `shared`, `restricted` and `unsafe` fields are exempt (`src/compiler/walker.ts`).
+
 ## Open issues
 - **`restricted` can still be written through an alias** (`let b = r` inside a function, then `b[0] = 1`).
 - **An `unsafe` list item passed to an `unsafe` parameter dangles** if the outer list is resized during the call.

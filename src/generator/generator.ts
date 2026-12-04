@@ -3,6 +3,7 @@
 
 import { DTypes } from "../compiler/DTypes";
 import { DSError } from "../compiler/DSError";
+import { sourceName } from "../parser/cppNames";
 import { RemoveType, TypeString } from "../compiler/walker";
 
 // export function StringifyType(type: DTypes.Type): string {
@@ -185,12 +186,12 @@ export namespace Generator {
 
         export function createStruct(struct: DTypes.Struct, typeParams?: DTypes.TypeParam[]): string
         {
-            const printed = Object.keys(struct.properties).map((x, i) => ` + "${i ? ", " : ""}${x}: " + Daisy::util::repr(this->${x})`).join("");
+            const printed = Object.keys(struct.properties).map((x, i) => ` + "${i ? ", " : ""}${sourceName(x)}: " + Daisy::util::repr(this->${x})`).join("");
             const name = struct.name.split("::").pop(); // declared inside its module's namespace
             return `\nexport ${templateHeader(typeParams)}struct ${name} {
             ${Object.entries(struct.properties).map(x => `${DTypes.toCpp(x[1])} ${x[0]};`).join("\n")}
             template <typename F> void _daisyEachField(F _daisyFn) { ${Object.keys(struct.properties).map(x => `_daisyFn(this->${x});`).join(" ")} }
-            Daisy::String _daisyToString() const { return Daisy::String("${name} {")${printed} + "}"; }
+            Daisy::String _daisyToString() const { return Daisy::String("${sourceName(name!)} {")${printed} + "}"; }
             };\n`
         }
 

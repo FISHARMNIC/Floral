@@ -1,0 +1,9 @@
+// math.pi, math.random and math.randomInt used to fail in C++
+const r = math.random()
+print(math.pi() > 3.14, r >= 0.0, r < 1.0, math.randomInt(4, 4))
+
+/*
+@@@EXPECTS@@@
+true true true 4
+@@@END@@@
+*/

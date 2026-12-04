@@ -1,6 +1,7 @@
 import { session } from "./context";
 import { activeSourceCode } from "../parser/indent";
 import stripAnsi from 'strip-ansi';
+import { sourceName } from "../parser/cppNames";
 
 export const RED = '\x1b[31m';
 export const YELLOW = '\x1b[33m';
@@ -15,7 +16,7 @@ export const DIM = '\x1b[2m';
 export const RESET = '\x1b[0m';
 
 export function DSWarn(message: string): void {
-    console.warn(`${YELLOW}Warning [${session.inputFileStack.getActive()}:${session.lineNumberStack.getActive()}]: ${message}${RESET}`);
+    console.warn(`${YELLOW}Warning [${session.inputFileStack.getActive()}:${session.lineNumberStack.getActive()}]: ${sourceName(message)}${RESET}`);
 }
 
 export class DSError extends Error {
@@ -43,7 +44,7 @@ export class DSError extends Error {
         line ??= session.lineNumberStack.getActive();
         sourceCode ??= activeSourceCode.find(x => x.lineNumber == line)?.content;
 
-        const s = `${RED}[Error on line ${line}] : ${BOLD}${message}${RESET}`;
+        const s = `${RED}[Error on line ${line}] : ${BOLD}${sourceName(message)}${RESET}`;
 
         let fullMessage = [s];
 

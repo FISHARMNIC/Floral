@@ -319,6 +319,18 @@ export class Walker {
     // the types of unsafe parameters: they are the caller's variable, so they cannot be reassigned
     private unsafeParams = new WeakSet<DTypes.Type>();
 
+    // An object is shared by every thread that has it, so a method changing a plain field can race
+    private warnFieldWrite(target: ast.Expression) {
+        const method = this.scope.findParentScope(ScopeType.Function)?.info;
+        if (!this.currentClass || !method || method.name === "constructor") return;
+        while (target.type === 'IndexAccess' || target.type === 'FieldAccess') target = target.object;
+        if (target.type !== 'Identifier' || !this.scope.variable_isField(target.name)) return;
+        const type = this.scope.variable_find(target.name);
+        if (type.wrapType === "shared" || type.const || type.restricted || type.unsafe) return;
+        const options = isNested(type) ? "'shared', 'restricted', or 'unsafe'" : "'shared' or 'restricted'";
+        DSWarn(`method '${method.name}' changes unshared field '${target.name}', consider using ${options} for thread safety`);
+    }
+
     // restricted data is only written by top level code, or by its class's methods (see visitIdentifier)
     private checkRestricted(type: DTypes.Type, what: string) {
         if (type.restricted && (this.scope.findParentScope(ScopeType.Function) || this.scope.findParentScope(ScopeType.Lambda))) {
@@ -702,6 +714,7 @@ export class Walker {
                 let methodDef = { ...pm[node.method] };
                 checkConstReceiver(object, methodDef);
                 if (methodDef.mutates) this.checkRestricted(object.type, `list with '${node.method}'`);
+                if (methodDef.mutates) this.warnFieldWrite(node.object);
                 // callbacks are handed the nested items themselves, so a const list gives them a copy
                 const hasCallback = args.some(a => DTypes.isFunction(a.type));
                 const receiver = hasCallback && DTypes.isList(object.type) && isNested(object.type.type.itemType) ? Detach(object) : object;
@@ -1011,6 +1024,7 @@ export class Walker {
             if (!methodDef) throw new DSError(`Pseudomethod '${node.method}' not found on '${StringifyType(object.type)}'`);
             checkConstReceiver(object, methodDef);
             if (methodDef.mutates) this.checkRestricted(object.type, `list with '${node.method}'`);
+            if (methodDef.mutates) this.warnFieldWrite(node.object);
             return { func: methodDef, args: [object, ...args] };
         }
 
@@ -1162,6 +1176,7 @@ export class Walker {
 
     visitAssignmentExpr(node: ast.AssignmentExpr): DTypes.TypedValue {
         let value = Detach(this.visit(node.value));
+        this.warnFieldWrite(node.target);
 
         if (node.target.type === 'IndexAccess') {
             return this.visitIndexAccess(node.target, Plain(value));

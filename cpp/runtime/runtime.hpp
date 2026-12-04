@@ -7,3 +7,4 @@
 #include "types/Shared.hpp"
 #include "types/Local.hpp"
 #include "util/methods.hpp"
+#include "util/math.hpp"

@@ -1,4 +1,6 @@
 FIX
+* putting a shared list inside another list silently copies it (`shared b = [1]`, `let c = [b]`, c never sees changes to b)
+    -> for now: lean towards a warning. Alternatives: error, or allow shared items. Struct fields and push likely the same, untested
 * still shared across threads uncopied: globals in lambdas, functions in shared containers, cppFunction and cppType spawn args
 * switch cpp backend to lock-free based system i.e. lock free queues and stuff maybe using CAS or best system
 * add a condition variable timeout, like kill if variable ever goes true
@@ -9,6 +11,10 @@ FIX
 * make sure a thread calling another method normally, that method can still call send and receive()
     -> By implementation, this wont work due to fakeChannel. Maybe should stay like this?
 FEATURES:
+* double buffer + lockstep worker library (both new demos repeat it). Lean: write it in Floral first, bake in only if the compiler should check the rule
+    -> likely blocked today: functions with unsafe params cannot be stored as values, no -> unsafe returns, no unsafe on generic T
+* message queues only carry String (boids sends the flock index through toString/toInteger)
+    -> not thought through yet, maybe something along the lines of templates
 * add some method to shorten:
 
     repeat(let i = 0, num_workers):
@@ -44,6 +50,7 @@ DROPPED
 * colon syntax for thread builtins (parent:send, signal:wait). Dot syntax everywhere.
 
 DONE (details in CHANGES.md)
+* methods warn when they change an unshared class field: examples/tests/class_field_warning.bud
 * unsafe keyword, call copies match spawn, restricted writes blocked: examples/tests/unsafe_basic.bud, call_copies.bud
 * list.next() on handlers, results in finishing order: examples/tests/next_finished.bud
 * receive as a future, with await and timeout(): examples/tests/receive_future.bud

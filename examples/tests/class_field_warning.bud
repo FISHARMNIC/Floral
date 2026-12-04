@@ -1,0 +1,33 @@
+// a method that changes a plain field warns: threads share the object
+class Bag:
+    let n = 0
+    let List<Int> items = []
+    shared hits = 0
+    restricted last = 0
+    unsafe List<Int> raw = [0]
+
+    def constructor(Int start):
+        n = start
+
+    def add(Int v):
+        n = n + v
+        items.push(v)
+        hits = hits + 1
+        last = v
+        raw[0] = v
+
+    def show:
+        print(n, items, hits, last, raw)
+end
+
+let b = Bag(1)
+b.add(2)
+b.show()
+
+/*
+@@@WARNS@@@ method 'add' changes unshared field 'n', consider using 'shared' or 'restricted'
+@@@WARNS@@@ method 'add' changes unshared field 'items', consider using 'shared', 'restricted', or 'unsafe'
+@@@EXPECTS@@@
+3 [2] 1 2 [2]
+@@@END@@@
+*/

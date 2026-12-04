@@ -207,7 +207,7 @@ c.add(2)</code></pre>
 <h2 id="visibility">Visibility</h2>
 <p>Methods are called from outside with <code>object.method()</code>. Methods whose names start with <code>__</code> are private. Fields are private too: add a method to read or change them.</p>
 <h2 id="references">References</h2>
-<p>Objects are references. Assigning an object, passing it to a function, or passing it to a spawned function never copies it. Make a field <code>shared</code> if more than one thread writes it. Objects themselves cannot be declared <code>shared</code>.</p>
+<p>Objects are references. Assigning an object, passing it to a function, or passing it to a spawned function never copies it. Make a field <code>shared</code> if more than one thread writes it. A method that changes a plain field (by assigning it, its items, or calling <code>push</code> and similar) gives a warning, except in the constructor. Objects themselves cannot be declared <code>shared</code>.</p>
 <p>A <code>restricted</code> field can be written by the class's methods. As with other restricted variables, access from several threads is not atomic.</p>
 <h2 id="threads">Threads</h2>
 <p>A method can be spawned from outside (<code>spawn c.add(1)</code>) or from inside the class (<code>spawn __log()</code>). The thread keeps the object alive while it runs.</p>

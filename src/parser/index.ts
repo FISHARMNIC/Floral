@@ -1,6 +1,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { daisyLangLexer, Class, Less, Type, Import, As, StringLiteral, Identifier } from './lexer';
+import { cppName } from './cppNames';
 import { parser } from './chevrotainParser';
 import { CSTPrinter } from './cstPrinter';
 import { DSError } from '../compiler/DSError';
@@ -90,6 +91,9 @@ export class DaisyParser {
       throw new DSError(lexError.message, toSourceLine(lexError.line ?? 1));
     }
 
+    for (const token of lexResult.tokens) {
+      if (token.tokenType === Identifier) token.image = cppName(token.image);
+    }
     return lexResult.tokens;
   }
 
