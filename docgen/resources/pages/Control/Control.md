@@ -110,6 +110,20 @@ Raw C++ can be embedded with `cpp(...)`. To use an expression as a value, give i
 let raw = cpp(Int, "std::rand() % 100")
 ```
 
+## Declaring C++ names
+
+`declare` says that something already exists in C++. `const` values and functions can be declared, at the top level. Add `= "name"` when the C++ name differs, and `export` to use it from an importing file.
+
+```
+cpp("#include <climits>")
+cpp("#include <cmath>")
+
+declare const Int INT_MAX
+declare def hypot(Float a, Float b) -> Float = "std::hypot"
+
+print(INT_MAX, hypot(3.0, 4.0))
+```
+
 ## C++ types and functions
 
 `cppType("name")` names a C++ type. `cppFunction(ReturnType, "name", ArgType, ...)` declares a C++ function, and calls to it are type checked. A namespaced function is called by its last name. C++ types are passed by reference.

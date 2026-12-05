@@ -21,22 +21,6 @@ Runs pretty smooth on my macbook air - no lag
 
 import "lib" as sdl
 
-// @todo move out once import vars fixed
-cppIdentifier(Int, "SDL_QUIT")
-cppIdentifier(Int, "SDL_KEYDOWN")
-cppIdentifier(Int, "SDL_MOUSEWHEEL")
-cppIdentifier(Int, "SDL_MULTIGESTURE")
-
-cppIdentifier(Int, "SDLK_ESCAPE")
-cppIdentifier(Int, "SDLK_w")
-cppIdentifier(Int, "SDLK_a")
-cppIdentifier(Int, "SDLK_s")
-cppIdentifier(Int, "SDLK_d")
-cppIdentifier(Int, "SDLK_EQUALS")
-cppIdentifier(Int, "SDLK_MINUS")
-cppIdentifier(Int, "SDLK_LEFTBRACKET")
-cppIdentifier(Int, "SDLK_RIGHTBRACKET")
-
 // start options
 restricted iters = 50
 restricted start_re = -2.0
@@ -104,14 +88,20 @@ def draw():
     sdl.render(fullImage)
     print("Z = (${start_re} + ${start_im}i), View Size = ${zoom}, Iterations = ${iters}")
 
+    
 // main
 sdl.setup(fullImage)
 draw()
 let running = true
 let disablePinch = 0
+
+def kill():
+    sdl.stop()
+    running = false
+    
 while(running):
     while(sdl.pollEvent()):
-        if(sdl.eventIs(SDL_MOUSEWHEEL)):
+        if(sdl.eventIs(sdl.SDL_MOUSEWHEEL)):
             const x = sdl.mouseScrollX()
             const y = sdl.mouseScrollY()
             const step = 0.05 * zoom
@@ -119,33 +109,34 @@ while(running):
             start_im = start_im - (step * y)
             disablePinch = 20
             draw()
-        elif(sdl.eventIs(SDL_QUIT)):
-            sdl.stop()
-            running = false
-        elif(sdl.eventIs(SDL_KEYDOWN)):
+        elif(sdl.eventIs(sdl.SDL_QUIT)):
+            kill()
+        elif(sdl.eventIs(sdl.SDL_KEYDOWN)):
             const step = 0.1 * zoom
-            if(sdl.keyIs(SDLK_a)):
+            if(sdl.keyIs(sdl.SDLK_ESCAPE)):
+                kill()
+            if(sdl.keyIs(sdl.SDLK_a)):
                 start_re = start_re - step
-            if(sdl.keyIs(SDLK_d)):
+            if(sdl.keyIs(sdl.SDLK_d)):
                 start_re = start_re + step
-            if(sdl.keyIs(SDLK_w)):
+            if(sdl.keyIs(sdl.SDLK_w)):
                 start_im = start_im - step
-            if(sdl.keyIs(SDLK_s)):
+            if(sdl.keyIs(sdl.SDLK_s)):
                 start_im = start_im + step
-            if(sdl.keyIs(SDLK_EQUALS)):
+            if(sdl.keyIs(sdl.SDLK_EQUALS)):
                 zoom = zoom * 0.90
                 start_re = start_re + (step/2)
                 start_im = start_im + (step/2)
-            if(sdl.keyIs(SDLK_MINUS)):
+            if(sdl.keyIs(sdl.SDLK_MINUS)):
                 zoom = zoom / 0.90
                 start_re = start_re - (step/2)
                 start_im = start_im - (step/2)
-            if(sdl.keyIs(SDLK_LEFTBRACKET)):
+            if(sdl.keyIs(sdl.SDLK_LEFTBRACKET)):
                 iters = iters - 3
-            if(sdl.keyIs(SDLK_RIGHTBRACKET)):
+            if(sdl.keyIs(sdl.SDLK_RIGHTBRACKET)):
                 iters = iters + 3
             draw()
-        elif(sdl.eventIs(SDL_MULTIGESTURE) && disablePinch == 0):
+        elif(sdl.eventIs(sdl.SDL_MULTIGESTURE) && disablePinch == 0):
             const pinch = sdl.mousePinch() * 100
             const step = 0.2 * zoom
             if(pinch > 1.0):
@@ -154,7 +145,7 @@ while(running):
                 start_im = start_im + (step/2)
                 iters = iters + 7
                 draw()
-            elif(pinch < -1.0):
+            elif(pinch < -1.0 && zoom < 3):
                 zoom = zoom / 0.8
                 start_re = start_re - (step/2)
                 start_im = start_im - (step/2)

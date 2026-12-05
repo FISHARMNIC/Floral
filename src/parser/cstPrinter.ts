@@ -69,6 +69,7 @@ export class CSTPrinter {
     const only = (key: string) => children[key]?.[0].children;
     if (children.importStatement)   return [this.visitImportStatement(only('importStatement'))];
     if (children.exportDeclaration) return [this.visitExportDeclaration(only('exportDeclaration'))];
+    if (children.declareStatement)  return [this.visitDeclareStatement(only('declareStatement'))];
     if (children.typeDef)           return [this.visitTypeDef(only('typeDef'))];
     if (children.classDef)          return [this.visitClassDef(only('classDef'))];
     if (children.declaration)       return [this.visitDeclaration(only('declaration'))];
@@ -107,8 +108,17 @@ export class CSTPrinter {
       if (declaration.typeParams) throw new DSError(`Exporting generic types is not supported yet`, line);
     }
     else if (children.classDef)    declaration = this.visitClassDef(children.classDef[0].children);
+    else if (children.declareStatement) declaration = this.visitDeclareStatement(children.declareStatement[0].children);
     else                           declaration = { type: 'Identifier', name: children.Identifier[0].image, line };
     return { type: 'ExportDeclaration', declaration, line };
+  }
+
+  private visitDeclareStatement(children: any): ast.DeclareStatement {
+    const kind = children.Const ? 'const' : 'def';
+    const name = children.Identifier[0].image;
+    const target = children.StringLiteral?.[0].image.slice(1, -1) ?? name;
+    const valueType = children.type ? this.getType(children.type[0].children) : DTypes.resolve('None');
+    return { type: 'DeclareStatement', kind, name, target, valueType, params: this.visitParamList(children), line: this.lineOf(children) };
   }
 
   private visitParamList(children: any, allowUnsafe = false): ast.Param[] {
@@ -456,7 +466,11 @@ export class CSTPrinter {
       }
     } else {
       if (this.generics.has(typeName) && !this.classes.has(typeName)) throw new DSError(`Generic '${typeName}' needs type arguments`, this.lineOf(children));
-      resolved = param ?? this.classes.get(typeName) ?? DTypes.resolve(this.qualify(typeName, this.lineOf(children)));
+      const name = param || this.classes.has(typeName) ? typeName : this.qualify(typeName, this.lineOf(children));
+      if (!param && !this.classes.has(typeName) && !this.localTypes.has(typeName) && !DTypes.isBuiltinName(typeName)) {
+        throw new DSError(`Unknown type '${typeName}' (built-in types are capitalized, as in 'Int')`, this.lineOf(children));
+      }
+      resolved = param ?? this.classes.get(typeName) ?? DTypes.resolve(name);
     }
 
     if (children.Shared && DTypes.isUserClass(resolved)) {

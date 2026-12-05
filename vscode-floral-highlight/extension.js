@@ -1,170 +1,353 @@
 const vscode = require('vscode');
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
-const { spawn } = require('child_process');
+const { execFile } = require('child_process');
+const lang = require('./language');
 
-// --- Run File Command ---
+const compiler = () => vscode.workspace.getConfiguration('floral').get('compilerPath') || 'bud';
 
-function registerRunFileCommand(context) {
-    const disposable = vscode.commands.registerCommand('floral.runFile', () => {
-        const editor = vscode.window.activeTextEditor;
-        if (!editor) {
-            vscode.window.showErrorMessage('No active Floral file.');
-            return;
+// --- Reading files ---
+
+const modulePath = (from, name) => path.resolve(path.dirname(from), name.endsWith('.bud') ? name : name + '.bud');
+
+function readFile(file) {
+    const open = vscode.workspace.textDocuments.find(d => d.uri.fsPath === file);
+    if (open) return open.getText();
+    try { return fs.readFileSync(file, 'utf8'); } catch { return ''; }
+}
+
+function analyse(document) {
+    const symbols = lang.parseSymbols(document.getText());
+    const load = name => lang.parseSymbols(readFile(modulePath(document.uri.fsPath, name)));
+    return { symbols, load };
+}
+
+const prefixOf = (document, position) => document.getText(new vscode.Range(new vscode.Position(0, 0), position));
+
+// the word under the cursor and what it is qualified by
+function target(document, position) {
+    const range = document.getWordRangeAtPosition(position, /[A-Za-z_]\w*/);
+    if (!range || lang.inText(prefixOf(document, range.end))) return;
+    const before = document.lineAt(range.start.line).text.slice(0, range.start.character);
+    return { range, name: document.getText(range), qualifier: before.match(/((?:thread\.)?\b\w+)\.$/)?.[1] };
+}
+
+function find(document, position, qualifier, name) {
+    const { symbols, load } = analyse(document);
+    return lang.lookup(symbols, position.line, qualifier, name, load);
+}
+
+// --- Language features ---
+
+const KINDS = { function: 'Function', method: 'Method', class: 'Class', type: 'Struct', variable: 'Variable', parameter: 'Variable', field: 'Field', import: 'Module' };
+
+function completionItem(symbol) {
+    const item = new vscode.CompletionItem(symbol.name, vscode.CompletionItemKind[KINDS[symbol.kind]]);
+    item.detail = symbol.detail;
+    if (symbol.doc) item.documentation = new vscode.MarkdownString(symbol.doc);
+    return item;
+}
+
+const completions = {
+    provideCompletionItems(document, position) {
+        const prefix = prefixOf(document, position);
+        if (lang.inText(prefix)) return;
+        const line = document.lineAt(position).text.slice(0, position.character);
+        const { symbols, load } = analyse(document);
+
+        const dotted = line.match(/((?:thread\.)?\b[A-Za-z_]\w*|["'\])])\.\w*$/);
+        if (dotted) {
+            const qualifier = /^["']$/.test(dotted[1]) ? '"literal"' : dotted[1];
+            const list = qualifier === '"literal"'
+                ? lang.members(lang.parseSymbols('let String s'), 0, 's', load)
+                : lang.members(symbols, position.line, qualifier, load);
+            return list.map(completionItem);
         }
-        const filePath = editor.document.uri.fsPath;
-        let terminal = vscode.window.terminals.find(t => t.name === 'Floral');
-        if (!terminal) {
-            terminal = vscode.window.createTerminal('Floral');
+        if (/\d\.$/.test(line)) return;
+
+        const items = new Map();
+        for (const s of lang.visible(symbols, position.line)) if (!items.has(s.name)) items.set(s.name, completionItem(s));
+        for (const [name, f] of Object.entries(lang.FUNCTIONS)) if (!items.has(name)) items.set(name, completionItem({ name, kind: 'function', detail: f.signature, doc: f.doc }));
+        const plain = (names, kind) => names.map(n => new vscode.CompletionItem(n, vscode.CompletionItemKind[kind]));
+        return [...items.values(), ...plain(lang.KEYWORDS, 'Keyword'), ...plain(lang.TYPES, 'Class'), ...plain([...Object.keys(lang.OBJECTS), 'thread'], 'Module')];
+    }
+};
+
+const hovers = {
+    provideHover(document, position) {
+        const at = target(document, position);
+        const found = at && find(document, position, at.qualifier, at.name);
+        if (!found) return;
+        const markdown = new vscode.MarkdownString().appendCodeblock(found.detail, 'floral');
+        const source = found.file ? readFile(modulePath(document.uri.fsPath, found.file)) : document.getText();
+        const doc = found.builtin ? found.doc : lang.docComment(source, found.line);
+        if (doc) markdown.appendMarkdown(doc.replace(/\n/g, '  \n'));
+        return new vscode.Hover(markdown, at.range);
+    }
+};
+
+const definitions = {
+    provideDefinition(document, position) {
+        const toFile = (name, line = 0, column = 0) => new vscode.Location(vscode.Uri.file(modulePath(document.uri.fsPath, name)), new vscode.Position(line, column));
+        const imported = document.lineAt(position).text.match(/^\s*import\s+(["'])(.+?)\1/);
+        if (imported && position.character < imported[0].length) return toFile(imported[2]);
+        const at = target(document, position);
+        const found = at && find(document, position, at.qualifier, at.name);
+        if (!found || found.builtin) return;
+        if (found.file) return toFile(found.file, found.line, found.column);
+        // a field or method of an imported type
+        const typed = at.qualifier && find(document, position, undefined, at.qualifier)?.type?.match(/^(\w+)\./)?.[1];
+        const module = typed && find(document, position, undefined, typed);
+        if (module?.kind === 'import') return toFile(module.path, found.line, found.column);
+        return new vscode.Location(document.uri, new vscode.Position(found.line, found.column));
+    }
+};
+
+const signatures = {
+    provideSignatureHelp(document, position) {
+        const call = lang.callAt(prefixOf(document, position));
+        let found = call && find(document, position, call.qualifier, call.name);
+        if (!found) return;
+        if (found.kind === 'class') {
+            const symbols = found.file ? analyse(document).load(found.file) : lang.parseSymbols(document.getText());
+            const ctor = symbols.find(s => s.name === 'constructor' && s.container?.name === found.name);
+            if (!ctor) return;
+            found = ctor;
         }
-        terminal.show(true);
-        terminal.sendText(`bud "${filePath}" --run`);
+        const label = found.detail;
+        const params = lang.parameters(label);
+        const info = new vscode.SignatureInformation(label, found.doc);
+        info.parameters = params.map(p => new vscode.ParameterInformation(p));
+        const help = new vscode.SignatureHelp();
+        help.signatures = [info];
+        help.activeParameter = params.at(-1)?.endsWith('...') ? Math.min(call.argument, params.length - 1) : call.argument;
+        return help;
+    }
+};
+
+const outline = {
+    provideDocumentSymbols(document) {
+        const made = new Map();
+        const roots = [];
+        for (const s of lang.parseSymbols(document.getText())) {
+            // locals and parameters would drown the outline
+            if (s.kind === 'parameter' || (s.kind === 'variable' && s.container)) continue;
+            const full = new vscode.Range(s.line, 0, s.endLine ?? s.line, document.lineAt(s.endLine ?? s.line).text.length);
+            const name = new vscode.Range(s.line, s.column, s.line, s.column + s.name.length);
+            const symbol = new vscode.DocumentSymbol(s.name, s.detail, vscode.SymbolKind[KINDS[s.kind]], full, full.contains(name) ? name : full);
+            made.set(s, symbol);
+            (made.get(s.container)?.children ?? roots).push(symbol);
+        }
+        return roots;
+    }
+};
+
+// --- Diagnostics from `bud --check` ---
+
+function registerDiagnostics(context) {
+    const collection = vscode.languages.createDiagnosticCollection('floral');
+    const output = vscode.window.createOutputChannel('Floral');
+    const results = new Map(); // checked file -> its diagnostics, which may point into imports
+    const running = new Map();
+    const timers = new Map();
+    let warned = false;
+
+    const publish = () => {
+        const byFile = new Map();
+        for (const list of results.values()) {
+            for (const d of list) {
+                if (!byFile.has(d.file)) byFile.set(d.file, new Map());
+                byFile.get(d.file).set(`${d.line}:${d.message}`, d);
+            }
+        }
+        collection.clear();
+        for (const [file, list] of byFile) {
+            const lines = readFile(file).split(/\r?\n/);
+            collection.set(vscode.Uri.file(file), [...list.values()].map(d => {
+                const line = Math.min(Math.max(d.line - 1, 0), lines.length - 1);
+                const range = new vscode.Range(line, lines[line].search(/\S|$/), line, lines[line].trimEnd().length);
+                const severity = d.severity === 'warning' ? vscode.DiagnosticSeverity.Warning : vscode.DiagnosticSeverity.Error;
+                const diagnostic = new vscode.Diagnostic(range, lang.shortMessage(d.message), severity);
+                diagnostic.source = 'bud';
+                return diagnostic;
+            }));
+        }
+    };
+
+    const broken = detail => {
+        output.appendLine(detail);
+        if (warned) return;
+        warned = true;
+        vscode.window.showWarningMessage('Floral: error checking is off, could not run `bud --check`. Rebuild the compiler (npm run build) or set its path.', 'Open Settings', 'Show Log')
+            .then(choice => {
+                if (choice === 'Open Settings') vscode.commands.executeCommand('workbench.action.openSettings', 'floral');
+                if (choice === 'Show Log') output.show();
+            });
+    };
+
+    const stop = key => {
+        clearTimeout(timers.get(key));
+        running.get(key)?.kill();
+        running.delete(key);
+    };
+
+    const check = document => {
+        const key = document.uri.fsPath;
+        stop(key);
+        const child = execFile(compiler(), [key, '--check', '--stdin'], { cwd: path.dirname(key), timeout: 15000, maxBuffer: 4 << 20 }, (error, stdout, stderr) => {
+            if (running.get(key) !== child) return; // superseded or closed
+            running.delete(key);
+            try {
+                results.set(key, JSON.parse(stdout.trim().split('\n').pop()));
+            } catch {
+                results.delete(key);
+                broken(`${compiler()} ${key} --check\n${error?.message ?? ''}\n${stderr}${stdout}`);
+            }
+            publish();
+        });
+        running.set(key, child);
+        child.stdin.on('error', () => {}); // the compiler may exit before reading
+        child.stdin.end(document.getText());
+    };
+
+    const wanted = document => document.languageId === 'floral' && document.uri.scheme === 'file'
+        && vscode.workspace.getConfiguration('floral', document.uri).get('check') !== 'off';
+
+    const schedule = (document, delay) => {
+        if (!wanted(document)) return;
+        const key = document.uri.fsPath;
+        clearTimeout(timers.get(key));
+        timers.set(key, setTimeout(() => check(document), delay));
+    };
+
+    const checkOpen = () => vscode.workspace.textDocuments.forEach(d => schedule(d, 0));
+
+    context.subscriptions.push(collection, output,
+        vscode.workspace.onDidOpenTextDocument(d => schedule(d, 0)),
+        vscode.workspace.onDidChangeTextDocument(e => {
+            if (vscode.workspace.getConfiguration('floral', e.document.uri).get('check') === 'onType') schedule(e.document, 400);
+        }),
+        // a saved file may be imported by the others
+        vscode.workspace.onDidSaveTextDocument(d => { if (d.languageId === 'floral') checkOpen(); }),
+        vscode.workspace.onDidCloseTextDocument(d => { stop(d.uri.fsPath); results.delete(d.uri.fsPath); publish(); }),
+        vscode.workspace.onDidChangeConfiguration(e => {
+            if (!e.affectsConfiguration('floral')) return;
+            warned = false;
+            results.clear();
+            publish();
+            checkOpen();
+        }),
+        { dispose: () => [...timers.keys()].forEach(stop) });
+    checkOpen();
+}
+
+// --- Running, building ---
+
+function runTask(name, execution) {
+    const task = new vscode.Task({ type: 'floral', task: name }, vscode.TaskScope.Workspace, name, 'floral', execution, []);
+    task.presentationOptions = { clear: true, focus: true }; // focus, so programs can read stdin
+    return vscode.tasks.executeTask(task);
+}
+
+// the active Floral file, saved
+async function currentFile() {
+    const document = vscode.window.activeTextEditor?.document;
+    if (!document || document.languageId !== 'floral' || document.isUntitled) {
+        vscode.window.showErrorMessage('Open a saved Floral file first.');
+        return;
+    }
+    if (document.isDirty && !await document.save()) return;
+    return document.uri.fsPath;
+}
+
+// arguments go to the process as a list, so odd file names are never read by a shell
+function fileCommand(name, args) {
+    return vscode.commands.registerCommand(name, async () => {
+        const file = await currentFile();
+        if (!file) return;
+        const extra = vscode.workspace.getConfiguration('floral').get('runArguments') ?? [];
+        await runTask(`${name.split('.')[1]} ${path.basename(file)}`,
+            new vscode.ProcessExecution(compiler(), [file, ...args(file), ...extra], { cwd: path.dirname(file) }));
     });
-    context.subscriptions.push(disposable);
+}
+
+async function showCpp() {
+    const file = await currentFile();
+    if (!file) return;
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'floral-cpp-'));
+    const generated = path.join(dir, 'generated.cppm');
+    await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: 'Generating C++…' }, () =>
+        new Promise(resolve => execFile(compiler(), [file, '--generate'], { cwd: dir, timeout: 120000 }, resolve)));
+    if (!fs.existsSync(generated)) {
+        vscode.window.showErrorMessage('No C++ was generated, check the Problems panel.');
+        return;
+    }
+    const document = await vscode.workspace.openTextDocument(generated);
+    await vscode.languages.setTextDocumentLanguage(document, 'cpp');
+    await vscode.window.showTextDocument(document, { viewColumn: vscode.ViewColumn.Beside, preview: true });
 }
 
 // --- Bconfig Scripts Tree View ---
 
-class ScriptItem extends vscode.TreeItem {
-    constructor(scriptName, scriptCommand, configFilePath) {
-        super(scriptName, vscode.TreeItemCollapsibleState.None);
-        this.scriptName = scriptName;
-        this.scriptCommand = scriptCommand;
-        this.configFilePath = configFilePath;
-        this.tooltip = scriptCommand;
-        this.description = scriptCommand;
-        this.iconPath = new vscode.ThemeIcon('play');
-        this.command = {
-            command: 'floral.runScript',
-            title: 'Run Script',
-            arguments: [this]
-        };
-        this.contextValue = 'floralScript';
-    }
-}
+function registerBconfigView(context) {
+    const changed = new vscode.EventEmitter();
+    const item = (label, props, state = vscode.TreeItemCollapsibleState.None) => Object.assign(new vscode.TreeItem(label, state), props);
 
-class ConfigFileItem extends vscode.TreeItem {
-    constructor(label, configFilePath, scripts) {
-        super(label, vscode.TreeItemCollapsibleState.Expanded);
-        this.configFilePath = configFilePath;
-        this.scripts = scripts;
-        this.iconPath = new vscode.ThemeIcon('json');
-        this.contextValue = 'floralConfigFile';
-    }
-}
-
-class BconfigTreeProvider {
-    constructor() {
-        this._onDidChangeTreeData = new vscode.EventEmitter();
-        this.onDidChangeTreeData = this._onDidChangeTreeData.event;
-    }
-
-    refresh() {
-        this._onDidChangeTreeData.fire();
-    }
-
-    getTreeItem(element) {
-        return element;
-    }
-
-    async getChildren(element) {
-        if (element instanceof ConfigFileItem) {
-            return Object.entries(element.scripts).map(
-                ([name, cmd]) => new ScriptItem(name, cmd, element.configFilePath)
-            );
-        }
-
-        const folders = vscode.workspace.workspaceFolders;
-        if (!folders) return [];
-
-        const items = [];
-        for (const folder of folders) {
-            const bconfigFiles = await vscode.workspace.findFiles(
-                new vscode.RelativePattern(folder, '**/*.bconfig')
-            );
-
-            for (const fileUri of bconfigFiles) {
+    const provider = {
+        onDidChangeTreeData: changed.event,
+        getTreeItem: element => element,
+        async getChildren(element) {
+            if (element) {
+                return Object.entries(element.scripts).map(([name, script]) => {
+                    const child = item(name, { description: script, tooltip: script, script, configFile: element.configFile, contextValue: 'floralScript', iconPath: new vscode.ThemeIcon('play') });
+                    child.command = { command: 'floral.runScript', title: 'Run Script', arguments: [child] };
+                    return child;
+                });
+            }
+            const items = [];
+            for (const uri of await vscode.workspace.findFiles('**/*.bconfig', '**/node_modules/**')) {
                 try {
-                    const raw = fs.readFileSync(fileUri.fsPath, 'utf8');
-                    const parsed = JSON.parse(raw);
-                    const scripts = parsed.scripts || {};
+                    const scripts = JSON.parse(fs.readFileSync(uri.fsPath, 'utf8')).scripts ?? {};
                     if (Object.keys(scripts).length === 0) continue;
-                    const label = path.relative(folder.uri.fsPath, fileUri.fsPath);
-                    items.push(new ConfigFileItem(label, fileUri.fsPath, scripts));
+                    items.push(item(vscode.workspace.asRelativePath(uri), { scripts, configFile: uri.fsPath, iconPath: new vscode.ThemeIcon('json') }, vscode.TreeItemCollapsibleState.Expanded));
                 } catch {
-                    // skip malformed files
+                    items.push(item(vscode.workspace.asRelativePath(uri), { description: 'invalid JSON', scripts: {}, resourceUri: uri, iconPath: new vscode.ThemeIcon('warning') }));
                 }
             }
+            return items;
         }
-        return items;
-    }
-}
-
-function registerBconfigView(context) {
-    const provider = new BconfigTreeProvider();
-
-    const view = vscode.window.createTreeView('floralScripts', {
-        treeDataProvider: provider,
-        showCollapseAll: true
-    });
+    };
 
     const watcher = vscode.workspace.createFileSystemWatcher('**/*.bconfig');
-    watcher.onDidChange(() => provider.refresh());
-    watcher.onDidCreate(() => provider.refresh());
-    watcher.onDidDelete(() => provider.refresh());
-
-    const runScript = vscode.commands.registerCommand('floral.runScript', (item) => {
-        if (!(item instanceof ScriptItem)) return;
-        const cwd = path.dirname(item.configFilePath);
-
-        const existing = vscode.window.terminals.find(t => t.name === 'Bconfig');
-        if (existing) existing.dispose();
-
-        let writeEmitter = new vscode.EventEmitter();
-        let closeEmitter = new vscode.EventEmitter();
-        let done = false;
-
-        const pty = {
-            onDidWrite: writeEmitter.event,
-            onDidClose: closeEmitter.event,
-            open() {},
-            close() {},
-            handleInput() {
-                if (done) closeEmitter.fire();
-            },
-        };
-
-        const terminal = vscode.window.createTerminal({ name: 'Bconfig', pty });
-        terminal.show(true);
-
-        const write = data => writeEmitter.fire(data.replace(/\n/g, '\r\n'));
-
-        const proc = spawn(item.scriptCommand, [], {
-            cwd,
-            shell: true,
-            env: process.env,
-        });
-
-        proc.stdout.on('data', d => write(d.toString()));
-        proc.stderr.on('data', d => write(d.toString()));
-        proc.on('close', code => {
-            write(`\r\n\x1b[90m============================\r\nProcess exited with code \x1b[33m${code}\x1b[0m\r\n`);
-            write(`\x1b[90m============================\r\n\nPress any key to close...\x1b[0m\r\n`);
-            done = true;
-        });
-    });
-
-    const refreshCmd = vscode.commands.registerCommand('floral.refreshScripts', () => {
-        provider.refresh();
-    });
-
-    context.subscriptions.push(view, watcher, runScript, refreshCmd);
+    const refresh = () => changed.fire();
+    context.subscriptions.push(watcher,
+        watcher.onDidChange(refresh), watcher.onDidCreate(refresh), watcher.onDidDelete(refresh),
+        vscode.window.createTreeView('floralScripts', { treeDataProvider: provider, showCollapseAll: true }),
+        vscode.commands.registerCommand('floral.refreshScripts', refresh),
+        vscode.commands.registerCommand('floral.runScript', element => {
+            if (!element?.script) return;
+            // not the user's login shell: that rebuilds PATH and can lose the compiler this window sees
+            const shell = process.platform === 'win32' ? {} : { executable: '/bin/sh', shellArgs: ['-c'], env: process.env };
+            return runTask(element.label, new vscode.ShellExecution(element.script, { cwd: path.dirname(element.configFile), ...shell }));
+        }));
 }
 
 // --- Activate ---
 
 function activate(context) {
-    registerRunFileCommand(context);
+    const floral = { language: 'floral' };
+    context.subscriptions.push(
+        vscode.languages.registerCompletionItemProvider(floral, completions, '.'),
+        vscode.languages.registerHoverProvider(floral, hovers),
+        vscode.languages.registerDefinitionProvider(floral, definitions),
+        vscode.languages.registerSignatureHelpProvider(floral, signatures, '(', ','),
+        vscode.languages.registerDocumentSymbolProvider(floral, outline),
+        fileCommand('floral.runFile', () => ['--run']),
+        fileCommand('floral.runSanitized', () => ['--run', '--sanitize']),
+        fileCommand('floral.buildFile', file => ['-o', file.replace(/\.bud$/, '')]),
+        vscode.commands.registerCommand('floral.showCpp', showCpp));
+    registerDiagnostics(context);
     registerBconfigView(context);
 }
 

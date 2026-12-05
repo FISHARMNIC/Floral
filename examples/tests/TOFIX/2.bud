@@ -1,0 +1,27 @@
+// C++ compilation error
+
+class Dog:
+    let Int age
+    let String name
+    shared List<String> favPlaces
+
+    def constructor(String myName, Int myAge):
+        name = myName
+        age = myAge
+        favPlaces.push("Bathroom")
+    
+    def getPlaces() -> shared List<String>:
+        return favPlaces
+
+    def addPlace(String newPlace) -> None:
+        favPlaces.push(newPlace)
+
+let rio = Dog("Rio", 123)
+
+let rplaces = spawn rio.getPlaces()
+let e = await rplaces
+e.push("Kitchen")
+// also fails: (await rplaces).push("Kitchen")
+
+print(rplaces)
+print(rio.getPlaces())

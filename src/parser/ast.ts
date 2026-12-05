@@ -26,7 +26,8 @@ export type Statement =
   | ContinueStatement
   | ExpressionStatement
   | ImportStatement
-  | ExportDeclaration;
+  | ExportDeclaration
+  | DeclareStatement;
 
 export interface FunctionDef extends Base {
   type: 'FunctionDef';
@@ -35,6 +36,16 @@ export interface FunctionDef extends Base {
   returnType: DTypes.Type;
   inferReturn?: boolean; // no `->` was written, used by functions with untyped parameters
   body: Statement[];
+}
+
+// something defined in C++, `target` is its name there
+export interface DeclareStatement extends Base {
+  type: 'DeclareStatement';
+  kind: 'const' | 'def';
+  name: string;
+  target: string;
+  valueType: DTypes.Type; // the return type of a def
+  params: Param[];
 }
 
 export interface Param {
@@ -136,7 +147,7 @@ export interface Module {
 
 export interface ExportDeclaration extends Base {
   type: 'ExportDeclaration';
-  declaration: FunctionDef | Declaration | TypeDef | ClassDef | Identifier;
+  declaration: FunctionDef | Declaration | TypeDef | ClassDef | DeclareStatement | Identifier;
 }
 
 export type Expression =

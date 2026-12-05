@@ -1,0 +1,95 @@
+{
+  "Function": {
+    "prefix": "def",
+    "body": [
+      "def ${1:name}(${2:Int x}) -> ${3:Int}:",
+      "\t$0"
+    ],
+    "description": "Function"
+  },
+  "If": {
+    "prefix": "if",
+    "body": [
+      "if(${1:condition}):",
+      "\t$0"
+    ],
+    "description": "If"
+  },
+  "If else": {
+    "prefix": "ifelse",
+    "body": [
+      "if(${1:condition}):",
+      "\t$2",
+      "else:",
+      "\t$0"
+    ],
+    "description": "If / else"
+  },
+  "While": {
+    "prefix": "while",
+    "body": [
+      "while(${1:condition}):",
+      "\t$0"
+    ],
+    "description": "While loop"
+  },
+  "Repeat": {
+    "prefix": "repeat",
+    "body": [
+      "repeat(let ${1:i} = ${2:0}, ${3:n}):",
+      "\t$0"
+    ],
+    "description": "Counted loop"
+  },
+  "Try": {
+    "prefix": "try",
+    "body": [
+      "try:",
+      "\t$1",
+      "catch(${2:e}):",
+      "\t$0"
+    ],
+    "description": "Try / catch"
+  },
+  "Class": {
+    "prefix": "class",
+    "body": [
+      "class ${1:Name}:",
+      "\tdef constructor:",
+      "\t\t$0"
+    ],
+    "description": "Class"
+  },
+  "Type": {
+    "prefix": "type",
+    "body": "type ${1:Name} = {${2:Int x}}",
+    "description": "Struct type"
+  },
+  "Lambda": {
+    "prefix": "lambda",
+    "body": "lambda(${1:Int x}) -> ${2:Int}: ${0:x}",
+    "description": "Lambda"
+  },
+  "Spawn": {
+    "prefix": "spawnawait",
+    "body": [
+      "let ${1:handle} = spawn ${2:work}(${3})",
+      "let ${4:result} = await ${1:handle}"
+    ],
+    "description": "Spawn a thread and await it"
+  },
+  "Timeout": {
+    "prefix": "timeout",
+    "body": [
+      "let ${1:res} = timeout(${2:spawn work()}, ${3:1000})",
+      "if(!${1:res}.fail):",
+      "\t$0"
+    ],
+    "description": "Wait with a time limit"
+  },
+  "Import": {
+    "prefix": "import",
+    "body": "import \"${1:module}\" as ${2:${1}}",
+    "description": "Import a module"
+  }
+}

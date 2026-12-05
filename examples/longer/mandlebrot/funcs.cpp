@@ -31,15 +31,9 @@ void cpp_sdl_stop()
     SDL_Quit();
 }
 
-// void cpp_sdl_loop()
-// {
-//     int running = 1;
-//     while (running) {
-//         while (SDL_PollEvent(&event)) {
-//             if (event.type == SDL_QUIT)
-//                 running = 0;
-//             if (event.type == SDL_KEYDOWN && event.key.keysym.sym == SDLK_ESCAPE)
-//                 running = 0;
-//         }
-//     }
-// }
+bool cpp_sdl_poll() { return SDL_PollEvent(&event); }
+bool cpp_sdl_event_is(long long type) { return event.type == type; }
+bool cpp_sdl_key_is(long long key) { return event.key.keysym.sym == key; }
+long long cpp_sdl_scroll_x() { return event.wheel.x; }
+long long cpp_sdl_scroll_y() { return event.wheel.y; }
+double cpp_sdl_pinch() { return event.mgesture.dDist; }

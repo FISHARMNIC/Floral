@@ -16,11 +16,14 @@ export const DIM = '\x1b[2m';
 export const RESET = '\x1b[0m';
 
 export function DSWarn(message: string): void {
+    session.warnings.push({ file: session.inputFileStack.getActive(), line: session.lineNumberStack.getActive(), severity: 'warning', message: sourceName(message) });
     console.warn(`${YELLOW}Warning [${session.inputFileStack.getActive()}:${session.lineNumberStack.getActive()}]: ${sourceName(message)}${RESET}`);
 }
 
 export class DSError extends Error {
     readonly raw: string; // the message without its frame
+    readonly file: string = session.inputFileStack.getActive();
+    readonly sourceLine: number;
 
     constructor(
         message: string,
@@ -31,6 +34,7 @@ export class DSError extends Error {
         const fullMessage = DSError.formatError(message, line, column, sourceCode);
         super(fullMessage);
         this.raw = message;
+        this.sourceLine = line ?? session.lineNumberStack.getActive();
         this.name = 'DSError';
         Object.setPrototypeOf(this, DSError.prototype);
     }

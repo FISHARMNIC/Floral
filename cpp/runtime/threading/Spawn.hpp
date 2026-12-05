@@ -91,6 +91,8 @@ template <typename T> struct Handler {
 
     inline bool done() const { return Daisy::Threads::done(this->handle); }
 
+    // print(handle) shows the state, it does not wait
+    Daisy::String _daisyToString() const { return done() ? "Handler(done)" : "Handler(running)"; }
 };
 
 // `await thread.children`: awaits, in spawn order, every thread this thread spawned that has not been awaited.

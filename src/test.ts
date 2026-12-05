@@ -92,6 +92,15 @@ for (const file of files) {
     }
 }
 
+// `--check` is what editors read: source from stdin, JSON out, nothing compiled
+for (const [source, expected] of [["let x = 1\n", ""], ["let x = 1\nprint(nope)\n", "2:error"]]) {
+    const res = spawnSync(process.execPath, [path.join(__dirname, "cli.js"), path.join(examplesDir, "unsaved.bud"), "--check", "--stdin"], { input: source, encoding: "utf8", timeout: TIMEOUT_MS });
+    let got = res.stdout;
+    try { got = JSON.parse(res.stdout).map((d: any) => `${d.line}:${d.severity}`).join(); } catch { }
+    if (got === expected) counters.passed++;
+    else fail("--check", `expected "${expected}", got "${got}"`, res.stderr);
+}
+
 if (failures.length === 0) {
     console.log(color.green(`\nALL FILES OK: passed ${counters.passed}, printed ${counters.printed}, skipped ${counters.skipped}`));
 } else {

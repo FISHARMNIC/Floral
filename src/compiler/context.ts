@@ -1,5 +1,7 @@
 import type { Module } from '../parser/ast';
 
+export type Diagnostic = { file: string; line: number; severity: 'error' | 'warning'; message: string };
+
 export class Stack<T> {
     stack: T[];
 
@@ -19,6 +21,7 @@ class CompileSession {
     inputFileStack: Stack<string> = new Stack('');
     lineNumberStack: Stack<number> = new Stack(1);
     renamed = 0;
+    warnings: Diagnostic[] = [];
     // template instances not yet written into any file's code
     instances: { namespace: string; code: string }[] = [];
 
@@ -27,6 +30,7 @@ class CompileSession {
         this.inputFileStack = new Stack(initialFile);
         this.lineNumberStack = new Stack(1);
         this.renamed = 0;
+        this.warnings = [];
         this.instances = [];
     }
 }

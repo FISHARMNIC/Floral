@@ -15,6 +15,19 @@ This branch is a code audit of Floral (the language that compiles to C++20). It 
 
 ## Unreleased
 
+### Fixes (2026-12-04)
+
+- **An unknown type such as `List<int>` produced C++ errors** (`shouldfail/unknown_type.bud`). Unknown names were passed through to C++. Fix: `getType` in `src/parser/cstPrinter.ts` rejects them.
+- **Pushing a `String` into a `List<Int>` produced C++ errors** (`shouldfail/push_wrong_type.bud`). Fix: `checkItem` in `src/compiler/walker.ts`.
+- **Running a `.bconfig` script from VS Code printed pages of C++ errors.** A login shell found Apple's clang first. Fix: `bud` uses Homebrew's LLVM when `clang++` is Apple's (`src/cli.ts`), and scripts run in `/bin/sh` with the window's environment (`vscode-floral-highlight/extension.js`).
+- **A value function without a `return` showed only a C++ warning and returned garbage** (`missing_return.bud`). Fix: Floral warns, and reaching the end throws (`fallThrough` in `src/compiler/walker.ts`).
+- **`cppInclude` only worked when `bud` was started in that folder.** Fix: the path is relative to the including file (`src/compiler/walker.ts`).
+
+### Editor support (2026-12-04)
+
+- **`bud file.bud --check [--stdin]`** prints errors and warnings as JSON and compiles nothing (`src/cli.ts`, `src/compiler/DSError.ts`, `src/compiler/context.ts`). Tested at the end of `src/test.ts`.
+- **VS Code extension 0.3.0** (`vscode-floral-highlight/`): errors as you type, completion, hover, go to definition, signature help, outline, build and show-C++ commands, snippets, updated highlighting. Run and `.bconfig` scripts are now VS Code tasks. The built-in signatures in `language.js` are a copy of `Scope.ts`/`DTypes.ts`. Tests: `node test.js` in that folder.
+
 ### Audit fixes
 
 Each bug below was confirmed in the original code. Each has a regression test in `examples/tests/`.
@@ -227,6 +240,20 @@ Each has a test in `examples/tests/`.
 
 - **A method that changes a plain field now warns** (`class_field_warning.bud`), because every thread holding the object shares it. Constructors, `shared`, `restricted` and `unsafe` fields are exempt (`src/compiler/walker.ts`).
 
+### Printing handles (2026-12-04)
+
+- **`print(handle)` failed in C++.** It now prints `Handler(running)` or `Handler(done)` without waiting (`cpp/runtime/threading/Spawn.hpp`). Not tested yet.
+
+### Mandelbrot SDL constants (2026-12-04)
+
+- The `cppIdentifier` SDL constants moved from `examples/longer/mandlebrot/main.bud` to `lib.bud`, since importing them as `sdl.NAME` now works.
+- The event accessors' inline C++ moved from `lib.bud` to `funcs.cpp`, so it no longer depends on generated parameter names. Not compiled or run.
+
+### `declare` (2026-12-04)
+
+- **New `declare const Type name` and `declare def name(...) -> Type`** for things defined in C++, with optional `= "cpp::name"` and `export` (`declare.bud`). Parser, `src/compiler/walker.ts`. `declare` is now a keyword. `cppIdentifier`, `cppFunction` and `cppCall` still work.
+- `examples/longer/mandlebrot/lib.bud` uses `declare`.
+
 ## Open issues
 - **`restricted` can still be written through an alias** (`let b = r` inside a function, then `b[0] = 1`).
 - **An `unsafe` list item passed to an `unsafe` parameter dangles** if the outer list is resized during the call.
@@ -241,7 +268,7 @@ Each has a test in `examples/tests/`.
 - **`waitUntil` wakes only on shared writes;** conditions on `canReceive()`, `done()` or `restricted` can hang.
 - **`lib/Pool.bud` bugs:** `length()`/`popFront()` race, `destroy` does not await workers, idle busy-spin.
 - **List methods on shared struct fields hold the lock while arguments and callbacks run,** so a blocking callback can deadlock.
-- **`examples/longer/mandlebrot` is not verified:** SDL is not installed. `__fix.bud` has an older syntax error.
+- **`examples/longer/mandlebrot`** compiles against SDL2 (2026-12-04) but has not been run since. `__fix.bud` has an older syntax error.
 - **Handler `done()` before spawn returns false.** Decide if this should be an error.
 - **`examples/libs/exec.bud` needs the `bud` command on PATH.**
 - **Remaining work:** see `/todos`.

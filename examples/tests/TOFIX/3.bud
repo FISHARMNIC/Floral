@@ -1,0 +1,30 @@
+class Dog:
+    let Int age
+    let String name
+    shared List<String> favPlaces
+
+    def constructor(String myName, Int myAge):
+        name = myName
+        age = myAge
+        favPlaces.push("Bathroom")
+    
+    def getPlaces() -> shared List<String>:
+        return favPlaces
+
+    def addPlace(String newPlace) -> None:
+        favPlaces.push(newPlace)
+
+let rio = Dog("Rio", 123)
+
+let rplaces = rio.getPlaces()
+rplaces.push("Kitchen")
+
+print(rplaces)
+print(rio.getPlaces())
+
+/*
+["Bathroom", "Kitchen"]
+["Bathroom"]
+
+Should second print show kitchen too? Make sure its also consistent across spawn boundaries. See 2.bud first
+*/

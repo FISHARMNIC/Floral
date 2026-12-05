@@ -545,6 +545,10 @@ export namespace DTypes {
         }
     }
 
+    export function isBuiltinName(name: string): boolean {
+        return Object.hasOwn(_declared, name) || Object.hasOwn(_generics, name);
+    }
+
     export function resolve(name: string): Type {
         // own keys only: `constructor` must not find Object.prototype
         const resolved = Object.hasOwn(_declared, name) ? _declared[name] : undefined;

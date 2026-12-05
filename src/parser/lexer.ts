@@ -44,6 +44,7 @@ export const Import = keyword('Import', 'import');
 export const Export = keyword('Export', 'export');
 export const As = keyword('As', 'as');
 export const Class = keyword('Class', 'class');
+export const Declare = keyword('Declare', 'declare');
 
 // Operators and punctuation
 export const LParen = symbol('LParen', /\(/);
@@ -90,7 +91,7 @@ export const allTokens = [
   skipped('Comment', /\/\/[^\n]*/),
   skipped('WhiteSpace', /[ \t\r]+/),
   Type, Struct, Function, Def, Let, Return, If, Else, Elif, While, Repeat, Break, Continue, Try, Catch,
-  End, Const, Import, Export, As, Class, Spawn, Await, Shared, Restricted, Unsafe, Lambda, Lam,
+  End, Const, Import, Export, As, Class, Declare, Spawn, Await, Shared, Restricted, Unsafe, Lambda, Lam,
   String, Integer, Int, Boolean, Float, None, True, False,
   Arrow, LParen, RParen, LBrace, RBrace, LBracket, RBracket, Ellipsis, Dot, Comma, Colon, Semicolon,
   EqualEqual, NotEqual, LessEqual, GreaterEqual, Less, Greater, Equals,

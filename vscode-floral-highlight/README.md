@@ -1,24 +1,40 @@
 **!!NOTICE!! (Extension was made by AI)**
 
-# Floral Language Syntax Highlighting
+# Floral Language
 
-A VSCode extension for syntax highlighting of the Floral programming language.
+VS Code support for the Floral programming language (`.bud` files).
 
 ## Features
 
-- Syntax highlighting for `.bud` files
-- Smart indentation for control structures
-- Bracket matching and comment support (`//` and `/* */`)
-- Highlighted tokens for keywords, types, functions, strings, numbers, and operators
-- `$Type` shared variable prefix highlighted distinctly
+- **Errors and warnings** from the real compiler, as you type
+- **Completion** for keywords, your declarations, built-ins, methods after `.`, and imported modules
+- **Hover** with signatures and the `//` comments above a declaration
+- **Go to definition**, including into imported files
+- **Signature help** while typing arguments
+- **Outline** and breadcrumbs
+- **Run** (`Cmd+F5`), run with Address Sanitizer, build a binary, show the generated C++
+- **Bud Scripts** view for the `scripts` in `.bconfig` files
+- Syntax highlighting, indentation, folding and snippets
 
-## Installation
+## Requirements
 
-Install the `.vsix` file via the Extensions sidebar in VSCode (Extensions > `...` > Install from VSIX).
+The `bud` compiler, built from this repository (`npm run build && npm link`). If VS Code cannot find it, set `floral.compilerPath`.
+
+## Settings
+
+| Setting | Default | |
+|---------|---------|---|
+| `floral.compilerPath` | `bud` | Compiler command or path |
+| `floral.check` | `onType` | `onType`, `onSave` or `off` |
+| `floral.runArguments` | `[]` | Extra arguments for run and build |
+
+## Limits
+
+The compiler stops at the first error. Errors that only the C++ compiler finds appear when you run or build. Completion and navigation read declarations from the text, so the type of a computed value may be unknown; every method is then offered.
 
 ## Development
 
-Edit `syntaxes/daisy.tmLanguage.json` to modify syntax rules, then reload the extension window with `Ctrl+Shift+P`.
+`node test.js` checks the extension. `./rebuild-extension.sh` packages the `.vsix`; install it from Extensions > `...` > Install from VSIX.
 
 ## License
 

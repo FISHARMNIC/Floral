@@ -3,7 +3,7 @@
 import path from 'path';
 import fs from 'fs';
 import os from 'os';
-import { spawn } from 'child_process';
+import { spawn, spawnSync } from 'child_process';
 import { parse } from 'ts-command-line-args';
 import ora from 'ora';
 
@@ -12,6 +12,7 @@ import { BLUE, DSError, GREEN, RED, RESET } from './compiler/DSError';
 import { DaisyParser } from './parser';
 import { addEnds } from './parser/indent';
 import { session } from './compiler/context';
+import { sourceName } from './parser/cppNames';
 
 let args: any;
 
@@ -24,6 +25,8 @@ try {
         sanitize: { type: Boolean, defaultValue: false },
         cflags: { type: String, defaultValue: '' },
         time: { type: Boolean, defaultValue: false },
+        check: { type: Boolean, defaultValue: false },
+        stdin: { type: Boolean, defaultValue: false },
     }, undefined, false);
 }
 catch {
@@ -39,12 +42,19 @@ const shouldSanitize = args.sanitize;
 const extraCflags = args.cflags ?? '';
 const shouldTime = args.time;
 
-if (!session.inputFileStack.getActive() || (!shouldSave && !shouldRun && !shouldGenerate)) {
+if (!session.inputFileStack.getActive() || (!shouldSave && !shouldRun && !shouldGenerate && !args.check)) {
     console.error(`Usage:
 *    bud --run examples/showcase.bud        | compile and run
 *    bud examples/showcase.bud -o a.out     | compile to binary
-*    bud examples/showcase.bud --generate   | generate C++ code`);
+*    bud examples/showcase.bud --generate   | generate C++ code
+*    bud examples/showcase.bud --check      | print errors and warnings as JSON (--stdin reads the source from stdin)`);
     process.exit(1);
+}
+
+// Apple's clang cannot build the generated modules, and shells that skip ~/.zshrc find it first
+function findClang(): string {
+    const homebrew = ['/opt/homebrew/opt/llvm/bin/clang++', '/usr/local/opt/llvm/bin/clang++'].find(p => fs.existsSync(p));
+    return homebrew && spawnSync('clang++', ['--version'], { encoding: 'utf8' }).stdout?.startsWith('Apple') ? homebrew : 'clang++';
 }
 
 const PACKAGE_ROOT = path.join(__dirname, '..');
@@ -59,7 +69,7 @@ if (!fs.existsSync(RUNTIME_HPP) || !fs.existsSync(UTIL_CPP)) {
 let contents;
 
 try {
-    contents = fs.readFileSync(session.inputFileStack.getActive(), "utf-8");
+    contents = fs.readFileSync(args.check && args.stdin ? 0 : session.inputFileStack.getActive(), "utf-8");
 }
 catch (e) {
     console.error("Error: No file exists: ", session.inputFileStack.getActive(), e);
@@ -69,6 +79,18 @@ const baseName = path.basename(session.inputFileStack.getActive(), '.bud');
 let ast: any;
 const walker = new Walker();
 walker.sourceFile = session.inputFileStack.getActive();
+// --check stops after the front end and reports as JSON, for editors
+if (args.check) console.warn = () => {};
+function report(error?: unknown): never {
+    const diagnostics = [...session.warnings];
+    if (error instanceof DSError) {
+        diagnostics.push({ file: error.file, line: error.sourceLine, severity: 'error', message: sourceName(error.raw) });
+    } else if (error) {
+        diagnostics.push({ file: session.inputFileStack.getActive(), line: session.lineNumberStack.getActive(), severity: 'error', message: `Compiler crashed: ${error}` });
+    }
+    fs.writeFileSync(1, JSON.stringify(diagnostics) + '\n');
+    process.exit(error ? 1 : 0);
+}
 try {
     const parser = new DaisyParser();
     const processedLines = addEnds(contents);
@@ -77,6 +99,7 @@ try {
     ast = parser.parse(source, lineMap);
     walker.visit(ast);
 } catch (err) {
+    if (args.check) report(err);
     if (err instanceof DSError) {
         DSError.print(err);
     } else {
@@ -84,6 +107,7 @@ try {
     }
     process.exit(1);
 }
+if (args.check) report();
 // the prefix keeps `int.bud` or `const.bud` from naming the module a C++ keyword
 const toCppVarName = (s: string): string => s.replace(/\W/g, '_');
 
@@ -161,7 +185,7 @@ if (shouldGenerate) {
         spinner.start()
 
         await new Promise<void>((resolve, reject) => {
-            const proc = child = spawn('clang++', clangArgs, { cwd: buildDir });
+            const proc = child = spawn(findClang(), clangArgs, { cwd: buildDir });
             proc.stdout?.pipe(process.stdout);
             proc.stderr?.pipe(process.stderr);
             proc.on('close', (code) => {

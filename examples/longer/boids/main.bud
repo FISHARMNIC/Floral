@@ -14,19 +14,6 @@ Controls:
 
 import "lib" as sdl
 
-// @todo move out once import vars fixed
-cppIdentifier(Int, "SDL_QUIT")
-cppIdentifier(Int, "SDL_KEYDOWN")
-cppIdentifier(Int, "SDL_BUTTON_LEFT")
-cppIdentifier(Int, "SDL_BUTTON_RIGHT")
-
-cppIdentifier(Int, "SDLK_ESCAPE")
-cppIdentifier(Int, "SDLK_SPACE")
-cppIdentifier(Int, "SDLK_s")
-cppIdentifier(Int, "SDLK_a")
-cppIdentifier(Int, "SDLK_c")
-cppIdentifier(Int, "SDLK_r")
-
 const num_boids = 4000
 const num_workers = 8
 
@@ -209,31 +196,31 @@ let current = 0 // which of the two flocks is up to date
 
 while(running):
     while(sdl.pollEvent()):
-        if(sdl.eventIs(SDL_QUIT)):
+        if(sdl.eventIs(sdl.SDL_QUIT)):
             running = false
-        elif(sdl.eventIs(SDL_KEYDOWN)):
-            if(sdl.keyIs(SDLK_ESCAPE)):
+        elif(sdl.eventIs(sdl.SDL_KEYDOWN)):
+            if(sdl.keyIs(sdl.SDLK_ESCAPE)):
                 running = false
-            elif(sdl.keyIs(SDLK_SPACE)):
+            elif(sdl.keyIs(sdl.SDLK_SPACE)):
                 paused = !paused
-            elif(sdl.keyIs(SDLK_s)):
+            elif(sdl.keyIs(sdl.SDLK_s)):
                 separation = 0.05 - separation
                 print("separation:", separation > 0.0)
-            elif(sdl.keyIs(SDLK_a)):
+            elif(sdl.keyIs(sdl.SDLK_a)):
                 alignment = 0.05 - alignment
                 print("alignment:", alignment > 0.0)
-            elif(sdl.keyIs(SDLK_c)):
+            elif(sdl.keyIs(sdl.SDLK_c)):
                 cohesion = 0.003 - cohesion
                 print("cohesion:", cohesion > 0.0)
-            elif(sdl.keyIs(SDLK_r)):
+            elif(sdl.keyIs(sdl.SDLK_r)):
                 scatter(flocks[current])
 
     mouse_x = sdl.mouseX()
     mouse_y = sdl.mouseY()
     mouse_pull = 0.0
-    if(sdl.mouseDown(SDL_BUTTON_LEFT)):
+    if(sdl.mouseDown(sdl.SDL_BUTTON_LEFT)):
         mouse_pull = 0.4
-    elif(sdl.mouseDown(SDL_BUTTON_RIGHT)):
+    elif(sdl.mouseDown(sdl.SDL_BUTTON_RIGHT)):
         mouse_pull = -1.2
 
     if(!paused):

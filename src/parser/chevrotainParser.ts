@@ -3,7 +3,7 @@ import {
   Let, Function, Def, Return, If, Else, Elif, True, False, String, Integer, Boolean, Float,
   Spawn, Await, Lam, LParen, RParen, LBrace, RBrace, LBracket, RBracket, Dot,
   Comma, Colon, Semicolon, Arrow, Equals, EqualEqual, NotEqual, Less, Greater, LessEqual, GreaterEqual, Plus, Minus, Power, Star, Slash, Percent, Bang, Const, AndAnd, OrOr, Lambda, Int,
-  StringLiteral, IntegerLiteral, FloatLiteral, Identifier, While, Repeat, Break, Continue, Try, Catch, Shared, Restricted, Unsafe, Type, Struct, None, End, Import, Export, As, Class, Ellipsis, allTokens
+  StringLiteral, IntegerLiteral, FloatLiteral, Identifier, While, Repeat, Break, Continue, Try, Catch, Shared, Restricted, Unsafe, Type, Struct, None, End, Import, Export, As, Class, Declare, Ellipsis, allTokens
 } from './lexer';
 
 export class DaisyLangParser extends CstParser {
@@ -23,6 +23,7 @@ export class DaisyLangParser extends CstParser {
     this.OR([
       { ALT: () => this.SUBRULE(this.importStatement) },
       { ALT: () => this.SUBRULE(this.exportDeclaration) },
+      { ALT: () => this.SUBRULE(this.declareStatement) },
       { ALT: () => this.SUBRULE(this.typeDef) },
       { ALT: () => this.SUBRULE(this.classDef) },
       { ALT: () => this.SUBRULE(this.declaration) },
@@ -53,8 +54,38 @@ export class DaisyLangParser extends CstParser {
       { ALT: () => this.SUBRULE(this.declaration) },
       { ALT: () => this.SUBRULE(this.typeDef) },
       { ALT: () => this.SUBRULE(this.classDef) },
+      { ALT: () => this.SUBRULE(this.declareStatement) },
       { ALT: () => this.CONSUME(Identifier) },
     ]);
+  });
+
+  // something defined in C++: `declare const Int X` or `declare def f(Int a) -> Int`, optionally `= "cpp::name"`
+  declareStatement = this.RULE('declareStatement', () => {
+    this.CONSUME(Declare);
+    this.OR([
+      { ALT: () => {
+        this.CONSUME(Const);
+        this.SUBRULE(this.type);
+        this.CONSUME(Identifier);
+      }},
+      { ALT: () => {
+        this.CONSUME(Def);
+        this.CONSUME2(Identifier);
+        this.OPTION(() => {
+          this.CONSUME(LParen);
+          this.OPTION2(() => this.SUBRULE(this.paramList));
+          this.CONSUME(RParen);
+        });
+        this.OPTION3(() => {
+          this.CONSUME(Arrow);
+          this.SUBRULE2(this.type);
+        });
+      }},
+    ]);
+    this.OPTION4(() => {
+      this.CONSUME(Equals);
+      this.CONSUME(StringLiteral);
+    });
   });
 
   // class bodies hold only fields and methods

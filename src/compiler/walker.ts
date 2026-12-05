@@ -135,6 +135,34 @@ type Template = {
 // bounds a function that calls itself with an ever deeper type, `f([x])`
 const MAX_INSTANCES = 64;
 
+// shortcut: only catches a String or non-primitive going into a primitive list, the rest is left to C++
+function checkItem(item: DTypes.Type, value: DTypes.Type, method: string) {
+    if (!DTypes.isPrimitive(item) || DTypes.isAny(value) || value.pureCppClass) return;
+    const isString = (t: DTypes.Type) => DTypes.isPrimitive(t) && t.type === DTypes.Primitive.String;
+    if (!DTypes.isPrimitive(value) || isString(item) !== isString(value)) {
+        throw new DSError(`'${method}' expects the list's item type '${StringifyType(item)}', got '${StringifyType(value)}'`);
+    }
+}
+
+function alwaysReturns(body: ast.Statement[]): boolean {
+    return body.some((s: any) => {
+        if (s.type === 'ReturnStatement') return true;
+        if (s.type === 'IfStatement') return !!s.elseBranch && [s.thenBranch, s.elseBranch, ...s.elifBranches.map((e: any) => e.body)].every(alwaysReturns);
+        if (s.type === 'TryStatement') return alwaysReturns(s.body) && alwaysReturns(s.handler);
+        if (s.type === 'WhileStatement') return s.condition.type === 'BooleanLiteral' && s.condition.value && !JSON.stringify(s.body, (k, v) => k === 'classType' || k === 'varType' ? undefined : v).includes('"BreakStatement"');
+        // `cpp("return ...")` returns in a way only C++ sees
+        return s.type === 'ExpressionStatement' && s.expression.type === 'FunctionCall' && s.expression.name === 'cpp';
+    });
+}
+
+// A value function that can reach its end: warn, and fail loudly there instead of returning garbage
+function fallThrough(func: DTypes.Function, node: ast.FunctionDef): string {
+    if (DTypes.toCpp(func.returnType) === "void" || alwaysReturns(node.body)) return "";
+    session.lineNumberStack.setActive(node.line!);
+    DSWarn(`'${node.name}' returns '${StringifyType(func.returnType)}' but can reach its end without a 'return'`);
+    return `throw std::runtime_error(${JSON.stringify(`'${node.name}' ended without returning a value`)});\n`;
+}
+
 export class Walker {
     private scope: Scope = new Scope();
     globalCode = '';
@@ -202,6 +230,7 @@ export class Walker {
             case 'TypeRef': return { name: '', type: DTypes.resolve(node.name) };
             case 'ImportStatement': return this.visitImportStatement(node);
             case 'ExportDeclaration': return this.visitExportDeclaration(node);
+            case 'DeclareStatement': return this.visitDeclareStatement(node);
         }
     }
 
@@ -291,7 +320,7 @@ export class Walker {
             this.scope.enter(ScopeType.Function, instance);
             params.forEach(p => this.scope.variable_mark(p));
             const body = node.body.map(stmt => this.visit(stmt).name).join("");
-            const code = Generator.Functions.create({ ...instance, name: cname }) + body + Generator.Functions.end();
+            const code = Generator.Functions.create({ ...instance, name: cname }) + body + fallThrough(instance, node) + Generator.Functions.end();
             session.instances.push({ namespace: this.namespace, code });
         } catch (err) {
             failure = err;
@@ -360,7 +389,7 @@ export class Walker {
         for (const stmt of node.body) {
             code += this.visit(stmt).name;
         }
-        code += Generator.Functions.end();
+        code += fallThrough(funcinfo, node) + Generator.Functions.end();
 
         this.scope.exit();
         return code;
@@ -752,6 +781,7 @@ export class Walker {
                     throw new DSError(`'${node.method}' expects ${minParams === maxParams ? minParams : `${minParams}-${maxParams}`} arguments, got ${args.length - 1}`);
                 }
                 CheckArgumentTypes(args, methodDef.params, node.method);
+                if (DTypes.isList(object.type) && (node.method === "push" || node.method === "pushFront")) checkItem(object.type.type.itemType, args[1].type, node.method);
                 return Generator.Expressions.methodCall(object, methodDef, args, methodDef);
             }
             // Callable field: struct field whose type is Function<...>
@@ -799,7 +829,8 @@ export class Walker {
             if (node.args.length != 1 || node.args[0].type != 'StringLiteral') {
                 throw new DSError(`cppInclude() expects a single string literal argument`);
             }
-            const src = path.resolve(unescapeString((node.args[0] as ast.StringLiteral).value));
+            // relative to the file that includes it, like `import`, not to where bud was started
+            const src = path.resolve(path.dirname(session.inputFileStack.getActive()), unescapeString((node.args[0] as ast.StringLiteral).value));
             this.localIncludes.push({ src, basename: path.basename(src) });
             this.includeCode += `#include "${src}"\n`;
             return noneValue();
@@ -878,13 +909,40 @@ export class Walker {
         });
         const [returnType, ...argTypes] = types;
         const name = target.value.split("::").at(-1)!;
-        if (this.scope.function_findType(name)) throw new DSError(`cppFunction: a function named '${name}' already exists`);
         const params = argTypes.map((type, i): DTypes.TypedValue => ({ name: `__a${i}`, type }));
+        this.markCppFunction(name, target.value, params, returnType, true);
+        return noneValue();
+    }
+
+    private markCppFunction(name: string, target: string, params: DTypes.TypedValue[], returnType: DTypes.Type, positional = false) {
+        if (this.scope.function_findType(name)) throw new DSError(`A function named '${name}' already exists`);
         // A typed lambda converts the C++ result to the declared type and picks one overload.
         // C++ types are forwarded by reference, so the function can modify them
         const signature = params.map(p => p.type.pureCppClass && !p.type.wrapType ? `auto &&${p.name}` : DTypes.toCppTypedValue(p)).join(", ");
-        const cname = `[](${signature}) -> ${DTypes.toCpp(returnType)} { return ${target.value}(${params.map(p => p.name).join(", ")}); }`;
-        this.scope.function_mark(name, { name, cname, params, returnType, positional: true });
+        const cname = `[](${signature}) -> ${DTypes.toCpp(returnType)} { return ${target}(${params.map(p => p.name).join(", ")}); }`;
+        this.scope.function_mark(name, { name, cname, params, returnType, positional });
+    }
+
+    // C++ names of `declare const`, for a later `export name`
+    private declared = new Map<string, string>();
+
+    visitDeclareStatement(node: ast.DeclareStatement): DTypes.TypedValue {
+        if (!this.scope.inGlobalScope()) throw new DSError(`'declare' is only allowed at the top level`);
+        checkNotMain(node.name);
+        if (!/^(::)?([A-Za-z_]\w*::)*[A-Za-z_]\w*$/.test(node.target)) throw new DSError(`'${node.target}' is not a C++ name`);
+        if (node.kind === 'def') {
+            const params = node.params.map((p): DTypes.TypedValue => {
+                if (!p.type) throw new DSError(`Parameter '${p.name}' of declared function '${node.name}' needs a type`);
+                return { name: p.name, type: p.type };
+            });
+            this.markCppFunction(node.name, node.target, params, node.valueType);
+        } else {
+            if (this.scope.variable_exists_local(node.name) || this.scope.variable_declaredGlobal(node.name)) throw new DSError(`Variable '${node.name}' is already declared in this scope`);
+            // C++ constants often have a narrower type than the declared one, such as `int` for Int
+            const cname = DTypes.isPrimitive(node.valueType) ? `static_cast<${DTypes.toCpp(node.valueType)}>(${node.target})` : node.target;
+            this.declared.set(node.name, cname);
+            this.scope.variable_mark({ name: node.name, type: { ...node.valueType, const: true } }, true, cname);
+        }
         return noneValue();
     }
 
@@ -1232,6 +1290,10 @@ export class Walker {
             case 'Declaration':
                 this.pushVariableExport(declaration.name);
                 break;
+            case 'DeclareStatement':
+                if (declaration.kind === 'const') this.pushVariableExport(declaration.name);
+                else this.exports.push({ kind: 'function', name: declaration.name, func: this.scope.function_find(declaration.name) });
+                break;
             case 'ClassDef':
                 // exporting a class exports its constructor. A generic one is constructed through its type
                 if (!(declaration.classType as Extract<DTypes.Type, { kind: "class" }>).type.typeParams) {
@@ -1244,7 +1306,8 @@ export class Walker {
     }
 
     private pushVariableExport(name: string) {
-        const cname = this.scope.variable_declaredGlobal(name) ? undefined : name; // else a C++ identifier
+        // a declared or `cppIdentifier` name lives in C++, not in the module's namespace
+        const cname = this.declared.get(name) ?? (this.scope.variable_declaredGlobal(name) ? undefined : name);
         this.exports.push({ kind: 'variable', name, varType: this.scope.variable_find(name), cname });
     }
 

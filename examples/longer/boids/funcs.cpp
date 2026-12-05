@@ -48,6 +48,11 @@ int cpp_sdl_mouse_y()
     return y;
 }
 
+bool cpp_sdl_poll() { return SDL_PollEvent(&event); }
+bool cpp_sdl_event_is(long long type) { return event.type == type; }
+bool cpp_sdl_key_is(long long key) { return event.key.keysym.sym == key; }
+bool cpp_sdl_mouse_down(long long button) { return SDL_GetMouseState(nullptr, nullptr) & SDL_BUTTON(button); }
+
 void cpp_sdl_stop()
 {
     SDL_DestroyRenderer(renderer);

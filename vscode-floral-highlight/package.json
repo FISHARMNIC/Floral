@@ -1,11 +1,11 @@
 {
   "name": "floral-highlight",
-  "displayName": "Floral Language Highlight",
-  "description": "Syntax highlighting for the Floral programming language",
-  "version": "0.2.5",
+  "displayName": "Floral Language",
+  "description": "Errors as you type, completion, hover, go to definition, and run commands for the Floral language",
+  "version": "0.3.0",
   "main": "./extension.js",
   "engines": {
-    "vscode": "^1.50.0"
+    "vscode": "^1.75.0"
   },
   "activationEvents": [
     "onLanguage:floral",
@@ -19,20 +19,40 @@
       {
         "command": "floral.runFile",
         "title": "Run Floral File",
-        "icon": "$(play)",
-        "category": "Floral"
+        "category": "Floral",
+        "enablement": "isWorkspaceTrusted",
+        "icon": "$(play)"
+      },
+      {
+        "command": "floral.runSanitized",
+        "title": "Run with Address Sanitizer",
+        "category": "Floral",
+        "enablement": "isWorkspaceTrusted"
+      },
+      {
+        "command": "floral.buildFile",
+        "title": "Build Binary",
+        "category": "Floral",
+        "enablement": "isWorkspaceTrusted"
+      },
+      {
+        "command": "floral.showCpp",
+        "title": "Show Generated C++",
+        "category": "Floral",
+        "enablement": "isWorkspaceTrusted"
       },
       {
         "command": "floral.runScript",
         "title": "Run Script",
-        "icon": "$(play)",
-        "category": "Floral"
+        "category": "Floral",
+        "enablement": "isWorkspaceTrusted",
+        "icon": "$(play)"
       },
       {
         "command": "floral.refreshScripts",
-        "title": "Refresh",
-        "icon": "$(refresh)",
-        "category": "Floral"
+        "title": "Refresh Scripts",
+        "category": "Floral",
+        "icon": "$(refresh)"
       }
     ],
     "views": {
@@ -48,7 +68,22 @@
         {
           "command": "floral.runFile",
           "when": "resourceLangId == floral",
-          "group": "navigation"
+          "group": "navigation@1"
+        },
+        {
+          "command": "floral.runSanitized",
+          "when": "resourceLangId == floral",
+          "group": "floral"
+        },
+        {
+          "command": "floral.buildFile",
+          "when": "resourceLangId == floral",
+          "group": "floral"
+        },
+        {
+          "command": "floral.showCpp",
+          "when": "resourceLangId == floral",
+          "group": "floral"
         }
       ],
       "view/title": [
@@ -63,6 +98,28 @@
           "command": "floral.runScript",
           "when": "view == floralScripts && viewItem == floralScript",
           "group": "inline"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "floral.runFile",
+          "when": "editorLangId == floral"
+        },
+        {
+          "command": "floral.runSanitized",
+          "when": "editorLangId == floral"
+        },
+        {
+          "command": "floral.buildFile",
+          "when": "editorLangId == floral"
+        },
+        {
+          "command": "floral.showCpp",
+          "when": "editorLangId == floral"
+        },
+        {
+          "command": "floral.runScript",
+          "when": "false"
         }
       ]
     },
@@ -91,12 +148,84 @@
         "scopeName": "source.floral",
         "path": "./syntaxes/daisy.tmLanguage.json"
       }
-    ]
+    ],
+    "keybindings": [
+      {
+        "command": "floral.runFile",
+        "key": "ctrl+f5",
+        "mac": "cmd+f5",
+        "when": "editorTextFocus && editorLangId == floral"
+      }
+    ],
+    "configuration": {
+      "title": "Floral",
+      "properties": {
+        "floral.compilerPath": {
+          "type": "string",
+          "default": "bud",
+          "scope": "machine-overridable",
+          "description": "The Floral compiler: a command on PATH or an absolute path."
+        },
+        "floral.check": {
+          "type": "string",
+          "enum": [
+            "onType",
+            "onSave",
+            "off"
+          ],
+          "default": "onType",
+          "scope": "resource",
+          "description": "When to check files for errors and warnings."
+        },
+        "floral.runArguments": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "scope": "resource",
+          "description": "Extra compiler arguments for run and build, e.g. --time."
+        }
+      }
+    },
+    "taskDefinitions": [
+      {
+        "type": "floral",
+        "properties": {
+          "task": {
+            "type": "string"
+          }
+        }
+      }
+    ],
+    "snippets": [
+      {
+        "language": "floral",
+        "path": "./snippets/floral.json"
+      }
+    ],
+    "configurationDefaults": {
+      "[floral]": {
+        "editor.tabSize": 4,
+        "editor.insertSpaces": true
+      }
+    }
   },
   "author": "Floral Team",
   "license": "MIT",
   "repository": {
     "type": "git",
     "url": "https://github.com/yourusername/floral"
+  },
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": "limited",
+      "description": "Running files and scripts needs a trusted workspace.",
+      "restrictedConfigurations": [
+        "floral.compilerPath",
+        "floral.runArguments"
+      ]
+    },
+    "virtualWorkspaces": false
   }
 }
