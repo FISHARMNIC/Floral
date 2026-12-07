@@ -1,13 +1,15 @@
 /*
 Particles in Floral: a stress test you can watch
 
-30000 particles fall, collide, pile up and swirl toward the mouse, moved by 8 worker threads.
-Every frame the main thread sorts the particles into a grid of small cells, then three phases follow,
+30000 particles of water break from a dam on the left, slosh, settle and swirl toward the mouse, moved by 8 worker threads.
+Every frame the main thread sorts the particles into a grid of small cells, then four phases follow,
 each one round of messages to every worker:
     collide: each worker checks its own particles against the ones in the 9 cells around them,
              and writes only its own particles' corrections
     move:    each worker applies its corrections, moves its own slice and counts it into its own density grid
-    draw:    each worker colors its own band of screen rows from all the grids, then clears them
+    gather:  each worker adds up all the grids for its own band of screen rows, then clears them
+    draw:    each worker smooths the total around its own rows, so the dots blend into one body of water,
+             and colors them. It only reads the total, so it can read past its own band
 No two threads ever write the same memory at the same time, so the lists are `unsafe` and need no lock.
 Every bounce off a wall also updates one shared Int from all threads at once (lock-free).
 
@@ -27,7 +29,7 @@ const width = 640
 const height = 480
 const pixels = width * height
 
-const count = 30000
+const count = 60000
 const num_workers = 8
 const slice = count / num_workers
 const rows = height / num_workers
@@ -40,10 +42,10 @@ unsafe vy = genlist<Float>(count)
 
 // collisions: particles are circles of this radius, sorted into cells one diameter wide, so a particle
 // can only touch the ones in its own cell and the 8 around it
-const Float radius = 1.0
+const Float radius = 2.0
 const Float diameter = 2.0 * radius
-const grid_width = 320
-const grid_height = 240
+const grid_width = 160
+const grid_height = 120
 const cells = grid_width * grid_height
 // set by the main thread before each collide phase: the particles of cell c are order[start[c]] .. order[start[c + 1] - 1]
 unsafe cell_of = genlist<Int>(count)
@@ -58,6 +60,7 @@ unsafe kick_y = genlist<Float>(count)
 
 // one density grid per worker, side by side: worker w counts into [w * pixels, (w + 1) * pixels)
 unsafe density = genlist<Int>(pixels * num_workers)
+unsafe total = genlist<Int>(pixels)
 unsafe screen = genlist<Byte>(pixels * 3)
 
 // set by the main thread, read by the workers: shared numbers are lock-free
@@ -73,12 +76,13 @@ def noise(Int i, Int salt) -> Float:
     let Float r = seed
     return r / 2147483648.0
 
+// a dam break: a column of water on the left, let go all at once
 def restart:
     repeat(let i = 0, count):
-        px[i] = noise(i, 1) * width
-        py[i] = noise(i, 2) * height / 2.0
-        vx[i] = noise(i, 3) * 4.0 - 2.0
-        vy[i] = noise(i, 4) * 4.0 - 2.0
+        px[i] = noise(i, 1) * width * 0.35
+        py[i] = noise(i, 2) * height
+        vx[i] = 0.0
+        vy[i] = 0.0
 
 def burst:
     repeat(let i = 0, count):
@@ -223,19 +227,54 @@ def move(Int id):
     repeat(let h = 0, hits):
         bounces = bounces + 1
 
-def draw(Int id):
+def gather(Int id):
     repeat(let p = id * rows * width, (id + 1) * rows * width):
         let Int n = 0
         repeat(let w = 0, num_workers):
             n = n + density[w * pixels + p]
             density[w * pixels + p] = 0
-        let Float heat = n
-        heat = heat / 2.0
-        if(heat > 1.0):
-            heat = 1.0
-        screen[p * 3] = (heat * 255.0).toByte()
-        screen[p * 3 + 1] = (heat * heat * 200.0).toByte()
-        screen[p * 3 + 2] = (30.0 + heat * 120.0).toByte()
+        total[p] = n
+
+// how many particles per pixel, averaged over a 5x5 square, count as water, and how much deeper is full color
+const Float surface = 0.03
+const Float depth = 0.08
+
+def draw(Int id):
+    repeat(let y = id * rows, (id + 1) * rows):
+        repeat(let x = 0, width):
+            let Int n = 0
+            repeat(let dy = 0 - 2, 3):
+                const yy = y + dy
+                if(yy >= 0 && yy < height):
+                    repeat(let dx = 0 - 2, 3):
+                        const xx = x + dx
+                        if(xx >= 0 && xx < width):
+                            n = n + total[yy * width + xx]
+            let Float w = n
+            w = w / 25.0
+            const p = (y * width + x) * 3
+            if(w < surface):
+                // background: dark, a little lighter toward the bottom
+                const Float shade = y
+                screen[p] = 8
+                screen[p + 1] = (12.0 + shade * 0.02).toByte()
+                screen[p + 2] = (24.0 + shade * 0.04).toByte()
+            elif(w < surface + 0.015):
+                // the thin rim where water meets air: foam
+                screen[p] = 170
+                screen[p + 1] = 215
+                screen[p + 2] = 255
+            else:
+                // light where it is thin (spray, the surface), darker where dense and toward the bottom
+                let a = (w - surface) / depth
+                if(a > 1.0):
+                    a = 1.0
+                let Float deep = y
+                deep = deep / height
+                a = a * (0.5 + 0.5 * deep)
+                screen[p] = (70.0 - a * 60.0).toByte()
+                screen[p + 1] = (170.0 - a * 110.0).toByte()
+                screen[p + 2] = (245.0 - a * 90.0).toByte()
 
 // lives as long as the program: one phase for every message, then reports back
 def worker(Int id):
@@ -247,6 +286,8 @@ def worker(Int id):
             collide(id)
         elif(command == "move"):
             move(id)
+        elif(command == "gather"):
+            gather(id)
         else:
             draw(id)
         thread.parent.send("done")
@@ -288,6 +329,7 @@ while(running):
     sort_into_grid()
     phase(team, "collide")
     phase(team, "move")
+    phase(team, "gather")
     phase(team, "draw")
     sdl.render(screen, width)
 
