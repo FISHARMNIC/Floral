@@ -1,6 +1,9 @@
 FIX
 * audit the safety of auto templated (untyped) function parameters: how each instance gets its parameter types
     -> especially whether they should be shared or not (shared argument stays shared? copied? races across spawn/call), also const, unsafe and restricted
+* audit the generated C++ (`--generate`) of several tests for excess work, like `x!` building a String for its error message on every read (fixed 2026-12-07)
+    -> look for: needless deepCopy / LocalList wraps, String temporaries, repeated checkAlive() and activeSlaveChannel stores, shared_ptr copies, get() copies of shared values in loops
+    -> candidates: examples/linked.bud, tests/optional.bud, tests/class_generic.bud, tests/shared_lockfree.bud, longer/mandlebrot
 * still thinking: should class objects be copied like lists and structs (values), with a keyword to pass a reference?
     -> confusing today: in `def constructor(Linked<T>? g1, const List<Int> g2)` g1 is a reference with no keyword, g2 needs const to avoid a copy
     -> kept as is for now (classes are objects, never copied), parameter declarations show copy/ref hints. Undecided, keep thinking about it
@@ -20,13 +23,13 @@ FIX
 * still shared across threads uncopied: globals in lambdas, functions in shared containers, cppFunction and cppType spawn args
 * switch cpp backend to lock-free based system i.e. lock free queues and stuff maybe using CAS or best system
 * add a condition variable timeout, like kill if variable ever goes true
-* restricteds should be atomics maybe
 
 * maybe handler shouldnt be innately shared? force user to write shared handler = spawn ...
 * !! Add handler.onFinish(function<handler type>), should execute before the await finishes or after?
 * make sure a thread calling another method normally, that method can still call send and receive()
     -> By implementation, this wont work due to fakeChannel. Maybe should stay like this?
 FEATURES:
+* add generators for example useful for walking linked list example and toString calls that
 * Why is this okay again??? make sure its being promoted correctly:
     class Dog:
     let Int age

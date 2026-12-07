@@ -83,7 +83,7 @@ spawn worker()
 waitUntil(finished == 2)
 ```
 
-The condition should only read shared variables. Changes to anything else, including `restricted` variables, messages (`thread.parent.canReceive()`) and `handle.done()`, do not wake it. A `waitUntil` inside a thread cancelled by `timeout` stops waiting.
+The condition should only read shared variables. Changes to anything else, including `unsafe` variables, messages (`thread.parent.canReceive()`) and `handle.done()`, do not wake it. A `waitUntil` inside a thread cancelled by `timeout` stops waiting.
 
 ## What cannot be spawned
 

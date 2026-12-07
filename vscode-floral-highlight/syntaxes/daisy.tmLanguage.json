@@ -125,7 +125,7 @@
         },
         {
           "name": "storage.modifier.floral",
-          "match": "\\b(const|shared|restricted|unsafe)\\b"
+          "match": "\\b(const|shared|unsafe)\\b"
         }
       ]
     },

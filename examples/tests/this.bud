@@ -1,9 +1,9 @@
 // `this.x` and `this.m()` name the class's own field and method, even where a parameter has the same name
 
 local class Counter:
-    restricted Int value = 0
-    restricted Int total = 0
-    restricted List<Int> seen
+    shared Int value = 0
+    shared Int total = 0
+    shared List<Int> seen
     def constructor(Int value):
         this.value = value
         this.seen = [value]

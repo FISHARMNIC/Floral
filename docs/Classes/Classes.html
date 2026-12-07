@@ -186,7 +186,7 @@
     </div>
 
     <div id="__main__"><h1 id="classes">Classes</h1>
-<p>A class groups fields with the methods that use them. Fields are declared with <code>let</code>, <code>shared</code>, <code>restricted</code> or <code>const</code>. Methods are declared with <code>def</code>.</p>
+<p>A class groups fields with the methods that use them. Fields are declared with <code>let</code>, <code>shared</code>, <code>unsafe</code> or <code>const</code>. Methods are declared with <code>def</code>.</p>
 <pre><code>class Counter:
     shared total = 0
     let name = ""
@@ -208,7 +208,7 @@ c.add(2)</code></pre>
 <p>Methods are called from outside with <code>object.method()</code>. Methods whose names start with <code>__</code> are private. Fields are private too: add a method to read or change them.</p>
 <h2 id="references">References</h2>
 <p>Objects are references. Assigning an object, passing it to a function, or passing it to a spawned function never copies it. Make a field <code>shared</code> if more than one thread writes it. A method that changes a plain field (by assigning it, its items, or calling <code>push</code> and similar) gives a warning, except in the constructor. Objects themselves cannot be declared <code>shared</code>.</p>
-<p>A <code>restricted</code> field can be written by the class's methods. An <code>Int</code>, <code>Float</code>, <code>Bool</code> or <code>Byte</code> one is atomic (see restricted variables). A method that reads and writes it, like <code>count = count + 1</code>, warns: two threads calling it at once can both read before either writes, and lose a change. <code>unsafe restricted</code> silences that.</p>
+<p>A <code>shared</code> <code>Int</code>, <code>Float</code>, <code>Bool</code> or <code>Byte</code> field is lock-free, see <a href="/Floral/Variables/Variables.html">shared</a>, so a flag or counter costs almost nothing, and <code>count = count + 1</code> in a method loses no change when threads call it at once.</p>
 <h2 id="const-fields">Const fields</h2>
 <p>A <code>const</code> field without a value is set by the constructor, once, and is read-only after that. It needs no lock, so it is the best choice for anything that does not change after the object is made.</p>
 <pre><code>class Dog:
@@ -237,7 +237,7 @@ rio.updateAge(lambda(Int a) -&gt; Int: a + 1)</code></pre>
 <p>A method can be spawned from outside (<code>spawn c.add(1)</code>) or from inside the class (<code>spawn __log()</code>). The thread keeps the object alive while it runs.</p>
 <p>There is no automatic destructor. If a class starts threads that loop, give it a method that tells them to stop and call it, otherwise the program waits for them at exit.</p>
 <pre><code>class Worker:
-    restricted stop = false
+    shared stop = false
     let List&lt;Handler&lt;None&gt;&gt; handlers = []
 
     def __run:

@@ -126,9 +126,11 @@ export function Detach(value: DTypes.TypedValue): DTypes.TypedValue {
     return value.type.const ? Isolate(value) : value;
 }
 
-// A list or struct, copied together with everything nested in it
+// A list or struct, copied together with everything nested in it. A T? holding a class object is left alone:
+// objects are references, a deepCopy would only copy the box around one
 export function Isolate(value: DTypes.TypedValue): DTypes.TypedValue {
-    if (!isNested(value.type)) return value;
+    const t = value.type;
+    if (!isNested(t) || (DTypes.isOptional(t) && DTypes.isUserClass(t.typeArgs![0]))) return value;
     const plain = Plain(value);
     // an Optional is read with x!, not through a local handle's .get()
     return TypeString({ ...plain.type, const: false, wrapType: DTypes.isOptional(plain.type) ? undefined : "local" }, `Daisy::deepCopy(${plain.name})`);

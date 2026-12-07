@@ -56,12 +56,11 @@ export interface Param {
 
 export interface Declaration extends Base {
   type: 'Declaration';
-  kind: 'let' | 'shared' | 'restricted' | 'unsafe' | 'const';
+  kind: 'let' | 'shared' | 'unsafe' | 'const';
   name: string;
   value?: Expression;
   varType?: DTypes.Type;
   exposes?: { op: string; method: string }[];  // class fields only, see CSTPrinter.exposedMethods
-  unchecked?: boolean;  // `unsafe restricted`: no thread safety warnings
 }
 
 export interface ReturnStatement extends Base {

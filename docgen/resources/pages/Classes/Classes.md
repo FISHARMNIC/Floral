@@ -1,6 +1,6 @@
 # Classes
 
-A class groups fields with the methods that use them. Fields are declared with `let`, `shared`, `restricted` or `const`. Methods are declared with `def`.
+A class groups fields with the methods that use them. Fields are declared with `let`, `shared`, `unsafe` or `const`. Methods are declared with `def`.
 
 ```
 class Counter:
@@ -31,7 +31,7 @@ Methods are called from outside with `object.method()`. Methods whose names star
 
 Objects are references. Assigning an object, passing it to a function, or passing it to a spawned function never copies it. Make a field `shared` if more than one thread writes it. A method that changes a plain field (by assigning it, its items, or calling `push` and similar) gives a warning, except in the constructor. Objects themselves cannot be declared `shared`.
 
-A `restricted` field can be written by the class's methods. An `Int`, `Float`, `Bool` or `Byte` one is atomic (see restricted variables). A method that reads and writes it, like `count = count + 1`, warns: two threads calling it at once can both read before either writes, and lose a change. `unsafe restricted` silences that.
+A `shared` `Int`, `Float`, `Bool` or `Byte` field is lock-free, see [shared](/Floral/Variables/Variables.html), so a flag or counter costs almost nothing, and `count = count + 1` in a method loses no change when threads call it at once.
 
 ## Const fields
 
@@ -81,7 +81,7 @@ There is no automatic destructor. If a class starts threads that loop, give it a
 
 ```
 class Worker:
-    restricted stop = false
+    shared stop = false
     let List<Handler<None>> handlers = []
 
     def __run:

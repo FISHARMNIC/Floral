@@ -19,8 +19,8 @@ It compiles `.bud` files to C++20, then builds them with a C++ runtime.
 
 - Branch: `fix/audit-and-todos`. Nothing is pushed. Large uncommitted work (optional values, local class,
   exposes, this, parameter warning and parameter copy/ref hints): see CHANGES.md "Unreleased".
-- Last full suite (2026-12-07, after assignment became a reference): all passed but `optional_copies.bud`
-  case 6, then updated. `copy(x)` added after it, only its own tests run.
+- Last full suite (2026-12-07, after restricted was removed and the T? object copy fix): 223 passed,
+  4 print-only, 15 skipped, 0 failed. Only `--generate` formatting changed after it.
 - Suite: `npm run build && node dist/test.js`. Takes several minutes. `node dist/test.js <text>` runs a subset.
   Do not switch branches while it runs; the runner crashes on the missing files.
 
@@ -59,7 +59,8 @@ b. Open bugs reported but not fixed:
 - Imported types are written `m.Name`. `thread` is a reserved name.
 - A plain list/struct parameter is a full copy; `const`, `shared`, `unsafe` are not.
 - Inside a thread, `let b = x` / `b = x` refer to x's list or struct; copies only from shared, const,
-  restricted, or a non-local class's plain field. See Variables docs.
+  or a non-local class's plain field. See Variables docs.
+- `restricted` was removed (2026-12-07). `shared` Int/Float/Bool/Byte are lock-free (`_SharedData` specialization).
 - Lambdas capture by value, except direct `map`/`filter`/`forEach`/`reduce`/`sort` callbacks.
 - The `end` keyword ends blocks. Indentation rules live in `src/parser/indent.ts`.
 

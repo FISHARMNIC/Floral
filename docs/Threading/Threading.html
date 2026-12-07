@@ -229,7 +229,7 @@ end
 spawn worker()
 spawn worker()
 waitUntil(finished == 2)</code></pre>
-<p>The condition should only read shared variables. Changes to anything else, including <code>restricted</code> variables, messages (<code>thread.parent.canReceive()</code>) and <code>handle.done()</code>, do not wake it. A <code>waitUntil</code> inside a thread cancelled by <code>timeout</code> stops waiting.</p>
+<p>The condition should only read shared variables. Changes to anything else, including <code>unsafe</code> variables, messages (<code>thread.parent.canReceive()</code>) and <code>handle.done()</code>, do not wake it. A <code>waitUntil</code> inside a thread cancelled by <code>timeout</code> stops waiting.</p>
 <h2 id="what-cannot-be-spawned">What cannot be spawned</h2>
 <p>These only make sense on the calling thread, so <code>spawn</code> on them is a compile error: the <code>thread.parent</code> methods and their short forms, <code>thread.children.pending</code>, <code>sleep_ms</code>, <code>timeout</code>, <code>waitUntil</code>, <code>timer.start</code>, <code>timer.finish</code>, and the methods of handlers and signals.</p>
 <h2 id="send--receive">send / receive</h2>

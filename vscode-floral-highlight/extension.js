@@ -334,11 +334,33 @@ async function currentFile() {
     return document.uri.fsPath;
 }
 
+// a .bconfig script, run in the config's folder
+function runScript(label, script, configFile) {
+    // not the user's login shell: that rebuilds PATH and can lose the compiler this window sees
+    const shell = process.platform === 'win32' ? {} : { executable: '/bin/sh', shellArgs: ['-c'], env: process.env };
+    return runTask(label, new vscode.ShellExecution(script, { cwd: path.dirname(configFile), ...shell }));
+}
+
+// A script in a .bconfig next to the file that runs it (`bud --run main.bud --cflags ...`), so Run gets its flags
+function scriptFor(file) {
+    const dir = path.dirname(file);
+    const name = path.basename(file);
+    for (const config of fs.readdirSync(dir).filter(f => f.endsWith('.bconfig')).sort()) {
+        try {
+            const scripts = JSON.parse(fs.readFileSync(path.join(dir, config), 'utf8')).scripts ?? {};
+            const found = Object.entries(scripts).find(([, script]) => /--run\b/.test(script) && new RegExp(`(^|[\\s/'"])${name.replace(/\./g, '\\.')}($|[\\s'"])`).test(script));
+            if (found) return { label: found[0], script: found[1], configFile: path.join(dir, config) };
+        } catch { } // an invalid .bconfig shows up in the scripts view
+    }
+}
+
 // arguments go to the process as a list, so odd file names are never read by a shell
-function fileCommand(name, args) {
+function fileCommand(name, args, useScript = false) {
     return vscode.commands.registerCommand(name, async () => {
         const file = await currentFile();
         if (!file) return;
+        const script = useScript && scriptFor(file);
+        if (script) return runScript(script.label, script.script, script.configFile);
         const extra = vscode.workspace.getConfiguration('floral').get('runArguments') ?? [];
         await runTask(`${name.split('.')[1]} ${path.basename(file)}`,
             new vscode.ProcessExecution(compiler(), [file, ...args(file), ...extra], { cwd: path.dirname(file) }));
@@ -400,9 +422,7 @@ function registerBconfigView(context) {
         vscode.commands.registerCommand('floral.refreshScripts', refresh),
         vscode.commands.registerCommand('floral.runScript', element => {
             if (!element?.script) return;
-            // not the user's login shell: that rebuilds PATH and can lose the compiler this window sees
-            const shell = process.platform === 'win32' ? {} : { executable: '/bin/sh', shellArgs: ['-c'], env: process.env };
-            return runTask(element.label, new vscode.ShellExecution(element.script, { cwd: path.dirname(element.configFile), ...shell }));
+            return runScript(element.label, element.script, element.configFile);
         }));
 }
 
@@ -416,7 +436,7 @@ function activate(context) {
         vscode.languages.registerDefinitionProvider(floral, definitions),
         vscode.languages.registerSignatureHelpProvider(floral, signatures, '(', ','),
         vscode.languages.registerDocumentSymbolProvider(floral, outline),
-        fileCommand('floral.runFile', () => ['--run']),
+        fileCommand('floral.runFile', () => ['--run'], true),
         fileCommand('floral.runSanitized', () => ['--run', '--sanitize']),
         fileCommand('floral.buildFile', file => ['-o', file.replace(/\.bud$/, '')]),
         vscode.commands.registerCommand('floral.showCpp', showCpp));

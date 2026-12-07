@@ -16,9 +16,9 @@ Controls:
 
 import "lib" as sdl
 
-const width = 256
-const height = 256
-const scale = 3
+const width = 512
+const height = 512
+const scale = 1
 
 const num_workers = 8
 const rows = height / num_workers
@@ -26,8 +26,8 @@ const rows = height / num_workers
 const steps_per_frame = 12
 
 // only top level code changes these, workers read them
-restricted feed = 0.0545
-restricted kill = 0.062
+shared feed = 0.0545
+shared kill = 0.062
 
 // two copies of each grid. A step reads one pair and writes the other, each worker only its own rows
 unsafe u = genlist<Float>(width * height)
@@ -37,6 +37,9 @@ unsafe v2 = genlist<Float>(width * height)
 unsafe screen = genlist<Byte>(width * height * 3)
 
 def step(unsafe List<Float> from_u, unsafe List<Float> from_v, unsafe List<Float> to_u, unsafe List<Float> to_v, Int first, Int last):
+    // read the shared values once, not for every cell
+    let f = feed
+    let k = kill
     repeat(let y = first, last):
         const row = y * width
         const above = ((y + height - 1) % height) * width
@@ -51,8 +54,8 @@ def step(unsafe List<Float> from_u, unsafe List<Float> from_v, unsafe List<Float
             const spread_a = 0.2 * (from_u[row + left] + from_u[row + right] + from_u[above + x] + from_u[below + x]) + 0.05 * (from_u[above + left] + from_u[above + right] + from_u[below + left] + from_u[below + right]) - a
             const spread_b = 0.2 * (from_v[row + left] + from_v[row + right] + from_v[above + x] + from_v[below + x]) + 0.05 * (from_v[above + left] + from_v[above + right] + from_v[below + left] + from_v[below + right]) - b
             const reaction = a * b * b
-            to_u[i] = a + spread_a - reaction + feed * (1.0 - a)
-            to_v[i] = b + 0.5 * spread_b + reaction - (kill + feed) * b
+            to_u[i] = a + spread_a - reaction + f * (1.0 - a)
+            to_v[i] = b + 0.5 * spread_b + reaction - (k + f) * b
 
 // lives as long as the program: one step for every message, then reports back
 def worker(Int first):

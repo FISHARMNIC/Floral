@@ -141,7 +141,8 @@ export class CSTPrinter {
   }
 
   private visitDeclaration(children: any, inClass = false): ast.Declaration {
-    const kind = children.Let ? 'let' : children.Restricted ? 'restricted' : children.Shared ? 'shared' : children.Unsafe ? 'unsafe' : 'const';
+    if (children.Restricted) throw new DSError(`'restricted' was removed: use 'shared' (lock-free for Int, Float, Bool and Byte) or 'unsafe'`, this.lineOf(children));
+    const kind = children.Let ? 'let' : children.Shared ? 'shared' : children.Unsafe ? 'unsafe' : 'const';
     const name = children.Identifier[0].image;
     const value = children.expression ? this.visitExpression(children.expression[0].children) : undefined;
     const varType = children.type ? this.getType(children.type[0].children) : undefined;
@@ -152,7 +153,7 @@ export class CSTPrinter {
       const ids = children.exposesClause[0].children.Identifier.map((t: any) => t.image);
       exposes = ids.filter((_: string, i: number) => i % 2 === 0).map((op: string, i: number) => ({ op, method: ids[i * 2 + 1] }));
     }
-    return { type: 'Declaration', kind, name, value, varType, line, exposes, ...(children.Restricted && children.Unsafe && { unchecked: true }) };
+    return { type: 'Declaration', kind, name, value, varType, line, exposes };
   }
 
   // `exposes(get: getAge, update: updateAge)` becomes ordinary methods. On a shared field each one runs under the
@@ -161,7 +162,7 @@ export class CSTPrinter {
     const line = field.line;
     const type = field.varType;
     if (!type) throw new DSError(`Field '${field.name}' needs an explicit type to use 'exposes'`, line);
-    const { wrapType: _w, const: _c, restricted: _r, unsafe: _u, ...plain } = type as any;
+    const { wrapType: _w, const: _c, unsafe: _u, ...plain } = type as any;
     const value: DTypes.Type = plain;
     const self: ast.Identifier = { type: 'Identifier', name: field.name, self: true, line };
     const param = (name: string): ast.Identifier => ({ type: 'Identifier', name, line });

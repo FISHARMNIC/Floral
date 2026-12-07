@@ -227,6 +227,50 @@ template <typename T> struct _SharedData {
 
 };
 
+// A shared Int, Float, Bool or Byte needs no lock: reads and writes are atomic, and an update such as `x = x + 1`
+// is a compare-and-swap loop. Same methods as the locked one, so generated code does not change.
+// shortcut: under contention modify() runs fn again, so a call inside the update expression can run more than once;
+// upgrade to the locked version for updates with calls if that shows up
+template <typename T> concept _LockFree = std::is_same_v<T, Integer> || std::is_same_v<T, Float> || std::is_same_v<T, Bool> || std::is_same_v<T, Byte>;
+
+template <typename T> requires _LockFree<T> struct _SharedData<T> {
+    std::atomic<T> value;
+
+    _SharedData() : value(T{}) {}
+    _SharedData(T val) : value(val) {}
+
+    void set(const T &newValue)
+    {
+        Threads::checkAlive();
+        _WriteNotice notice;
+        value.store(newValue);
+    }
+
+    T get() const
+    {
+        Threads::checkAlive();
+        return value.load();
+    }
+
+    template <typename F>
+    void modify(F fn)
+    {
+        Threads::checkAlive();
+        _WriteNotice notice;
+        T old = value.load();
+        while (!value.compare_exchange_weak(old, static_cast<T>(fn(old)))) {}
+    }
+
+    // builtins on a number only read it
+    template <typename F>
+    decltype(auto) with(F fn)
+    {
+        Threads::checkAlive();
+        T current = value.load();
+        return fn(current);
+    }
+};
+
 template <typename T> using _Shared = std::shared_ptr<_SharedData<T>>;
 
 // Shared (wrapped) types

@@ -34,12 +34,12 @@ const turn = 0.3
 const mouse_range = 200.0
 
 // settings: only the main thread writes them, and only while the workers are waiting
-restricted separation = 0.05
-restricted alignment = 0.05
-restricted cohesion = 0.003
-restricted mouse_x = 0.0
-restricted mouse_y = 0.0
-restricted mouse_pull = 0.0
+shared separation = 0.05
+shared alignment = 0.05
+shared cohesion = 0.003
+shared mouse_x = 0.0
+shared mouse_y = 0.0
+shared mouse_pull = 0.0
 
 type Flock = {List<Float> x, List<Float> y, List<Float> vx, List<Float> vy}
 

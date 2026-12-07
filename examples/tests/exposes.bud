@@ -9,7 +9,7 @@ class Dog:
         pushFront: addFirstPlace,
     )
     const String kind = "dog" exposes(get: getKind)
-    restricted Int legs = 4 exposes(get: getLegs)  // atomic, so its get cannot tear
+    shared Int legs = 4 exposes(get: getLegs)  // lock-free, so its get cannot tear
 
     def constructor(Int myAge):
         age = myAge

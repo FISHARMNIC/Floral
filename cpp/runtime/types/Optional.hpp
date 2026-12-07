@@ -26,9 +26,10 @@ struct Optional {
     bool hasValue() const { return ptr != nullptr; }
 
     // x! in Bud: a reference, so x!.push(1) changes the value inside
-    T &get(const std::string &name = "value") const
+    // name: the variable in `name!`, a C string from the generator. Turned into text only when it throws
+    template <typename N = const char *> T &get(const N &name = "value") const
     {
-        if (!ptr) throw std::runtime_error(name + "! on an empty Optional");
+        if (!ptr) throw std::runtime_error(std::string(name) + "! on an empty Optional");
         return *ptr;
     }
 

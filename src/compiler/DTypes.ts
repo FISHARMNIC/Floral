@@ -36,7 +36,7 @@ export namespace DTypes {
 
     // wrapped: true means this value requires ->get() to read
     // typeParam: a generic class's type parameter. typeArgs/retype: how to rebuild a generic type with other arguments
-    export type Type = TypeBase & { wrapType?: undefined | "shared" | "local", pureCppClass?: boolean, const?: boolean, restricted?: boolean, unsafe?: boolean, autoCasts?: Type[], typeParam?: TypeParam, typeArgs?: Type[], retype?: (args: Type[]) => Type };
+    export type Type = TypeBase & { wrapType?: undefined | "shared" | "local", pureCppClass?: boolean, const?: boolean, unsafe?: boolean, autoCasts?: Type[], typeParam?: TypeParam, typeArgs?: Type[], retype?: (args: Type[]) => Type };
 
     // needsNonClass: some generic declares `shared T x` without a value, which a class object cannot fill
     export type TypeParam = { name: string, pack: boolean, needsNonClass?: boolean };
@@ -638,8 +638,8 @@ export namespace DTypes {
         } else {
             return type;
         }
-        const { wrapType, const: isConst, restricted } = type;
-        return { ...result, ...(wrapType && { wrapType }), ...(isConst && { const: isConst }), ...(restricted && { restricted }) };
+        const { wrapType, const: isConst } = type;
+        return { ...result, ...(wrapType && { wrapType }), ...(isConst && { const: isConst }) };
     }
 
     // a variadic parameter expands to all of its arguments

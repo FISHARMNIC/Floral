@@ -1,0 +1,6 @@
+// 'restricted' was removed, it now gives an error that names 'shared' and 'unsafe'
+restricted Int x = 1
+
+/*
+@@@FAILS@@@
+*/

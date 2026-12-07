@@ -22,10 +22,10 @@ Runs pretty smooth on my macbook air - no lag
 import "lib" as sdl
 
 // start options
-restricted iters = 50
-restricted start_re = -2.0
-restricted start_im = -1.5
-restricted zoom = 3.0
+shared iters = 50
+shared start_re = -2.0
+shared start_im = -1.5
+shared zoom = 3.0
 
 // render size
 const out_width = 512
@@ -46,7 +46,8 @@ unsafe fullImage = sdl.ImageFrame{pixels: pixels, width: out_width, height: out_
 def compute_point(Float x, Float y) -> Int:
     const start = complex(x, y)
     let z = complex(0.0 , 0.0)
-    repeat(let i = 0, iters):
+    let n = iters   // read the shared value once, not on every step
+    repeat(let i = 0, n):
         z = z * z + start
         // for burning ship
         // const ship = complex(math.abs(z.real()), math.abs(z.imag()))

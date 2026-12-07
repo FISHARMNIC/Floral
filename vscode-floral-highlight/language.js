@@ -87,7 +87,7 @@ const THREAD = {
     'thread.children': table(['pending() -> Int|Spawned threads still running.']),
 };
 
-const KEYWORDS = 'let const shared restricted unsafe def function return if elif else while repeat break continue try catch spawn await lambda type class import export as declare end true false this exposes'.split(' ');
+const KEYWORDS = 'let const shared unsafe def function return if elif else while repeat break continue try catch spawn await lambda type class import export as declare end true false this exposes'.split(' ');
 const TYPES = 'Int Integer Float String Bool Byte Complex None List Handler Future Signal Function TimeoutResponse Optional'.split(' ');
 
 // Blanks comments and string contents, keeping every column; `${...}` stays code
@@ -138,7 +138,7 @@ function splitArgs(text) {
 
 // The base name used to look methods up: `shared List<Int>` -> List
 function baseType(type) {
-    const base = type?.replace(/^(?:(?:shared|const|unsafe|restricted)\s+|\$)+/, '').replace(/<.*/, '').trim();
+    const base = type?.replace(/^(?:(?:shared|const|unsafe)\s+|\$)+/, '').replace(/<.*/, '').trim();
     return base === 'Integer' || base === 'Byte' ? 'Int' : base;
 }
 
@@ -155,7 +155,7 @@ function inferType(value = '') {
 }
 
 const DEF = /^(\s*)(?:export\s+)?(?:declare\s+)?(?:local\s+)?(def|function|class|type|struct)\s+([A-Za-z_]\w*)/;
-const VARIABLE = /^\s*(?:export\s+)?(?:declare\s+)?(?:(?:let|const|shared|restricted|unsafe)\s+)+(?:(\$?(?:\w+\.)?[A-Z]\w*(?:<.*>)?\??)\s+)?([A-Za-z_]\w*)\s*(?:=\s*(.*))?;?\s*$/;
+const VARIABLE = /^\s*(?:export\s+)?(?:declare\s+)?(?:(?:let|const|shared|unsafe)\s+)+(?:(\$?(?:\w+\.)?[A-Z]\w*(?:<.*>)?\??)\s+)?([A-Za-z_]\w*)\s*(?:=\s*(.*))?;?\s*$/;
 
 // Every declaration in a file. `scope` is the [first, last] line it is visible in, undefined for globals
 function parseSymbols(text) {

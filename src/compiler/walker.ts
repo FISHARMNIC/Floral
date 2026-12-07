@@ -43,18 +43,6 @@ function localClassIn(type: DTypes.Type, seen = new Set<DTypes.Type | string>())
     }
 }
 
-// A restricted Int, Float, Bool or Byte is a Daisy::Atomic (cpp/runtime/types/Atomic.hpp), read with .load()
-const ATOMIC_PRIMITIVES: string[] = [DTypes.Primitive.Integer, DTypes.Primitive.Float, DTypes.Primitive.Bool, DTypes.Primitive.Byte];
-function isAtomic(type: DTypes.Type): boolean {
-    return !!type.restricted && !type.wrapType && DTypes.isPrimitive(type) && ATOMIC_PRIMITIVES.includes(type.type);
-}
-// the declaration of `name` in generated code, with its C++ type swapped for Daisy::Atomic
-function atomize(code: string, type: DTypes.Type, name: string): string {
-    if (!isAtomic(type)) return code;
-    const cpp = DTypes.toCpp({ ...type, restricted: false });
-    return code.replace(new RegExp(`^(export )?(?:auto|${cpp.replace(/[:]/g, "\\$&")}) ${name}\\b`, "m"), `$1Daisy::Atomic<${cpp}> ${name}`);
-}
-
 // A function made by a call on or with a local object may use that object, so it keeps the local mark
 function markLocalResult(result: DTypes.TypedValue, func: DTypes.Function, args: DTypes.TypedValue[]): DTypes.TypedValue {
     if (!DTypes.isFunction(result.type) || !(func.local || args.some(a => a && localClassIn(a.type)))) return result;
@@ -70,7 +58,6 @@ function rejectSharedLocal(type: DTypes.Type) {
 function typeWithoutValue(kind: ast.Declaration['kind'], varType: DTypes.Type): DTypes.Type {
     switch (kind) {
         case 'const': return { ...varType, const: true };
-        case 'restricted': return { ...varType, restricted: true };
         case 'unsafe': return asUnsafe(varType);
         case 'shared':
             if (varType.wrapType === "shared") throw new DSError(`'${StringifyType(varType)}' is already a shared type, remove the 'shared' qualifier`);
@@ -116,12 +103,12 @@ function typeWithValue(kind: ast.Declaration['kind'], varType: DTypes.Type | und
         rejectSharedOptional(base);
         return { ...base, wrapType: "shared" };
     }
-    // let / restricted / unsafe: an inferred shared value becomes a plain local value
-    const inferred: DTypes.Type = varType ?? { ...valueType, const: false, restricted: false, unsafe: false };
+    // let / unsafe: an inferred shared value becomes a plain local value
+    const inferred: DTypes.Type = varType ?? { ...valueType, const: false, unsafe: false };
     const raw: DTypes.Type = !varType && inferred.wrapType === "shared" ? { ...inferred, wrapType: undefined } : inferred;
     const base = asLocal(raw);
     if (kind === 'unsafe') return asUnsafe(base);
-    return kind === 'restricted' ? { ...base, restricted: true } : base;
+    return base;
 }
 
 // an existing value, not one made by the expression: `a`, `a.b`, `a[0]`, `a!`
@@ -151,16 +138,16 @@ function checkNotMain(name: string) {
     if (name === "main") throw new DSError(`'main' is reserved for the program's entry point (top level code), choose another name`);
 }
 
-// A list, struct or optional reached through a const, restricted or unsafe value is that too
+// A list, struct or optional reached through a const or unsafe value is that too
 function inherit(parent: DTypes.Type, child: DTypes.Type): DTypes.Type {
     if (!(DTypes.isList(child) || DTypes.isStruct(child) || DTypes.isOptional(child))) return child;
-    const { const: _const, restricted, unsafe } = parent;
-    return _const || restricted || unsafe ? { ...child, ...(_const && { const: true }), ...(restricted && { restricted }), ...(unsafe && { unsafe }) } : child;
+    const { const: _const, unsafe } = parent;
+    return _const || unsafe ? { ...child, ...(_const && { const: true }), ...(unsafe && { unsafe }) } : child;
 }
 
 // The type a parameter or inferred return type takes from a value
 function valueType(type: DTypes.Type): DTypes.Type {
-    const { wrapType, const: _const, restricted, unsafe, ...rest } = type;
+    const { wrapType, const: _const, unsafe, ...rest } = type;
     const plain = rest as DTypes.Type;
     if (!DTypes.isFunction(plain)) return plain;
     // only the signature: a named function's C++ name must not follow the value around
@@ -434,17 +421,11 @@ export class Walker {
         if (!this.currentClass || this.currentClass.local || !method || method.name === "constructor" || this.inExposed) return;
         if (target.type !== 'Identifier' || !this.scope.variable_isField(target.name, target.self)) return;
         const type = this.scope.variable_find(target.name, target.self);
-        if (type.wrapType === "shared" || type.const || type.restricted || type.unsafe) return;
-        const options = isNested(type) ? "'shared', 'restricted', or 'unsafe'" : "'shared' or 'restricted'";
+        if (type.wrapType === "shared" || type.const || type.unsafe) return;
+        const options = isNested(type) ? "'shared' or 'unsafe'" : "'shared'";
         DSWarn(`method '${method.name}' changes unshared field '${target.name}', consider using ${options} for thread safety`);
     }
 
-    // restricted data is only written by top level code, or by its class's methods (see visitIdentifier)
-    private checkRestricted(type: DTypes.Type, what: string) {
-        if (type.restricted && (this.scope.findParentScope(ScopeType.Function) || this.scope.findParentScope(ScopeType.Lambda))) {
-            throw new DSError(`Cannot modify restricted ${what} inside a function, declare it with 'unsafe' to allow that`);
-        }
-    }
 
     private functionParams(node: ast.FunctionDef, template = false): DTypes.TypedValue[] {
         session.lineNumberStack.enter(node.line!);
@@ -479,11 +460,11 @@ export class Walker {
     private aliases = new Map<string, string>();
 
     // Inside a thread `let b = x` and `b = x` refer to x's list or struct. They copy where a reference would get
-    // around a keyword or reach another thread: const and restricted values (the generator copies shared ones),
+    // around a keyword or reach another thread: const values (the generator copies shared ones),
     // and plain fields of a class that is not local, read or written
     private assigned(source: ast.Expression, value: DTypes.TypedValue, name?: string, target?: ast.Expression): DTypes.TypedValue {
         if (!isNested(value.type)) return value;
-        if (value.type.const || value.type.restricted) return Isolate(value);
+        if (value.type.const) return Isolate(value);
         if (!isPlace(source)) return value;
         if (this.inObjectField(source) || (target && this.inObjectField(target))) return Isolate(value);
         const root = placeRoot(source);
@@ -546,7 +527,6 @@ export class Walker {
         if (!cls.typeParams) this.scope.function_mark(node.name, { name: node.name, cname: `${cls.name}::_Daisy_new`, params: ctor?.params ?? [], returnType: node.classType });
         this.currentClass = cls;
         this.constructorConsts = new Set();
-        this.uncheckedFields = new Set(node.fields.filter(f => f.unchecked).map(f => f.name));
         this.scope.enter(ScopeType.Class);
 
         let members = "";
@@ -589,14 +569,11 @@ export class Walker {
         let code = this.visit(node).name;
         // the constructor assigns it once, Daisy keeps it const everywhere else
         if (setByConstructor) code = code.replace(/^const /, "");
-        // A `let` field races through any exposed write (an exposed get only through a method's write, which warns
-        // already). A restricted one is atomic or warned about in warnRestricted, so only update and push can lose a change
+        // A `let` field races through any exposed write (an exposed get only through a method's write, which warns already)
         const writes = node.exposes?.some(e => e.op !== 'get');
         const fieldLocal = !this.currentClass?.local && localClassIn(this.scope.variable_find(node.name));
         if (fieldLocal) throw new DSError(`Field '${node.name}' holds ${fieldLocal}, so class '${sourceName(this.currentClass!.name)}' must be local too`);
-        const readsAndWrites = node.exposes?.some(e => e.op !== 'get' && e.op !== 'set');
-        const races = node.kind === 'let' ? writes : node.kind === 'restricted' && isAtomic(this.scope.variable_find(node.name)) && readsAndWrites;
-        if (node.exposes && races && !this.currentClass?.local && !node.unchecked && node.varType?.wrapType !== 'shared') {
+        if (node.exposes && node.kind === 'let' && writes && !this.currentClass?.local && node.varType?.wrapType !== 'shared') {
             DSWarn(`field '${node.name}' is not shared, so the methods it exposes can race with other threads, declare it shared`);
         }
         const cppType = DTypes.toCpp(this.scope.variable_find(node.name));
@@ -736,12 +713,11 @@ export class Walker {
             // `{}` would leave the handle of a shared value null
             const isHandle = type.wrapType === "shared" && (DTypes.isPrimitive(type) || DTypes.isList(type) || DTypes.isStruct(type));
             const init = isHandle ? `Daisy::defaultShared<${cppType}>()` : "{}";
-            this.warnRestricted(node, type, atTopLevel);
             if (atTopLevel) {
-                this.globalCode += atomize(`export ${cppType} ${cname} = ${init};\n`, type, cname);
+                this.globalCode += `export ${cppType} ${cname} = ${init};\n`;
                 return TypeString(type, "");
             }
-            return TypeString(type, atomize(`${cppType} ${cname} = ${init};\n`, type, cname));
+            return TypeString(type, `${cppType} ${cname} = ${init};\n`);
         }
 
         // `let List<Int> a = []` takes its item type from the declaration
@@ -774,16 +750,15 @@ export class Walker {
         this.scope.variable_mark({ name: node.name, type }, atTopLevel, cname);
         this.assignHint(node.name, node.value, value, type, true, node.kind);
 
-        this.warnRestricted(node, type, atTopLevel);
         if (atTopLevel) {
             const result = Generator.Variables.declareGlobal(cname, value, type, type.const && isLiteral(node.value));
             if (result) {
-                this.globalCode += atomize(result.forward, type, cname);
+                this.globalCode += result.forward;
                 return TypeString(type, result.assign);
             }
         }
 
-        return TypeString(type, atomize(Generator.Variables.create(cname, value, type).name, type, cname));
+        return TypeString(type, Generator.Variables.create(cname, value, type).name);
     }
 
     // The C++ name of a new variable: `auto x = x + 1` in an inner scope would read itself instead of the outer x
@@ -909,7 +884,8 @@ export class Walker {
     }
 
     visitIdentifier(node: ast.Identifier): DTypes.TypedValue {
-        const fnType = node.self ? undefined : this.scope.function_findType(node.name);
+        // a variable in scope wins over a function or builtin of the same name, like `shared T copy = last`
+        const fnType = node.self || this.scope.variable_exists(node.name) ? undefined : this.scope.function_findType(node.name);
         if (fnType && DTypes.isFunction(fnType)) {
             if (fnType.type.params.some(p => p.type.unsafe)) throw new DSError(`'${node.name}' has unsafe parameters, so it cannot be used as a value, only called`);
             if (fnType.type.instantiate) throw new DSError(`'${node.name}' has untyped parameters, so it cannot be used as a value, wrap it in a lambda with typed parameters`);
@@ -926,7 +902,7 @@ export class Walker {
             const type = this.scope.variable_find(node.name, true);
             this.fieldUses++;
             const name = this.scope.variable_cname(node.name, true);
-            return { name: isAtomic(type) ? `${name}.load()` : name, type: type.restricted ? { ...type, restricted: false } : type };
+            return { name, type };
         }
         // `this` is still an ordinary name, as in `def f(Int this)`; alone and undeclared it is a mistake
         if (node.name === cppName("this") && !this.scope.variable_exists(node.name)) throw new DSError(`'this' must be followed by a field or method, like this.name`);
@@ -940,13 +916,10 @@ export class Walker {
         }
         const captured = this.scope.variable_isCopied(node.name) || (this.scope.findParentScope(ScopeType.Lambda) && this.scope.variable_resolvesFromGlobal(node.name));
         if (local && captured) this.localCaptures++;
-        if (deferred && !local && this.scope.variable_resolvesFromGlobal(node.name) && type.wrapType != "shared" && !type.const && !type.restricted && !type.unsafe) {
-            DSWarn(`function or lambda accesses unshared global variable '${node.name}', consider using 'shared', 'const', or 'restricted' for thread safety`);
+        if (deferred && !local && this.scope.variable_resolvesFromGlobal(node.name) && type.wrapType != "shared" && !type.const && !type.unsafe) {
+            DSWarn(`function or lambda accesses unshared global variable '${node.name}', consider using 'shared' or 'const' for thread safety`);
         }
-        // a class's own methods may write its restricted fields
-        const ownField = type.restricted && this.scope.variable_isField(node.name);
-        const name = this.scope.variable_cname(node.name);
-        return { name: isAtomic(type) ? `${name}.load()` : name, type: ownField ? { ...type, restricted: false } : type };
+        return { name: this.scope.variable_cname(node.name), type };
     }
 
     private parentMethod(name: string): DTypes.Function {
@@ -998,7 +971,6 @@ export class Walker {
                 }
                 let methodDef = { ...pm[node.method] };
                 checkConstReceiver(object, methodDef);
-                if (methodDef.mutates) this.checkRestricted(object.type, `list with '${node.method}'`);
                 if (methodDef.mutates) this.warnFieldWrite(node.object);
                 // callbacks are handed the nested items themselves, so a const list gives them a copy
                 const hasCallback = args.some(a => DTypes.isFunction(a.type));
@@ -1077,6 +1049,10 @@ export class Walker {
 
         CheckArgumentTypes(args, methodDef.params, node.method);
 
+        // `x!` names x for its error message: a plain C string, no String is built on every read
+        if (DTypes.isOptional(object.type) && node.method === 'get' && node.args[0]?.type === 'StringLiteral') {
+            args[0] = { ...args[0], name: JSON.stringify(node.args[0].value) };
+        }
         const result = Generator.Expressions.methodCall(object, methodDef, args, methodDef);
         // x! of a const T? is const too
         return DTypes.isOptional(object.type) ? { ...result, type: inherit(object.type, result.type) } : result;
@@ -1356,7 +1332,6 @@ export class Walker {
             const methodDef = pm?.[node.method];
             if (!methodDef) throw new DSError(`Pseudomethod '${node.method}' not found on '${StringifyType(object.type)}'`);
             checkConstReceiver(object, methodDef);
-            if (methodDef.mutates) this.checkRestricted(object.type, `list with '${node.method}'`);
             if (methodDef.mutates) this.warnFieldWrite(node.object);
             return { func: methodDef, args: [object, ...args] };
         }
@@ -1425,7 +1400,7 @@ export class Walker {
         let objectType = rawObject.type;
         if (DTypes.isStruct(objectType) && Object.keys(objectType.type.properties).length === 0) {
             const fresh = DTypes.resolve(objectType.type.name);
-            objectType = { ...fresh, wrapType: objectType.wrapType, const: objectType.const, restricted: objectType.restricted, unsafe: objectType.unsafe };
+            objectType = { ...fresh, wrapType: objectType.wrapType, const: objectType.const, unsafe: objectType.unsafe };
         }
         const object = { ...rawObject, type: objectType };
 
@@ -1444,7 +1419,6 @@ export class Walker {
         // A module's variables are C++ globals, not members
         if (DTypes.isClass(object.type) && object.type.type.globals && !setterValue) return TypeString(found, object.type.type.globals[field]);
 
-        if (setterValue) this.checkRestricted(object.type, `field '${field}'`);
         if (setterValue && object.type.const) {
             throw new DSError(`Cannot mutate field '${field}' of const '${object.name}'`);
         }
@@ -1471,7 +1445,6 @@ export class Walker {
 
         const itemType = object.type.type.itemType;
 
-        if (setterValue) this.checkRestricted(object.type, "list element");
         if (setterValue && object.type.const) {
             throw new DSError(`Cannot assign to an element of const '${object.name.replaceAll('.get()', '')}'`);
         }
@@ -1536,9 +1509,6 @@ export class Walker {
         if (varType.const && !this.setsConstField(targetName, self)) {
             throw new DSError(`Cannot modify constant '${targetName}'`);
         }
-        if (varType.restricted && this.scope.findParentScope(ScopeType.Function) && !this.scope.variable_isField(targetName, self)) {
-            throw new DSError(`Cannot modify restricted variable '${targetName}' inside a function`);
-        }
 
         if (this.unsafeParams.has(varType)) throw new DSError(`Cannot reassign unsafe parameter '${targetName}', change its items or fields instead`);
 
@@ -1547,7 +1517,6 @@ export class Walker {
             throw new DSError(`Cannot assign to '${targetName}' inside this lambda, it captures a copy. Declare '${targetName}' as shared`);
         }
         if (this.scope.variable_isField(targetName, self)) this.fieldUses++;
-        if (varType.restricted) this.warnRestrictedUpdate(targetName, self, node.value);
 
         value = Widen(value, varType);
         if (!CompareTypes(value.type, varType)) {
@@ -1604,26 +1573,6 @@ export class Walker {
     private currentClass?: DTypes.Class;
     // visiting a method made by `exposes`
     private inExposed = false;
-    // fields declared `unsafe restricted`, which never warn
-    private uncheckedFields = new Set<string>();
-
-    // A restricted String, List, struct or object is several words: a reader on another thread can see it half
-    // replaced. Globals (any function can be spawned) and fields of classes that are not local
-    private warnRestricted(node: ast.Declaration, type: DTypes.Type, atTopLevel: boolean) {
-        if (!type.restricted || isAtomic(type) || node.unchecked) return;
-        const field = this.scope.findParentScope()?.type === ScopeType.Class;
-        if (!atTopLevel && !(field && !this.currentClass?.local)) return;
-        DSWarn(`'${node.name}' is restricted, but a ${StringifyType(type)} is not atomic, so another thread can read it while it is being written. Use 'shared', or 'unsafe restricted' if that is intended`);
-    }
-
-    // `x = x + 1` in a method: two threads calling methods on the same object can both read before either writes
-    private warnRestrictedUpdate(name: string, self: boolean | undefined, value: ast.Expression) {
-        const method = this.scope.findParentScope(ScopeType.Function)?.info;
-        if (!this.currentClass || this.currentClass.local || !method || method.name === "constructor" || this.inExposed) return;
-        if (!this.scope.variable_isField(name, self) || this.uncheckedFields.has(name)) return;
-        if (!new RegExp(`"type":"Identifier","name":"${name}"`).test(JSON.stringify(value))) return;
-        DSWarn(`method '${method.name}' reads and writes restricted field '${name}', two threads calling it at once can lose a change. Use 'shared', 'local class', or 'unsafe restricted' if that is intended`);
-    }
 
         // reads of local objects from outside the lambda being visited, see visitLambdaExpr
     private localCaptures = 0;

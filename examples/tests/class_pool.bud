@@ -7,7 +7,7 @@ class Pool:
     let workerCount = 0
     let List<Handler<None>> handlers = []
 
-    restricted kill = false
+    shared kill = false
 
     def __worker:
         while(true):

@@ -23,7 +23,6 @@
 #include "../types/Shared.hpp"
 #include "../types/Local.hpp"
 #include "../types/Optional.hpp"
-#include "../types/Atomic.hpp"
 #include <sstream>
 
 namespace Daisy {
@@ -88,12 +87,6 @@ struct _toString {
     template<typename T>
     String operator()(const Optional<T>& v) const {
         return v.hasValue() ? (*this)(v.get()) : "None";
-    }
-
-    // reads are `.load()` already, this is for one reached another way, like an imported global
-    template<typename T>
-    String operator()(const Atomic<T>& v) const {
-        return (*this)(v.load());
     }
 
     // class objects, see Generator.Types.createClass: their own `toString` method if they have one

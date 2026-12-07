@@ -8,7 +8,7 @@ import { parse } from 'ts-command-line-args';
 import ora from 'ora';
 
 import { Walker } from './compiler/walker';
-import { BLUE, DSError, GREEN, RED, RESET } from './compiler/DSError';
+import { BLUE, DSError, GREEN, RED, RESET, YELLOW } from './compiler/DSError';
 import { DaisyParser } from './parser';
 import { addEnds } from './parser/indent';
 import { session } from './compiler/context';
@@ -52,12 +52,32 @@ if (!session.inputFileStack.getActive() || (!shouldSave && !shouldRun && !should
 }
 
 // Apple's clang cannot build the generated modules, and shells that skip ~/.zshrc find it first
+// one line typed at the terminal, read synchronously: the build below waits for the answer
+function askLine(question: string): string {
+    process.stdout.write(question);
+    const byte = Buffer.alloc(1);
+    let line = "";
+    while (true) {
+        let n: number;
+        try { n = fs.readSync(0, byte, 0, 1, null); }
+        catch (e: any) { if (e.code === 'EAGAIN') continue; throw e; }
+        if (n === 0 || byte[0] === 10) return line.trim();
+        line += String.fromCharCode(byte[0]);
+    }
+}
+
 function findClang(): string {
     const homebrew = ['/opt/homebrew/opt/llvm/bin/clang++', '/usr/local/opt/llvm/bin/clang++'].find(p => fs.existsSync(p));
     return homebrew && spawnSync('clang++', ['--version'], { encoding: 'utf8' }).stdout?.startsWith('Apple') ? homebrew : 'clang++';
 }
 
 const PACKAGE_ROOT = path.join(__dirname, '..');
+
+// `--generate` output is formatted with the repo's .clang-format, wherever bud runs. Skipped if clang-format is missing
+function formatCpp(file: string) {
+    const tool = ['/opt/homebrew/opt/llvm/bin/clang-format', '/usr/local/opt/llvm/bin/clang-format'].find(p => fs.existsSync(p)) ?? 'clang-format';
+    spawnSync(tool, ['-i', `-style=file:${path.join(PACKAGE_ROOT, '.clang-format')}`, file]);
+}
 const RUNTIME_HPP = path.join(PACKAGE_ROOT, 'cpp', 'runtime', 'runtime.hpp');
 const UTIL_CPP = path.join(PACKAGE_ROOT, 'cpp', 'runtime', 'util.cpp');
 
@@ -162,8 +182,20 @@ const cppFile = path.join(buildDir, `${baseName}.cppm`);
 fs.writeFileSync(cppFile, cppCode);
 
 if (shouldGenerate) {
-    const localCpp = path.join(process.cwd(), 'generated.cppm');
+    let localCpp = path.join(process.cwd(), 'generated.cppm');
+    // asks before replacing a file. Without a terminal to ask (the extension, scripts, tests) it keeps the old one:
+    // generated-2.cppm, generated-3.cppm...
+    while (fs.existsSync(localCpp)) {
+        if (!process.stdin.isTTY) {
+            for (let n = 2; fs.existsSync(localCpp); n++) localCpp = path.join(process.cwd(), `generated-${n}.cppm`);
+            break;
+        }
+        const answer = askLine(`${YELLOW}${path.basename(localCpp)} exists. Type y/yes to replace it, or a new file name: ${RESET}`);
+        if (/^y(es)?$/i.test(answer)) break;
+        if (answer) localCpp = path.resolve(answer);
+    }
     fs.writeFileSync(localCpp, cppCode);
+    formatCpp(localCpp);
     console.log(`${BLUE}Generated C++: ${localCpp}${RESET}`);
 }
 
