@@ -61,21 +61,21 @@ function typeWithoutValue(kind: ast.Declaration['kind'], varType: DTypes.Type): 
         case 'unsafe': return asUnsafe(varType);
         case 'shared':
             if (varType.wrapType === "shared") throw new DSError(`'${StringifyType(varType)}' is already a shared type, remove the 'shared' qualifier`);
-            rejectSharedOptional(varType);
             rejectSharedLocal({ ...varType, wrapType: "shared" });
             return { ...varType, wrapType: "shared" };
         default: return varType;
     }
 }
 
+// whether `body` assigns `name` itself (`name = ...`), anywhere inside
+function assigns(body: ast.Statement[], name: string): boolean {
+    const assigned = new RegExp(`"type":"AssignmentExpr","target":\\{"type":"Identifier","name":"${name}"`);
+    return assigned.test(JSON.stringify(body, (k, v) => k === 'classType' || k === 'varType' ? undefined : v));
+}
+
 // a class object, or a T? holding one: copying it still reaches the same object (deepCopy keeps objects)
 function holdsObject(type: DTypes.Type): boolean {
     return DTypes.isUserClass(type) || (DTypes.isOptional(type) && DTypes.isUserClass(type.typeArgs![0]));
-}
-
-// shortcut: x? and x! on a shared Optional would need its lock, add that if threads need to share one
-function rejectSharedOptional(type: DTypes.Type) {
-    if (DTypes.isOptional(type)) throw new DSError(`Optional values cannot be shared yet, use a plain '${StringifyType(type)}'`);
 }
 
 // A list or struct variable holds a local handle
@@ -100,7 +100,6 @@ function typeWithValue(kind: ast.Declaration['kind'], varType: DTypes.Type | und
     if (kind === 'shared') {
         const base = varType ?? { ...valueType, const: false };
         if (base.wrapType === "shared") throw new DSError(`'${StringifyType(base)}' is already a shared type, remove the 'shared' qualifier`);
-        rejectSharedOptional(base);
         return { ...base, wrapType: "shared" };
     }
     // let / unsafe: an inferred shared value becomes a plain local value
@@ -120,6 +119,14 @@ function isPlace(e: ast.Expression): boolean {
 function placeRoot(e: ast.Expression): ast.Expression {
     while (e.type === 'FieldAccess' || e.type === 'IndexAccess' || (e.type === 'MethodCall' && e.method === 'get')) e = e.object;
     return e;
+}
+
+// where a shared value was read, for the read-then-write warning
+type Source = { name: string; line: number };
+
+// a shared Int, Float, Bool or Byte is an atomic, not a locked value (see _LockFree in Shared.hpp)
+function isLockFree(t: DTypes.Type): boolean {
+    return DTypes.isPrimitive(t) && [DTypes.Primitive.Integer, DTypes.Primitive.Float, DTypes.Primitive.Bool, DTypes.Primitive.Byte].includes(t.type);
 }
 
 // a list or struct parameter without 'shared', 'const' or 'unsafe' is copied on every call
@@ -246,17 +253,18 @@ export class Walker {
         switch (node.type) {
             case 'Program': return this.visitProgram(node);
             case 'FunctionDef': return this.visitFunctionDef(node);
-            case 'Declaration': return this.visitDeclaration(node);
+            case 'Declaration': return this.checkedStep(() => this.visitDeclaration(node));
             case 'ReturnStatement': return this.visitReturnStatement(node);
             case 'TypeDef': return this.visitTypeDef(node);
             case 'ClassDef': return this.visitClassDef(node);
             case 'WhileStatement': return this.visitWhileStatement(node);
+            case 'LockStatement': return this.visitLockStatement(node);
             case 'RepeatStatement': return this.visitRepeatStatement(node);
             case 'IfStatement': return this.visitIfStatement(node);
             case 'TryStatement': return this.visitTryStatement(node);
             case 'BreakStatement': return TypeString(NONE, "break;\n");
             case 'ContinueStatement': return TypeString(NONE, "continue;\n");
-            case 'ExpressionStatement': return Generator.Statements.expressionStatement(this.visit(node.expression));
+            case 'ExpressionStatement': return this.checkedStep(() => Generator.Statements.expressionStatement(this.visit(node.expression)));
             case 'Identifier': return this.visitIdentifier(node);
             case 'IntegerLiteral': return Generator.Expressions.integerLiteral(node.value);
             case 'StringLiteral': return Generator.Expressions.stringLiteral(node.value);
@@ -323,7 +331,15 @@ export class Walker {
                 this.executableCode += result.name;
             }
         }
+        for (const w of this.topLevelSteps) {
+            if (this.writtenInFunctions.has(w.cname)) this.atLine(w.line, () => DSWarn(w.message));
+        }
         return noneValue();
+    }
+
+    private atLine(line: number, fn: () => void) {
+        session.lineNumberStack.enter(line);
+        try { fn(); } finally { session.lineNumberStack.exit(); }
     }
 
     visitFunctionDef(node: ast.FunctionDef): DTypes.TypedValue {
@@ -410,6 +426,101 @@ export class Walker {
 
     // set while a template instance is compiled
     private checking = false;
+    // names the C++ holders of `if (let n = x):`
+    private optionalCount = 0;
+
+    // Read-then-write across statements of a shared value (see checkedStep). Per function body:
+    // every variable read, in order; the shared values each local's value came from; the shared values read
+    // by the conditions of the enclosing if/while; and the values held by an enclosing `lock(x):`
+    private reads: { cname: string; shared?: Source }[] = [];
+    private writes: { cname: string; name: string; lockFree: boolean }[] = [];
+    private taint = new Map<string, Map<string, Source>>();
+    private guards: Map<string, Source>[] = [];
+    private locked = new Set<string>();
+    private lockCount = 0;
+    private warnedSteps = new Set<string>();
+    // shared values written inside a function or lambda. Top level code runs only on the main thread, so a global
+    // no function writes has one writer: its read-then-write steps cannot race, and their warnings are dropped at the end
+    // shortcut: an importing module writing an exported shared global is not seen
+    private writtenInFunctions = new Set<string>();
+    private topLevelSteps: { cname: string; line: number; message: string }[] = [];
+
+    private inFunction(): boolean {
+        return !!(this.scope.findParentScope(ScopeType.Function) || this.scope.findParentScope(ScopeType.Lambda));
+    }
+
+    private flowState() {
+        return { reads: this.reads, writes: this.writes, taint: this.taint, guards: this.guards, locked: this.locked };
+    }
+    private setFlowState(state: ReturnType<Walker['flowState']>) {
+        ({ reads: this.reads, writes: this.writes, taint: this.taint, guards: this.guards, locked: this.locked } = state);
+    }
+    private freshFlow(keepLocks = false) {
+        this.setFlowState({ reads: [], writes: [], taint: new Map(), guards: [], locked: keepLocks ? this.locked : new Set() });
+    }
+
+    private noteRead(cname: string, name: string, type: DTypes.Type) {
+        this.reads.push({ cname, shared: type.wrapType === "shared" ? { name, line: session.lineNumberStack.getActive() } : undefined });
+    }
+
+    // the shared values the reads since `start` came from: through locals, and with `direct` also read themselves
+    private flow(start: number, direct: boolean): Map<string, Source> {
+        const out = new Map<string, Source>();
+        for (const r of this.reads.slice(start)) {
+            const from = r.shared ? (direct ? [[r.cname, r.shared] as const] : []) : this.taint.get(r.cname) ?? [];
+            for (const [k, v] of from) if (!out.has(k)) out.set(k, v);
+        }
+        return out;
+    }
+
+    // A statement that changes a shared value using what an earlier statement read from it, through a local or
+    // an if/while condition: another thread can change the value in between. A read in the statement itself is fine,
+    // `x = f(x)` is one locked update.
+    // shortcut: follows locals and conditions only, not values passed through functions, fields or loop iterations
+    private checkedStep(visit: () => DTypes.TypedValue): DTypes.TypedValue {
+        const reads = this.reads.length, writes = this.writes.length;
+        const result = visit();
+        const sources = this.flow(reads, false);
+        for (const g of this.guards) for (const [k, v] of g) if (!sources.has(k)) sources.set(k, v);
+        for (const w of this.writes.slice(writes)) {
+            const read = sources.get(w.cname);
+            const line = session.lineNumberStack.getActive();
+            if (!read || this.locked.has(w.cname) || this.warnedSteps.has(`${w.cname}:${line}`)) continue;
+            this.warnedSteps.add(`${w.cname}:${line}`);
+            const fix = w.lockFree ? "" : `, or put both in 'lock(${w.name}):'`;
+            const message = `'${w.name}' is read on line ${read.line} and changed here in a separate step: another thread can change it in between. Write it as one statement${fix}`;
+            if (this.inFunction()) DSWarn(message);
+            else this.topLevelSteps.push({ cname: w.cname, line, message });
+        }
+        return result;
+    }
+
+    // `lock(x):` holds x's lock until the block ends, also through return, break and errors
+    // shortcut: no lock ordering check, two threads taking two locks in opposite orders deadlock
+    visitLockStatement(node: ast.LockStatement): DTypes.TypedValue {
+        const target = node.target.type === 'GroupExpr' ? node.target.expression : node.target;
+        const value = this.visit(target);
+        if (target.type !== 'Identifier' || value.type.wrapType !== "shared") {
+            throw new DSError(`'lock(...)' needs a shared variable or field, got '${StringifyType(value.type)}'`);
+        }
+        if (isLockFree(value.type)) {
+            throw new DSError(`'${target.name}' is a shared ${StringifyType({ ...value.type, wrapType: undefined })}, which has no lock: write the update as one statement, like '${target.name} = ${target.name} + 1'`);
+        }
+        const outer = this.locked;
+        this.locked = new Set([...outer, value.name]);
+        this.scope.enter(ScopeType.If);
+        const body = node.body.map(stmt => this.visit(stmt).name).join("");
+        this.scope.exit();
+        this.locked = outer;
+        return TypeString(NONE, `{\nauto __lock${this.lockCount++} = ${value.name}->lock();\n${body}}\n`);
+    }
+
+    // runs body with the shared values a condition read (a flow, see flow()) counted as read
+    private guarded<T>(read: Map<string, Source>, body: () => T): T {
+        this.guards.push(read);
+        try { return body(); }
+        finally { this.guards.pop(); }
+    }
 
     // the types of unsafe parameters: they are the caller's variable, so they cannot be reassigned
     private unsafeParams = new WeakSet<DTypes.Type>();
@@ -417,6 +528,14 @@ export class Walker {
     // An object is shared by every thread that has it, so a method changing a plain field can race
     private warnFieldWrite(target: ast.Expression) {
         target = placeRoot(target);
+        if (target.type === 'Identifier' && this.scope.variable_exists(target.name) && this.scope.findParentScope(ScopeType.Function)?.info?.name !== "constructor") {
+            const type = this.scope.variable_find(target.name, target.self);
+            if (type.wrapType === "shared") {
+                const cname = this.scope.variable_cname(target.name, target.self);
+                this.writes.push({ cname, name: target.name, lockFree: isLockFree(type) });
+                if (this.inFunction()) this.writtenInFunctions.add(cname);
+            }
+        }
         // a write through `let r = p` changes p too
         for (let name = target.type === 'Identifier' && !target.self ? target.name : undefined; name && !this.writtenNames?.has(name); name = this.aliases.get(name)) {
             this.writtenNames?.add(name);
@@ -500,9 +619,10 @@ export class Walker {
     private functionCode(funcinfo: DTypes.Function, node: ast.FunctionDef, header: string): string {
         this.scope.function_mark(node.name, funcinfo, true);
 
-        const outerWrites = this.writtenNames, outerAliases = this.aliases;
+        const outerWrites = this.writtenNames, outerAliases = this.aliases, outerFlow = this.flowState();
         this.writtenNames = new Set();
         this.aliases = new Map();
+        this.freshFlow();
         let code = header;
         for (const stmt of node.body) {
             code += this.visit(stmt).name;
@@ -511,6 +631,7 @@ export class Walker {
         this.warnPlainParams(funcinfo, node);
         this.writtenNames = outerWrites;
         this.aliases = outerAliases;
+        this.setFlowState(outerFlow);
 
         this.scope.exit();
         return code;
@@ -716,7 +837,7 @@ export class Walker {
             const cname = this.uniqueName(node.name, atTopLevel);
             this.scope.variable_mark({ name: node.name, type }, atTopLevel, cname);
             // `{}` would leave the handle of a shared value null
-            const isHandle = type.wrapType === "shared" && (DTypes.isPrimitive(type) || DTypes.isList(type) || DTypes.isStruct(type));
+            const isHandle = type.wrapType === "shared" && (DTypes.isPrimitive(type) || DTypes.isList(type) || DTypes.isStruct(type) || DTypes.isOptional(type));
             const init = isHandle ? `Daisy::defaultShared<${cppType}>()` : "{}";
             if (atTopLevel) {
                 this.globalCode += `export ${cppType} ${cname} = ${init};\n`;
@@ -726,6 +847,7 @@ export class Walker {
         }
 
         // `let List<Int> a = []` takes its item type from the declaration
+        const readsFrom = this.reads.length;
         const emptyList = node.value.type === 'ListLiteral' && node.value.elements.length === 0 && node.varType && DTypes.isList(node.varType);
         const source = emptyList
             ? TypeString({ ...node.varType!, wrapType: "local" }, `${DTypes.toCpp({ ...node.varType!, wrapType: undefined })}()`)
@@ -759,6 +881,7 @@ export class Walker {
         }
         const cname = this.uniqueName(node.name, atTopLevel, value.name);
         this.scope.variable_mark({ name: node.name, type }, atTopLevel, cname);
+        this.taint.set(cname, this.flow(readsFrom, true));
         this.assignHint(node.name, node.value, value, type, true, node.kind);
 
         if (atTopLevel) {
@@ -779,9 +902,15 @@ export class Walker {
     }
 
     visitWhileStatement(node: ast.WhileStatement): DTypes.TypedValue {
+        if (node.binding) {
+            // the optional is read again before every pass; `continue` comes back to that read
+            const bound = this.optionalBinding('while', node.condition, node.binding, node.body, ScopeType.While);
+            return TypeString(NONE, `while (true) {\n${bound.init};\nif (!${bound.holder}.hasValue()) break;\n${bound.body}}\n`);
+        }
+        const readsFrom = this.reads.length;
         const condition = this.visit(node.condition);
         this.scope.enter(ScopeType.While);
-        const body = node.body.map(stmt => this.visit(stmt).name).join("");
+        const body = this.guarded(this.flow(readsFrom, true), () => node.body.map(stmt => this.visit(stmt).name).join(""));
         this.scope.exit();
         return Generator.Statements.while_(condition, body);
     }
@@ -798,31 +927,74 @@ export class Walker {
     }
 
     visitIfStatement(node: ast.IfStatement): DTypes.TypedValue {
-        const condition = this.visit(node.condition);
-        const block = (stmts: ast.Statement[]) => {
-            this.scope.enter(ScopeType.If);
-            const code = stmts.map(stmt => this.visit(stmt).name).join("");
-            this.scope.exit();
-            return code;
+        // each branch's condition and body; `let n = x` reads the optional once and names its value n in the body
+        // the reads of every condition so far in the chain, not of earlier bodies: an elif or else body ran after them too
+        const conditionsRead = new Map<string, Source>();
+        const branch = (conditionNode: ast.Expression, stmts: ast.Statement[], binding?: string) => {
+            if (!binding) {
+                const readsFrom = this.reads.length;
+                const condition = this.visit(conditionNode);
+                for (const [k, v] of this.flow(readsFrom, true)) if (!conditionsRead.has(k)) conditionsRead.set(k, v);
+                this.warnSharedCheck(conditionNode, stmts);
+                const narrowed = this.narrowable(conditionNode, stmts);
+                this.scope.enter(ScopeType.If);
+                if (narrowed) this.scope.variable_mark({ name: narrowed.name, type: narrowed.type }, false, `${narrowed.cname}.get("${narrowed.name}")`);
+                const body = this.guarded(conditionsRead, () => stmts.map(stmt => this.visit(stmt).name).join(""));
+                this.scope.exit();
+                return { condition, body };
+            }
+            const bound = this.optionalBinding('if', conditionNode, binding, stmts, ScopeType.If, conditionsRead);
+            // C++17 `if (init; cond)`, also after `else`: the copy lives exactly as long as the branch
+            return { condition: TypeString(DTypes.resolve("Bool"), `${bound.init}; ${bound.holder}.hasValue()`), body: bound.body };
         };
 
-        const narrowed = this.narrowable(node.condition, node.thenBranch);
-        const thenBody = narrowed
-            ? (() => {
-                this.scope.enter(ScopeType.If);
-                this.scope.variable_mark({ name: narrowed.name, type: narrowed.type }, false, `${narrowed.cname}.get("${narrowed.name}")`);
-                const code = node.thenBranch.map(stmt => this.visit(stmt).name).join("");
-                this.scope.exit();
-                return code;
-            })()
-            : block(node.thenBranch);
-        const elifBranches = node.elifBranches.map(branch => ({
-            condition: this.visit(branch.condition),
-            body: block(branch.body),
-        }));
-        const elseBody = node.elseBranch ? block(node.elseBranch) : undefined;
+        const first = branch(node.condition, node.thenBranch, node.binding);
+        const elifBranches = node.elifBranches.map(b => branch(b.condition, b.body, b.binding));
+        let elseBody: string | undefined;
+        if (node.elseBranch) {
+            this.scope.enter(ScopeType.If);
+            elseBody = this.guarded(conditionsRead, () => node.elseBranch!.map(stmt => this.visit(stmt).name).join(""));
+            this.scope.exit();
+        }
+        return Generator.Statements.if_(first.condition, first.body, elifBranches, elseBody);
+    }
 
-        return Generator.Statements.if_(condition, thenBody, elifBranches, elseBody);
+    // `if (let n = x):` and `while (let n = x):`: x is read once (a locked copy when shared) into a C++ holder,
+    // and n names the value inside it for the body
+    private optionalBinding(keyword: string, source: ast.Expression, binding: string, stmts: ast.Statement[], scopeType: ScopeType, conditionsRead = new Map<string, Source>()) {
+        const readsFrom = this.reads.length;
+        const read = this.visit(source);
+        const value = Plain(read);
+        if (!DTypes.isOptional(value.type)) {
+            throw new DSError(`'${keyword} (let ${binding} = ...)' needs an optional value (T?), got '${StringifyType(value.type)}': use a plain condition`);
+        }
+        if (assigns(stmts, binding)) throw new DSError(`'${binding}' is set by '${keyword} (let ${binding} = ...)' and cannot be reassigned in its block, declare a new variable`);
+        const holder = `__opt${this.optionalCount++}`;
+        const type = inherit(value.type, value.type.typeArgs![0]);
+        session.types.push({ file: session.inputFileStack.getActive(), line: session.lineNumberStack.getActive(), name: binding, type: StringifyType(type) });
+        // like `let n = x`: the same object or value, except a shared x, which is read as a copy
+        if (isPlace(source) && (holdsObject(type) || isNested(type))) this.hint(holdsObject(type) || read.type.wrapType !== "shared" ? "ref" : "copy", { name: binding });
+        this.scope.enter(scopeType);
+        this.scope.variable_mark({ name: binding, type }, false, `${holder}.get("${binding}")`);
+        const sourceRead = this.flow(readsFrom, true);
+        this.taint.set(`${holder}.get("${binding}")`, sourceRead);
+        for (const [k, v] of sourceRead) if (!conditionsRead.has(k)) conditionsRead.set(k, v);
+        const body = this.guarded(conditionsRead, () => stmts.map(stmt => this.visit(stmt).name).join(""));
+        this.scope.exit();
+        return { holder, init: `auto ${holder} = ${value.name}`, body };
+    }
+
+    // `if (x?):` then `x!` on a shared x: another thread can empty x between the two
+    private warnSharedCheck(condition: ast.Expression, body: ast.Statement[]) {
+        if (condition.type === 'GroupExpr') condition = condition.expression;
+        if (condition.type !== 'MethodCall' || condition.method !== 'hasValue' || condition.object.type !== 'Identifier') return;
+        const name = condition.object.name;
+        if (this.scope.function_findType(name) || !this.scope.variable_exists(name)) return;
+        if (this.scope.variable_find(name).wrapType !== "shared") return;
+        const reads = (n: any): boolean => n && typeof n === 'object' && (
+            (n.type === 'MethodCall' && n.method === 'get' && n.object?.type === 'Identifier' && n.object.name === name)
+            || Object.entries(n).some(([k, v]) => k !== 'classType' && k !== 'varType' && reads(v)));
+        if (body.some(reads)) DSWarn(`'${name}' is shared, so another thread can empty it between '${name}?' and '${name}!': use 'if (let n = ${name}):' to read it once`);
     }
 
     // Copy hints for the editor (`bud --check`). Each rule mirrors what the generator emits:
@@ -865,18 +1037,18 @@ export class Walker {
     }
 
     // `if (x?):` lets the block read x as its value. Not for what another thread could empty
-    // in between (fields, globals read inside a function), nor for an x the block assigns
+    // in between (shared values, fields, globals read inside a function), nor for an x the block assigns:
+    // those use `if (let n = x):`, which reads x once
     private narrowable(condition: ast.Expression, body: ast.Statement[]): { name: string; cname: string; type: DTypes.Type } | undefined {
         if (condition.type === 'GroupExpr') condition = condition.expression;
         if (condition.type !== 'MethodCall' || condition.method !== 'hasValue' || condition.args.length || condition.object.type !== 'Identifier') return;
         const name = condition.object.name;
         if (condition.object.self || this.scope.function_findType(name)) return;
         const type = this.scope.variable_find(name);
-        if (!DTypes.isOptional(type) || this.scope.variable_isField(name)) return;
+        if (!DTypes.isOptional(type) || type.wrapType === "shared" || this.scope.variable_isField(name)) return;
         const deferred = this.scope.findParentScope(ScopeType.Function) || this.scope.findParentScope(ScopeType.Lambda);
         if (deferred && this.scope.variable_resolvesFromGlobal(name)) return;
-        const assigned = new RegExp(`"type":"AssignmentExpr","target":\\{"type":"Identifier","name":"${name}"`);
-        if (assigned.test(JSON.stringify(body, (k, v) => k === 'classType' || k === 'varType' ? undefined : v))) return;
+        if (assigns(body, name)) return;
         return { name, cname: this.scope.variable_cname(name), type: inherit(type, type.typeArgs![0]) };
     }
 
@@ -913,6 +1085,7 @@ export class Walker {
             const type = this.scope.variable_find(node.name, true);
             this.fieldUses++;
             const name = this.scope.variable_cname(node.name, true);
+            this.noteRead(name, node.name, type);
             return { name, type };
         }
         // `this` is still an ordinary name, as in `def f(Int this)`; alone and undeclared it is a mistake
@@ -930,7 +1103,9 @@ export class Walker {
         if (deferred && !local && this.scope.variable_resolvesFromGlobal(node.name) && type.wrapType != "shared" && !type.const && !type.unsafe) {
             DSWarn(`function or lambda accesses unshared global variable '${node.name}', consider using 'shared' or 'const' for thread safety`);
         }
-        return { name: this.scope.variable_cname(node.name), type };
+        const cname = this.scope.variable_cname(node.name);
+        this.noteRead(cname, node.name, type);
+        return { name: cname, type };
     }
 
     private parentMethod(name: string): DTypes.Function {
@@ -1076,7 +1251,9 @@ export class Walker {
         if (DTypes.isOptional(object.type) && node.method === 'get' && node.args[0]?.type === 'StringLiteral') {
             args[0] = { ...args[0], name: JSON.stringify(node.args[0].value) };
         }
-        const result = Generator.Expressions.methodCall(object, methodDef, args, methodDef);
+        const result = DTypes.isOptional(object.type) && object.type.wrapType === "shared"
+            ? Generator.Expressions.sharedOptional(object, node.method, args, methodDef.returnType)
+            : Generator.Expressions.methodCall(object, methodDef, args, methodDef);
         // x! of a const T? is const too
         return DTypes.isOptional(object.type) ? { ...result, type: inherit(object.type, result.type) } : result;
     }
@@ -1270,7 +1447,12 @@ export class Walker {
         for (const p of node.params) {
             this.scope.variable_mark({ name: p.name, type: p.type ?? { kind: 'any' } });
         }
-        let body = this.visit(node.body);
+        // a stored lambda runs later, outside the locks and checks around it
+        const outerFlow = this.flowState();
+        if (!immediate) this.freshFlow();
+        let body: DTypes.TypedValue;
+        try { body = this.visit(node.body); }
+        finally { this.setFlowState(outerFlow); }
         this.scope.exit();
         if (node.returnType) body = Widen(body, node.returnType);
         if (node.returnType && !CompareTypes(body.type, node.returnType)) {
@@ -1539,7 +1721,9 @@ export class Walker {
     }
 
     visitAssignmentExpr(node: ast.AssignmentExpr): DTypes.TypedValue {
+        const readsFrom = this.reads.length;
         let value = this.visit(node.value);
+        const valueFlow = this.flow(readsFrom, true);
         this.warnFieldWrite(node.target);
         value = this.assigned(node.value, value, node.target.type === 'Identifier' ? node.target.name : undefined, node.target);
 
@@ -1571,6 +1755,7 @@ export class Walker {
             throw new DSError(`Cannot assign ${StringifyType(value.type)} to variable '${targetName}' of type ${StringifyType(varType)}`);
         }
         this.assignHint(targetName, node.value, value, varType, false);
+        if (varType.wrapType !== "shared") this.taint.set(this.scope.variable_cname(targetName, self), valueFlow);
 
         return Generator.Statements.assignment(this.scope.variable_cname(targetName, self), value, varType);
     }

@@ -1,6 +1,6 @@
 // generic classes, including a variadic type parameter
 
-// lib/Pool.bud with the length()/popFront() race handled and destroy() waiting for the workers
+// lib/Pool.bud taking jobs with tryPopFront and destroy() waiting for the workers
 class Pool<ReturnType,...ArgumentType>:
 
     shared List<Function<ReturnType,...ArgumentType>> jobQueue = []
@@ -12,13 +12,9 @@ class Pool<ReturnType,...ArgumentType>:
 
     def __worker:
         while(true):
-            while(jobQueue.length() > 0):
-                // another worker may take the job between length() and popFront()
-                try:
-                    const task = jobQueue.popFront()
-                    task()
-                catch(e):
-                    continue
+            // checks and takes in one step, so two workers never get the same job
+            while(let task = jobQueue.tryPopFront()):
+                task()
             if(kill):
                 break
             sleep_ms(1)

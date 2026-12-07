@@ -233,3 +233,30 @@ print(total)   // 42
 ```
 
 All accesses to a shared variable are atomic.
+Each statement is one step: `total = total + amount` reads and writes `total` without another thread getting in between. Two statements are two steps. Here another thread can take the last item between the check and the `pop`:
+
+```
+shared List<Int> jobs = [1, 2, 3]
+
+if(jobs.length() > 0):
+    jobs.pop()      // warning: 'jobs' is read on line 3 and changed here in a separate step
+```
+
+The compiler warns when a shared value is changed using something read from it in an earlier statement, through a local variable or an `if`/`while` condition. Fix it by writing the change as one statement, or by holding the lock for the whole block with `lock`. For a queue, `tryPop` and `tryPopFront` check and take in one step: `while(let job = jobs.tryPopFront()):`.
+
+Top level code runs only on the main thread, so a shared global that no function writes has a single writer and does not warn there.
+
+## lock
+
+`lock(x):` holds the lock of a shared variable or field until the block ends, so every read and write of `x` inside it is one step. Other threads using `x` wait. The lock is let go at the end of the block, and also on `return`, `break` or an error.
+
+```
+shared List<Int> seen = []
+
+def add():
+    lock(seen):
+        let n = seen.length()
+        seen.push(n)
+```
+
+Keep the block short, and do not `await` inside it. A shared `Int`, `Float`, `Bool` or `Byte` has no lock (it is atomic), so `lock` refuses it: write its update as one statement, like `count = count - 1 if count > 0 else count`. Taking two locks in opposite orders in two threads deadlocks; the compiler does not check this.

@@ -234,6 +234,12 @@ nums.push(4)   // [1, 2, 3, 4]</code></pre>
 <h2 id="popfront">popFront</h2>
 <p>Removes and returns the first element.</p>
 <pre><code>let x = nums.popFront()   // x = 0, nums = [1, 2, 3]</code></pre>
+<h2 id="trypop--trypopfront">tryPop / tryPopFront</h2>
+<p>Like <code>pop</code> and <code>popFront</code>, but an empty list gives <code>None</code> instead of an error. On a shared list the check and the take are one step, so it is the safe way to take work from a queue that several threads use:</p>
+<pre><code>shared List&lt;Int&gt; jobs = [1, 2, 3]
+
+while(let job = jobs.tryPopFront()):
+    print(job)</code></pre>
 <h2 id="delete">delete</h2>
 <p>Removes the element at the given index. Mutates in place.</p>
 <pre><code>nums.delete(1)   // removes index 1</code></pre></div>

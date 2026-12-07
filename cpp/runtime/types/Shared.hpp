@@ -225,6 +225,12 @@ template <typename T> struct _SharedData {
         value.*field = deepCopy(fn(value.*field));
     }
 
+    // `lock(x):` holds it for the whole block; get, set, modify and with inside the block re-enter it
+    std::unique_lock<std::recursive_mutex> lock() const
+    {
+        Threads::checkAlive();
+        return std::unique_lock<std::recursive_mutex>(mtx);
+    }
 };
 
 // A shared Int, Float, Bool or Byte needs no lock: reads and writes are atomic, and an update such as `x = x + 1`

@@ -80,6 +80,10 @@ export class CSTPrinter {
     if (children.functionDef)       return [this.visitFunctionDef(only('functionDef'))];
     if (children.whileStatement)    return [this.visitWhileStatement(only('whileStatement'))];
     if (children.repeatStatement)   return [this.visitRepeatStatement(only('repeatStatement'))];
+    if (children.lockStatement) {
+      const c = only('lockStatement');
+      return [{ type: 'LockStatement', target: this.visitExpression(c.expression[0].children), body: this.visitBlock(c.block?.[0]), line }];
+    }
     if (children.ifStatement)       return [this.visitIfStatement(only('ifStatement'))];
     if (children.tryStatement)      return [this.visitTryStatement(only('tryStatement'))];
     if (children.returnStatement)   return [this.visitReturnStatement(only('returnStatement'))];
@@ -250,9 +254,10 @@ export class CSTPrinter {
   }
 
   private visitWhileStatement(children: any): ast.WhileStatement {
-    const condition = this.visitExpression(children.expression[0].children);
+    const c = children.ifCondition[0].children;
+    const condition = this.visitExpression(c.expression[0].children);
     const body = this.visitBlock(children.block?.[0]);
-    return { type: 'WhileStatement', condition, body, line: this.lineOf(children) };
+    return { type: 'WhileStatement', condition, ...(c.Identifier && { binding: c.Identifier[0].image }), body, line: this.lineOf(children) };
   }
 
   private visitRepeatStatement(children: any): ast.RepeatStatement {
@@ -264,14 +269,17 @@ export class CSTPrinter {
   }
 
   private visitIfStatement(children: any): ast.IfStatement {
-    const condition = this.visitExpression(children.expression[0].children);
+    const branch = (i: number) => {
+      const c = children.ifCondition[i].children;
+      return { condition: this.visitExpression(c.expression[0].children), ...(c.Identifier && { binding: c.Identifier[0].image }) };
+    };
     const thenBranch = this.visitBlock(children.block?.[0]);
     const elifBranches: ast.ElifBranch[] = (children.Elif ?? []).map((_: any, i: number) => ({
-      condition: this.visitExpression(children.expression[i + 1].children),
+      ...branch(i + 1),
       body: this.visitBlock(children.block?.[i + 1]),
     }));
     const elseBranch = children.Else ? this.visitBlock(children.block?.[elifBranches.length + 1]) : undefined;
-    return { type: 'IfStatement', condition, thenBranch, elifBranches, elseBranch, line: this.lineOf(children) };
+    return { type: 'IfStatement', ...branch(0), thenBranch, elifBranches, elseBranch, line: this.lineOf(children) };
   }
 
   private visitTryStatement(children: any): ast.TryStatement {
@@ -551,9 +559,6 @@ export class CSTPrinter {
     }
 
     if (children.Question) resolved = DTypes.resolveGeneric('Optional', resolved, this.lineOf(children));
-    if (children.Shared && DTypes.isOptional(resolved)) {
-      throw new DSError(`Optional values cannot be shared yet, use a plain '${typeName}?'`, this.lineOf(children));
-    }
     if (children.Shared && DTypes.isUserClass(resolved)) {
       throw new DSError(`Class objects cannot be shared, make the fields of '${typeName}' shared instead`, this.lineOf(children));
     }

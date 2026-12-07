@@ -115,6 +115,17 @@ Removes and returns the first element.
 let x = nums.popFront()   // x = 0, nums = [1, 2, 3]
 ```
 
+## tryPop / tryPopFront
+
+Like `pop` and `popFront`, but an empty list gives `None` instead of an error. On a shared list the check and the take are one step, so it is the safe way to take work from a queue that several threads use:
+
+```
+shared List<Int> jobs = [1, 2, 3]
+
+while(let job = jobs.tryPopFront()):
+    print(job)
+```
+
 ## delete
 
 Removes the element at the given index. Mutates in place.

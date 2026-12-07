@@ -303,6 +303,34 @@ if(result.fail):
     print("timed out")
 else:
     print(result.res)</code></pre>
+<h3 id="t-optional"><code>T?</code> (optional)</h3>
+<p>A value or nothing. <code>T?</code> and <code>Optional&lt;T&gt;</code> are the same type.</p>
+<pre><code>let Int? age = None
+age = 30                       // a T converts to T? wherever one is expected
+
+print(age?)                    // true if it holds a value
+print(age!)                    // the value, throws a catchable error if empty
+print(age.valueOr(0))          // the value, or the fallback</code></pre>
+<p>Inside <code>if(x?):</code> a local variable or parameter reads as its value, without <code>!</code>. That is not done for anything another thread could empty after the check: <code>shared</code> values, class fields, and globals read inside a function.</p>
+<p><code>if (let n = x):</code> reads the optional once and names its value. The branch runs only if there was one, and <code>n</code> cannot be reassigned. It works after <code>elif</code> too, and on any expression:</p>
+<pre><code>if(let user = find(id)):
+    print(user.name)
+elif(let guest = lastGuest):
+    print("guest", guest.name)</code></pre>
+<p><code>while (let n = x):</code> reads <code>x</code> again before every pass and stops once it is empty, which walks a chain without any <code>!</code>:</p>
+<pre><code>let walker = first.getNext()
+while(let node = walker):
+    print(node.getValue())
+    walker = node.getNext()</code></pre>
+<p>In the editor, <code>n</code> gets a <code>ref</code> hint when it names the same value as <code>x</code> (a class object, or a list in a plain local) and <code>copy</code> when <code>x</code> is shared, as for <code>let n = x</code>.</p>
+<p>A <code>shared T?</code> (a global, or a shared class field such as <code>shared Node? next</code>) takes its lock once for each <code>x?</code>, <code>x!</code>, <code>x.valueOr(d)</code> and assignment. <code>x!</code> gives a copy, so two of them can see different values, and <code>x!.push(1)</code> changes the value inside under the lock. Read a shared optional with <code>if (let n = x):</code>: <code>if(x?):</code> followed by <code>x!</code> warns, since another thread can empty it in between.</p>
+<pre><code>class Node:
+    shared Node? next
+
+    def nextValue() -&gt; Int:
+        if(let n = next):      // one locked read
+            return n.value()
+        return -1</code></pre>
 <h2 id="user-defined-types-structs">User-defined types (structs)</h2>
 <p>Define a struct with <code>type Name = {...}</code>. See <a href="/Floral/Types/Structs.html">Structs</a>. To group data with methods, see <a href="/Floral/Classes/Classes.html">Classes</a>.</p>
 <h2 id="shared-types">Shared types</h2>

@@ -1,0 +1,38 @@
+// lock(x): holds x's lock for the whole block, so a read and a later write of x are one step
+shared List<Int> seen = []
+
+def add(Int times):
+    repeat(let i = 0, times):
+        lock(seen):
+            let n = seen.length()
+            seen.push(n)
+
+let a = spawn add(2000)
+let b = spawn add(2000)
+await a, b
+
+let ok = true
+repeat(let i = 0, seen.length()):
+    if(seen[i] != i):
+        ok = false
+print(seen.length(), ok)
+
+// return inside the block lets go of the lock
+def first() -> Int:
+    lock(seen):
+        return seen[0]
+print(first())
+seen.push(1)
+
+// a function named lock is still a call
+def lock(Int a) -> Int:
+    return a + 1
+print(lock(1))
+
+/*
+@@@EXPECTS@@@
+4000 true
+0
+2
+@@@END@@@
+*/

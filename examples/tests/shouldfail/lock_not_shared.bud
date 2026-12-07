@@ -1,0 +1,8 @@
+// lock(x) needs a shared value
+let List<Int> x = []
+lock(x):
+    x.push(1)
+
+/*
+@@@FAILS@@@
+*/

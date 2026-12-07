@@ -29,6 +29,7 @@ export class DaisyLangParser extends CstParser {
       { ALT: () => this.SUBRULE(this.declaration) },
       { ALT: () => this.SUBRULE(this.functionDef) },
       { ALT: () => this.SUBRULE(this.whileStatement) },
+      { GATE: () => this.startsLock(), ALT: () => this.SUBRULE(this.lockStatement) },
       { ALT: () => this.SUBRULE(this.repeatStatement) },
       { ALT: () => this.SUBRULE(this.ifStatement) },
       { ALT: () => this.SUBRULE(this.tryStatement) },
@@ -282,11 +283,33 @@ export class DaisyLangParser extends CstParser {
   whileStatement = this.RULE('whileStatement', () => {
     this.CONSUME(While);
     this.CONSUME(LParen);
+    this.SUBRULE(this.ifCondition);
+    this.CONSUME(RParen);
+    this.CONSUME(Colon);
+    this.SUBRULE(this.block);
+  });
+
+  // `lock(x):` holds x's lock for the whole block (lock is only a keyword here)
+  lockStatement = this.RULE('lockStatement', () => {
+    this.CONSUME(Identifier);
+    this.CONSUME(LParen);
     this.SUBRULE(this.expression);
     this.CONSUME(RParen);
     this.CONSUME(Colon);
     this.SUBRULE(this.block);
   });
+
+  // `lock(...)` followed by `:`, so a call to a function named lock still parses as a call
+  private startsLock(): boolean {
+    if (this.LA(1).image !== 'lock' || this.LA(2).tokenType !== LParen) return false;
+    let depth = 0;
+    for (let i = 2; ; i++) {
+      const t = this.LA(i).tokenType;
+      if (t === LParen) depth++;
+      else if (t === RParen && --depth === 0) return this.LA(i + 1).tokenType === Colon;
+      else if (t.name === 'EOF') return false;
+    }
+  }
 
   // repeat(let i = start, count): runs while i < count
   repeatStatement = this.RULE('repeatStatement', () => {
@@ -303,10 +326,20 @@ export class DaisyLangParser extends CstParser {
     this.SUBRULE(this.block);
   });
 
+  // `x > 0`, or `let n = x`: enters the branch only if the optional x has a value, read once into n
+  ifCondition = this.RULE('ifCondition', () => {
+    this.OPTION(() => {
+      this.CONSUME(Let);
+      this.CONSUME(Identifier);
+      this.CONSUME(Equals);
+    });
+    this.SUBRULE(this.expression);
+  });
+
   ifStatement = this.RULE('ifStatement', () => {
     this.CONSUME(If);
     this.CONSUME(LParen);
-    this.SUBRULE(this.expression);
+    this.SUBRULE(this.ifCondition);
     this.CONSUME(RParen);
     this.CONSUME(Colon);
     this.SUBRULE(this.block);
@@ -315,7 +348,7 @@ export class DaisyLangParser extends CstParser {
       DEF: () => {
         this.CONSUME(Elif);
         this.CONSUME2(LParen);
-        this.SUBRULE2(this.expression);
+        this.SUBRULE2(this.ifCondition);
         this.CONSUME2(RParen);
         this.CONSUME2(Colon);
         this.SUBRULE2(this.block);

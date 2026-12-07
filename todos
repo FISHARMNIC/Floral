@@ -8,10 +8,13 @@ FIX
 * still thinking: should class objects be copied like lists and structs (values), with a keyword to pass a reference?
     -> confusing today: in `def constructor(Linked<T>? g1, const List<Int> g2)` g1 is a reference with no keyword, g2 needs const to avoid a copy
     -> kept as is for now (classes are objects, never copied), parameter declarations show copy/ref hints. Undecided, keep thinking about it
+* `copy(x)` on a T? holding a class object compiles but gives the same object (deepCopy keeps objects), so it looks like a copy but is a ref. Make it an error like `copy(object)` (shouldfail/copy_object.bud)? Undecided
 * const doesnt protect objects: `const c = rio.places()` then `c.push("K")` compiles and changes it
     -> options: reject field-changing methods on const objects, or reject const objects (like shared). Second is simpler
 * multi-step class methods arent atomic, even with shared fields (`if(items.length() == 0): items.push(s)` from two threads pushes twice)
-    -> no way found to lock a whole method
+    -> lock(x): covers steps on one field, and the compiler now warns on these; still no way to lock a whole method or several fields at once
+* the read-then-write warning (checkedStep in walker.ts) doesn't follow values through function calls or across loop iterations, so it can miss some races
+    -> e.g. a helper that returns a shared field's value, or a local read at the end of one loop pass and written back in the next
 * plain fields changed by a method race across threads, only a warning
 * returning a shared field as `-> shared` lets callers skip checks in the class's own methods (`r.all().push(...)`)
 * returning a plain field as `-> shared` silently gives a new shared copy, not the field (warn?)

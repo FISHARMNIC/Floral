@@ -1,0 +1,66 @@
+// shared T?: x?, x!, valueOr and assignment each take the lock once; x! is a copy, x!.push changes the value inside
+shared Int? count
+print(count?)
+count = 5
+print(count?, count!, count.valueOr(0))
+count = None
+print(count?, count.valueOr(-1))
+
+shared List<Int>? items = [1, 2]
+items!.push(3)
+let snap = items!
+snap.push(99)
+print(items!, snap)
+
+class Node:
+    shared Int value
+    shared Node? next
+    def constructor(Int v):
+        value = v
+    def link(Node n):
+        next = n
+    def unlink():
+        next = None
+    def nextValue() -> Int:
+        if(next?):
+            return next!.getValue()
+        return -1
+    def getValue() -> Int:
+        return value
+
+let a = Node(1)
+let b = Node(2)
+a.link(b)
+print(a.nextValue())
+a.unlink()
+print(a.nextValue())
+
+def show(Int? x):
+    print("show", x.valueOr(0))
+count = 7
+show(count)
+print("${count!}")
+
+def setter(Int i):
+    count = i
+def clearer():
+    count = None
+repeat(let i = 0, 200):
+    spawn setter(i)
+    spawn clearer()
+await thread.children
+print("ok")
+
+/*
+@@@EXPECTS@@@
+false
+true 5 5
+false -1
+[1, 2, 3] [1, 2, 3, 99]
+2
+-1
+show 7
+7
+ok
+@@@END@@@
+*/

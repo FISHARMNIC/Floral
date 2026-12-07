@@ -1,0 +1,8 @@
+// if (let n = x) needs an optional
+let x = 1
+if(let n = x):
+    print(n)
+
+/*
+@@@FAILS@@@
+*/

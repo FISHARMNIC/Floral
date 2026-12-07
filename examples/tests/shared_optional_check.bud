@@ -1,0 +1,11 @@
+// x? then x! on a shared x warns: another thread can empty it in between
+shared Int? x = 1
+if(x?):
+    print(x!)
+
+/*
+@@@WARNS@@@ shared_optional_check.bud:3:
+@@@EXPECTS@@@
+1
+@@@END@@@
+*/

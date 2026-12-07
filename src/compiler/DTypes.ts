@@ -526,6 +526,25 @@ export namespace DTypes {
                 isPseudomethod: true,
                 inferReturnTypeFromSelf: (self: Type) => isList(self) ? self.type.itemType : { kind: "any" }
             },
+            // check and take in one locked step: `while(let job = queue.tryPopFront()):`
+            "tryPop": {
+                name: "tryPop",
+                cname: "Daisy::util::listtryPop",
+                mutates: true,
+                params: [{ name: "self", type: { kind: "any" } }],
+                returnType: { kind: "any" },
+                isPseudomethod: true,
+                inferReturnTypeFromSelf: (self: Type) => isList(self) ? resolveGeneric("Optional", self.type.itemType) : { kind: "any" }
+            },
+            "tryPopFront": {
+                name: "tryPopFront",
+                cname: "Daisy::util::listtryPopFront",
+                mutates: true,
+                params: [{ name: "self", type: { kind: "any" } }],
+                returnType: { kind: "any" },
+                isPseudomethod: true,
+                inferReturnTypeFromSelf: (self: Type) => isList(self) ? resolveGeneric("Optional", self.type.itemType) : { kind: "any" }
+            },
             [cppName("delete")]: {
                 name: "delete",
                 cname: "Daisy::util::listdelete",
@@ -757,6 +776,7 @@ export namespace DTypes {
         }
         if (isClass(type)) {
             if (type.type.isUserClass) return `std::shared_ptr<${type.type.name}>`;
+            if (isOptional(type) && type.wrapType === "shared") return `Daisy::_Shared<${type.type.name}>`;
             return type.type.name;
         }
         if (isFunction(type)) {

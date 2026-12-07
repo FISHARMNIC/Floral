@@ -327,7 +327,23 @@ end
 let h = spawn accumulate(total, 42)
 await h
 print(total)   // 42</code></pre>
-<p>All accesses to a shared variable are atomic.</p></div>
+<p>All accesses to a shared variable are atomic.<br />
+Each statement is one step: <code>total = total + amount</code> reads and writes <code>total</code> without another thread getting in between. Two statements are two steps. Here another thread can take the last item between the check and the <code>pop</code>:</p>
+<pre><code>shared List&lt;Int&gt; jobs = [1, 2, 3]
+
+if(jobs.length() &gt; 0):
+    jobs.pop()      // warning: 'jobs' is read on line 3 and changed here in a separate step</code></pre>
+<p>The compiler warns when a shared value is changed using something read from it in an earlier statement, through a local variable or an <code>if</code>/<code>while</code> condition. Fix it by writing the change as one statement, or by holding the lock for the whole block with <code>lock</code>. For a queue, <code>tryPop</code> and <code>tryPopFront</code> check and take in one step: <code>while(let job = jobs.tryPopFront()):</code>.</p>
+<p>Top level code runs only on the main thread, so a shared global that no function writes has a single writer and does not warn there.</p>
+<h2 id="lock">lock</h2>
+<p><code>lock(x):</code> holds the lock of a shared variable or field until the block ends, so every read and write of <code>x</code> inside it is one step. Other threads using <code>x</code> wait. The lock is let go at the end of the block, and also on <code>return</code>, <code>break</code> or an error.</p>
+<pre><code>shared List&lt;Int&gt; seen = []
+
+def add():
+    lock(seen):
+        let n = seen.length()
+        seen.push(n)</code></pre>
+<p>Keep the block short, and do not <code>await</code> inside it. A shared <code>Int</code>, <code>Float</code>, <code>Bool</code> or <code>Byte</code> has no lock (it is atomic), so <code>lock</code> refuses it: write its update as one statement, like <code>count = count - 1 if count &gt; 0 else count</code>. Taking two locks in opposite orders in two threads deadlocks; the compiler does not check this.</p></div>
 
     <div id="__right__"></div>
 

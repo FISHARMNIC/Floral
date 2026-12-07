@@ -65,7 +65,7 @@ const METHODS = {
     ]),
     List: table([
         'length() -> Int|', 'push(item)|Appends to the end.', 'pop() -> item|Removes the last item.',
-        'pushFront(item)|Inserts at the start.', 'popFront() -> item|Removes the first item.',
+        'pushFront(item)|Inserts at the start.', 'popFront() -> item|Removes the first item.', 'tryPop() -> item?|Removes the last item, or gives None when empty.', 'tryPopFront() -> item?|Removes the first item, or gives None when empty.',
         'delete(Int index)|Removes the item at `index`.', 'resize(Int size)|',
         'join(String sep) -> String|', 'map(fn) -> List|The callback needs an explicit return type.',
         'filter(fn) -> List|Keeps items where `fn` is true.', 'reduce(fn) -> value|`fn(acc, item)`.',
@@ -87,7 +87,7 @@ const THREAD = {
     'thread.children': table(['pending() -> Int|Spawned threads still running.']),
 };
 
-const KEYWORDS = 'let const shared unsafe def function return if elif else while repeat break continue try catch spawn await lambda type class import export as declare end true false this exposes'.split(' ');
+const KEYWORDS = 'let const shared unsafe def function return if elif else while repeat break continue try catch spawn await lambda type class import export as declare end true false this exposes lock'.split(' ');
 const TYPES = 'Int Integer Float String Bool Byte Complex None List Handler Future Signal Timer Function TimeoutResponse Optional'.split(' ');
 
 // Blanks comments and string contents, keeping every column; `${...}` stays code
@@ -245,6 +245,8 @@ function parseSymbols(text) {
             }
         }
         for (const [, name] of line.matchAll(/\brepeat\s*\(\s*let\s+(\w+)/g)) add(name, 'variable', { type: 'Int' });
+        // `if (let n = x):` and `while (let n = x):`, the type comes from the compiler
+        for (const [, name] of line.matchAll(/\b(?:if|elif|while)\s*\(\s*let\s+(\w+)/g)) add(name, 'variable');
         // shortcut: a lambda's parameters are visible on its own line only, widen the scope if lambdas span lines
         for (const [, list] of line.matchAll(/\b(?:lambda|lam)\s*\(([^)]*)\)/g)) {
             for (const param of splitArgs(list)) {

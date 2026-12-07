@@ -86,6 +86,53 @@ else:
     print(result.res)
 ```
 
+### `T?` (optional)
+
+A value or nothing. `T?` and `Optional<T>` are the same type.
+
+```
+let Int? age = None
+age = 30                       // a T converts to T? wherever one is expected
+
+print(age?)                    // true if it holds a value
+print(age!)                    // the value, throws a catchable error if empty
+print(age.valueOr(0))          // the value, or the fallback
+```
+
+Inside `if(x?):` a local variable or parameter reads as its value, without `!`. That is not done for anything another thread could empty after the check: `shared` values, class fields, and globals read inside a function.
+
+`if (let n = x):` reads the optional once and names its value. The branch runs only if there was one, and `n` cannot be reassigned. It works after `elif` too, and on any expression:
+
+```
+if(let user = find(id)):
+    print(user.name)
+elif(let guest = lastGuest):
+    print("guest", guest.name)
+```
+
+`while (let n = x):` reads `x` again before every pass and stops once it is empty, which walks a chain without any `!`:
+
+```
+let walker = first.getNext()
+while(let node = walker):
+    print(node.getValue())
+    walker = node.getNext()
+```
+
+In the editor, `n` gets a `ref` hint when it names the same value as `x` (a class object, or a list in a plain local) and `copy` when `x` is shared, as for `let n = x`.
+
+A `shared T?` (a global, or a shared class field such as `shared Node? next`) takes its lock once for each `x?`, `x!`, `x.valueOr(d)` and assignment. `x!` gives a copy, so two of them can see different values, and `x!.push(1)` changes the value inside under the lock. Read a shared optional with `if (let n = x):`: `if(x?):` followed by `x!` warns, since another thread can empty it in between.
+
+```
+class Node:
+    shared Node? next
+
+    def nextValue() -> Int:
+        if(let n = next):      // one locked read
+            return n.value()
+        return -1
+```
+
 ## User-defined types (structs)
 
 Define a struct with `type Name = {...}`. See [Structs](/Floral/Types/Structs.html). To group data with methods, see [Classes](/Floral/Classes/Classes.html).

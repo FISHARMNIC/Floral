@@ -11,13 +11,9 @@ class Pool:
 
     def __worker:
         while(true):
-            while(jobQueue.length() > 0):
-                // another worker may take the job between length() and popFront()
-                try:
-                    const task = jobQueue.popFront()
-                    task()
-                catch(e):
-                    continue
+            // checks and takes in one step, so two workers never get the same job
+            while(let task = jobQueue.tryPopFront()):
+                task()
             if(kill):
                 break
             sleep_ms(1)

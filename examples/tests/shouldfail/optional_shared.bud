@@ -1,6 +1,0 @@
-// optionals cannot be shared yet
-shared Int? a = 5
-
-/*
-@@@FAILS@@@
-*/

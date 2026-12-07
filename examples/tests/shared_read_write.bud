@@ -1,0 +1,78 @@
+// a shared value read in one statement and changed in a later one warns: another thread can change it in between
+class Node:
+    shared Node? next
+    shared Int count = 0
+    shared List<Int> items = []
+
+    def constructor(Node? n):
+        // nobody else has the object yet
+        if(n?):
+            next = n
+
+    def getNext() -> Node?:
+        return next
+
+    def removeTwoSteps():
+        if(let myNext = next):
+            next = myNext.getNext()
+
+    def take():
+        if(count > 0):
+            count = count - 1
+
+    def pushLength():
+        let n = items.length()
+        items.push(n)
+
+    // these do not warn: one statement, or both in lock(...)
+    def removeOneStep():
+        next = next!.getNext() if next? else None
+
+    def removeLocked():
+        lock(next):
+            if(let myNext = next):
+                next = myNext.getNext()
+
+    def bump():
+        count = count + 1
+
+    // a read in an earlier branch's body is not a condition of the later branches
+    def branches(Bool a):
+        if(a):
+            let c = count
+            print(c)
+        elif(!a):
+            count = 5
+
+let n = Node(Node(None))
+n.removeTwoSteps()
+n.removeLocked()
+n.take()
+n.bump()
+n.branches(false)
+n.pushLength()
+
+// top level code runs on the main thread: a global only it writes cannot change between two of its statements
+shared Int level = 3
+if(level > 0):
+    level = level - 1
+// but hit() can run in another thread and write hits
+shared Int hits = 1
+def hit():
+    hits = hits + 1
+if(hits > 0):
+    hits = hits - 1
+print("ok")
+
+/*
+@@@WARNS@@@ shared_read_write.bud:17:
+@@@WARNS@@@ 'next' is read on line 16 and changed here in a separate step: another thread can change it in between. Write it as one statement, or put both in 'lock(next):'
+@@@WARNS@@@ shared_read_write.bud:21:
+@@@WARNS@@@ 'count' is read on line 20 and changed here in a separate step: another thread can change it in between. Write it as one statement
+@@@WARNS@@@ shared_read_write.bud:25:
+@@@WARNS@@@ 'items' is read on line 24
+@@@WARNS@@@ shared_read_write.bud:64:
+@@@EXPECTS@@@
+ok
+@@@END@@@
+*/

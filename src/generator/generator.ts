@@ -151,7 +151,9 @@ function IntoShared(value: DTypes.TypedValue): DTypes.TypedValue {
 // The value held by a shared variable, for places that take a plain one
 export function Plain(value: DTypes.TypedValue): DTypes.TypedValue {
     const t = value.type;
-    if (t.wrapType !== "shared" || !(DTypes.isPrimitive(t) || DTypes.isList(t) || DTypes.isStruct(t))) return value;
+    if (t.wrapType !== "shared" || !(DTypes.isPrimitive(t) || DTypes.isList(t) || DTypes.isStruct(t) || DTypes.isOptional(t))) return value;
+    // get() copies deeply under the lock, an Optional included
+    if (DTypes.isOptional(t)) return TypeString({ ...t, wrapType: undefined }, `${value.name}->get()`);
     if (!isNested(t)) return TypeString({ ...t, wrapType: undefined }, `${value.name}->get()`);
     const local: DTypes.Type = { ...t, wrapType: "local" };
     return TypeString(local, `${DTypes.toCpp(local)}(${value.name}->get())`);
@@ -373,6 +375,15 @@ ${construct}return __obj;
             const isByte = (t: DTypes.Type) => DTypes.isPrimitive(t) && t.type === DTypes.Primitive.Byte;
             if (isByte(left.type) && isByte(right.type) && ['+','-','*','/','%'].includes(op)) code = `static_cast<${DTypes.Primitive.Byte}>(${code})`;
             return TypeString(resultType, code);
+        }
+
+        // x?, x! and x.valueOr(d) on a shared T?: each one step under its lock. x! is a copy that remembers the lock
+        // (lockedRead), so x!.push(1) or x!.field = v change the value inside under the lock too
+        export function sharedOptional(object: DTypes.TypedValue, method: string, args: DTypes.TypedValue[], returnType: DTypes.Type): DTypes.TypedValue {
+            const argsStr = args.map(a => Plain(a).name).join(", ");
+            if (method === "get") return lockedRead({ root: object.name, expr: `__s.get(${argsStr})` }, returnType);
+            const call = `__s.${method}(${argsStr})`;
+            return TypeString(returnType, `${object.name}->with([&](auto& __s){ return ${isNested(returnType) ? `Daisy::deepCopy(${call})` : call}; })`);
         }
 
         export function methodCall(object: DTypes.TypedValue, method: DTypes.Function, args: DTypes.TypedValue[], methodDef: DTypes.Function): DTypes.TypedValue {

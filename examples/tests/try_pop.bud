@@ -1,0 +1,29 @@
+// tryPop and tryPopFront: None on an empty list; on a shared list the check and the take are one step
+let List<Int> a = [1, 2, 3]
+print(a.tryPop()!, a.tryPopFront()!, a)
+let List<Int> empty = []
+print(empty.tryPop()?, empty.tryPopFront()?)
+
+// four workers drain one queue: every job is taken exactly once
+shared List<Int> queue = []
+repeat(let i = 0, 1000):
+    queue.push(i)
+shared taken = 0
+shared sum = 0
+
+def worker():
+    while(let job = queue.tryPopFront()):
+        taken = taken + 1
+        sum = sum + job
+
+let w = [spawn worker(), spawn worker(), spawn worker(), spawn worker()]
+await w
+print(taken, sum)
+
+/*
+@@@EXPECTS@@@
+3 1 [2]
+false false
+1000 499500
+@@@END@@@
+*/

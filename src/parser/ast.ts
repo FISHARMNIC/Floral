@@ -19,6 +19,7 @@ export type Statement =
   | TypeDef
   | ClassDef
   | WhileStatement
+  | LockStatement
   | RepeatStatement
   | IfStatement
   | TryStatement
@@ -92,6 +93,14 @@ export interface ClassDef extends Base {
 export interface WhileStatement extends Base {
   type: 'WhileStatement';
   condition: Expression;
+  // `while (let n = x):` reads x again before each pass, stops when it is empty
+  binding?: string;
+  body: Statement[];
+}
+
+export interface LockStatement extends Base {
+  type: 'LockStatement';
+  target: Expression;
   body: Statement[];
 }
 
@@ -106,6 +115,8 @@ export interface RepeatStatement extends Base {
 export interface IfStatement extends Base {
   type: 'IfStatement';
   condition: Expression;
+  // `if (let n = x):` the name the optional's value is read into
+  binding?: string;
   thenBranch: Statement[];
   elifBranches: ElifBranch[];
   elseBranch?: Statement[];
@@ -113,6 +124,7 @@ export interface IfStatement extends Base {
 
 export interface ElifBranch {
   condition: Expression;
+  binding?: string;
   body: Statement[];
 }
 

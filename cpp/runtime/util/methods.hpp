@@ -299,6 +299,19 @@ template <typename T> T listpopFront(List<T> &v)
     return val;
 }
 
+// empty instead of throwing, so the check and the take are one step on a shared list
+template <typename T> Optional<T> listtryPop(List<T> &v)
+{
+    if (v.empty()) return {};
+    return listpop(v);
+}
+
+template <typename T> Optional<T> listtryPopFront(List<T> &v)
+{
+    if (v.empty()) return {};
+    return listpopFront(v);
+}
+
 template <typename T> void listdelete(List<T> &v, Integer index)
 {
     v.erase(v.begin() + static_cast<std::ptrdiff_t>(index));
