@@ -1,0 +1,13 @@
+cppInclude("./funcs.cpp")
+
+declare def pt_render(cppType("const uint8_t*") pixels, Int width)
+
+export def render(const List<Byte> pixels, Int width):
+    pt_render(pixels._dataptr(), width)
+
+export declare def setup(Int width, Int height) = "pt_setup"
+export declare def key -> Int = "pt_key"
+export declare def mouseX -> Float = "pt_mouse_x"
+export declare def mouseY -> Float = "pt_mouse_y"
+export declare def mouseDown -> Bool = "pt_mouse_down"
+export declare def stop = "pt_stop"

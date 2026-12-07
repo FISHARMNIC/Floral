@@ -1,6 +1,7 @@
 FIX
 * audit the safety of auto templated (untyped) function parameters: how each instance gets its parameter types
     -> especially whether they should be shared or not (shared argument stays shared? copied? races across spawn/call), also const, unsafe and restricted
+* ThreadSanitizer finds nothing, even a deliberate race: two spawned `bump()` adding to a plain global Int, built with `--cflags "-fsanitize=thread -O1"`. The tsan runtime is linked. Find out why (runtime locks creating happens-before? spawn order?) before trusting it on the runtime
 * audit the generated C++ (`--generate`) of several tests for excess work, like `x!` building a String for its error message on every read (fixed 2026-12-07)
     -> look for: needless deepCopy / LocalList wraps, String temporaries, repeated checkAlive() and activeSlaveChannel stores, shared_ptr copies, get() copies of shared values in loops
     -> candidates: examples/linked.bud, tests/optional.bud, tests/class_generic.bud, tests/shared_lockfree.bud, longer/mandlebrot
