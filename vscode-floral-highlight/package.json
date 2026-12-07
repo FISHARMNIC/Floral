@@ -166,6 +166,18 @@
           "scope": "machine-overridable",
           "description": "The Floral compiler: a command on PATH or an absolute path."
         },
+        "floral.spawnLens": {
+          "type": "boolean",
+          "default": false,
+          "scope": "resource",
+          "description": "Show \"spawned at N places\" above functions that this file spawns."
+        },
+        "floral.inlineTypes": {
+          "type": "boolean",
+          "default": false,
+          "scope": "resource",
+          "description": "Show the compiler's type in front of names declared without one. Hovering a name shows it either way."
+        },
         "floral.check": {
           "type": "string",
           "enum": [

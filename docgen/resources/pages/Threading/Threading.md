@@ -87,7 +87,7 @@ The condition should only read shared variables. Changes to anything else, inclu
 
 ## What cannot be spawned
 
-These only make sense on the calling thread, so `spawn` on them is a compile error: the `thread.parent` methods and their short forms, `thread.children.pending`, `sleep_ms`, `timeout`, `waitUntil`, `timer.start`, `timer.finish`, and the methods of handlers and signals.
+These only make sense on the calling thread, so `spawn` on them is a compile error: the `thread.parent` methods and their short forms, `thread.children.pending`, `sleep_ms`, `timeout`, `waitUntil`, `Timer` methods, and the methods of handlers and signals.
 
 ## send / receive
 

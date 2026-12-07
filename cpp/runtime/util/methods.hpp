@@ -27,6 +27,20 @@
 
 namespace Daisy {
 
+// Timer in Bud: a stopwatch. A plain value, so copies time on their own
+struct Timer {
+    std::optional<std::chrono::steady_clock::time_point> started;
+
+    void start() { started = std::chrono::steady_clock::now(); }
+
+    // milliseconds since start()
+    Integer finish() const
+    {
+        if (!started) throw std::runtime_error("finish() called on a Timer before start()");
+        return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - *started).count();
+    }
+};
+
 template <typename T>
 struct IsString : std::integral_constant<bool, std::is_same_v<std::string, std::decay_t<T>>> {};
 
@@ -191,33 +205,46 @@ template <typename T> String listjoin(const List<T> &v, const String &sep)
     for (size_t i = 0; i < v.size(); ++i) {
         if (i > 0)
             oss << sep;
-        oss << v[i];
+        // structs, objects and optionals print as print() shows them
+        if constexpr (requires { oss << v[i]; })
+            oss << v[i];
+        else
+            oss << toString(v[i]);
     }
     return oss.str();
 }
 
+// a map, filter or forEach callback may take the item's index as a second parameter
+template <typename F, typename T> auto _callItem(F &fn, const T &item, Integer index)
+{
+    if constexpr (std::is_invocable_v<F &, const T &, Integer>)
+        return fn(item, index);
+    else
+        return fn(item);
+}
+
 template <typename T, typename F> auto listmap(const List<T> &v, F fn)
 {
-    using R = decltype(fn(v[0]));
+    using R = decltype(_callItem(fn, v[0], 0));
     List<R> result;
     result.reserve(v.size());
-    for (const auto &item : v)
-        result.push_back(fn(item));
+    for (size_t i = 0; i < v.size(); i++)
+        result.push_back(_callItem(fn, v[i], i));
     return _Local<List<R>>(std::move(result));
 }
 
 template <typename T, typename F> void listfeach(const List<T> &v, F fn)
 {
-    for (const auto &item : v)
-        fn(item);
+    for (size_t i = 0; i < v.size(); i++)
+        _callItem(fn, v[i], i);
 }
 
 template <typename T, typename F> _Local<List<T>> listfilter(const List<T> &v, F fn)
 {
     List<T> result;
-    for (const auto &item : v)
-        if (fn(item))
-            result.push_back(item);
+    for (size_t i = 0; i < v.size(); i++)
+        if (_callItem(fn, v[i], i))
+            result.push_back(v[i]);
     return _Local<List<T>>(std::move(result));
 }
 
@@ -305,20 +332,6 @@ String exec(const String &path);
 namespace web {
 String fetch(const String &url);
 }
-
-namespace timer {
-// shortcut: one stopwatch per thread, make it a value type if overlapping timers are needed
-inline thread_local std::optional<std::chrono::steady_clock::time_point> _started;
-
-inline void start() { _started = std::chrono::steady_clock::now(); }
-
-// Milliseconds since the last start() on this thread
-inline Integer finish()
-{
-    if (!_started) throw std::runtime_error("timer.finish() called before timer.start()");
-    return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - *_started).count();
-}
-} // namespace timer
 
 namespace io {
 

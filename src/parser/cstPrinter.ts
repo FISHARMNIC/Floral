@@ -305,15 +305,23 @@ export class CSTPrinter {
     return this.visitAssignmentExpr(children.assignmentExpr[0].children);
   }
 
+  private visitConditionalExpr(children: any): ast.Expression {
+    const then = this.visitLogicalOrExpr(children.logicalOrExpr[0].children);
+    if (!children.If) return then;
+    const condition = this.visitLogicalOrExpr(children.logicalOrExpr[1].children);
+    const otherwise = this.visitConditionalExpr(children.conditionalExpr[0].children);
+    return { type: 'TernaryExpr', condition, then, otherwise, line: this.lineOf(children) };
+  }
+
   private visitAssignmentExpr(children: any): ast.Expression {
-    const expr = this.visitLogicalOrExpr(children.logicalOrExpr[0].children);
+    const expr = this.visitConditionalExpr(children.conditionalExpr[0].children);
     if (!children.Equals && !children.PlusEquals) return expr;
 
     const line = this.lineOf(children);
     if (expr.type !== 'Identifier' && expr.type !== 'IndexAccess' && expr.type !== 'FieldAccess') {
       throw new DSError("Assignment target must be an identifier, index, or field access", line);
     }
-    const right = this.visitLogicalOrExpr(children.logicalOrExpr[1].children);
+    const right = this.visitConditionalExpr(children.conditionalExpr[1].children);
     // `a += b` is `a = a + b`, so a shared `a` is still updated under one lock
     // shortcut: an index in the target is evaluated twice (`l[f()] += 1` calls f twice), cache it if that matters
     const value: ast.Expression = children.PlusEquals ? { type: 'BinaryOp', left: expr, op: '+', right, line } : right;
@@ -455,6 +463,7 @@ export class CSTPrinter {
 
   // parsed by this printer, so the file's types, imports and namespace resolve inside `${...}` too
   private parseEmbedded(code: string, line?: number): ast.Expression {
+    if (!code.trim()) throw new DSError("Empty '${}' in a string: put a value inside it", line);
     const lineMap = this.lineMap;
     const cst = this.parser!.parseExpression(code, line);
     this.lineMap = [line!];
@@ -532,7 +541,13 @@ export class CSTPrinter {
       if (!param && !this.classes.has(typeName) && !this.localTypes.has(typeName) && !DTypes.isBuiltinName(typeName)) {
         throw new DSError(`Unknown type '${typeName}' (built-in types are capitalized, as in 'Int')`, this.lineOf(children));
       }
-      resolved = param ?? this.classes.get(typeName) ?? DTypes.resolve(name);
+      try {
+        resolved = param ?? this.classes.get(typeName) ?? DTypes.resolve(name);
+      } catch (e) {
+        // resolve does not know the line, and while parsing the line stack still says 1
+        if (e instanceof DSError && e.line === undefined) throw new DSError(e.raw, this.lineOf(children));
+        throw e;
+      }
     }
 
     if (children.Question) resolved = DTypes.resolveGeneric('Optional', resolved, this.lineOf(children));

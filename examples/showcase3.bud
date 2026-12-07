@@ -35,7 +35,3 @@ let rb = await b
 
 // string interpolation
 print("Nico: ${ra} | Rio: ${rb} | Total: ${household}")
-
-/*
-@@@PRINT@@@
-*/

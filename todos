@@ -29,6 +29,18 @@ FIX
 * !! Add handler.onFinish(function<handler type>), should execute before the await finishes or after?
 * make sure a thread calling another method normally, that method can still call send and receive()
     -> By implementation, this wont work due to fakeChannel. Maybe should stay like this?
+TOOLING (CLI and extension):
+* #line directives in the generated C++: clang errors that slip through point at .bud lines, and lldb/CodeLLDB can set breakpoints and step in .bud files
+* quick fixes (code actions) for the compiler's own advice: mark it const, `!x?`, `Handler<T>` type arguments
+* `bud --trace`: the runtime records spawn/await/send/receive/lock waits/timeouts with times, prints a per-thread timeline, writes a Perfetto (Chrome trace) JSON. Extension: Run with Trace opens it in a panel
+* show what each thread is stuck on: on Ctrl-C of a hung program print every thread's wait and its .bud line (`thread 3 waiting in receive() at message_drain.bud:9`)
+* extension: semantic highlighting for shared / unsafe / const values everywhere they are used (needs `--check` to report every use of a variable; also what rename/find references need)
+* precompile the runtime headers once (the build cache already skips clang when nothing changed)
+* `bud fmt` and format on save, rename symbol, find references
+* spawn tree: which function spawns or calls which, as a tree (main -> spawn watchdog_run -> spawn work). Shown in a VS Code side view (a tree view in the explorer or its own panel), clicking a node jumps to the spawn or call. Static from the source, the compiler can report the edges in `--check`; a live version could come from `--trace`
+* `bud new` (project scaffold), `bud test` and `bud bench` as commands
+* `--watch` only watches the source's folder: also watch imports from other folders
+
 FEATURES:
 * add generators for example useful for walking linked list example and toString calls that
 * Why is this okay again??? make sure its being promoted correctly:
@@ -56,6 +68,11 @@ FEATURES:
 * Named parameters (python style?: bob(.count = 10) or dart/TS style?: bob({count: 10}))
 * double buffer + lockstep worker library (both new demos repeat it). Lean: write it in Floral first, bake in only if the compiler should check the rule
     -> likely blocked today: functions with unsafe params cannot be stored as values, no -> unsafe returns, no unsafe on generic T
+* stdlib naming is mixed: some names use underscores (`sleep_ms`) and some camelCase (`randomInt`, `listDir`, `valueOr`). Pick one and rename. Units too: `timeout` takes milliseconds but isn't `timeout_ms`, so either rename it `timeout_ms` or make `sleep_ms` just `sleep`
+* leaving out a field in a struct literal (`Job {name: "x"}` without `timeout_ms`) should be an error, unless the field is optional (`T?`)
+* no way to write a literal `${` in a string (`\${` still interpolates)
+* `list.parallelMap(fn)`: spawns `fn(item)` for each item, awaits them all, returns the results in list order (`let res = jobs.parallelMap(watchdog_run)` instead of map + spawn + await). Takes a function name, like `map(toInteger)`; the lambda form stays for extra arguments
+* awaiting `handle.receive()` after the thread finished with nothing left to read waits forever: the `while(!child.done() || child.pending())` loop hangs if the child sleeps after its last send (tests/message_drain.bud). Should fail or return like `__DT_NO_SPAWN`
 * message queues only carry String (boids sends the flock index through toString/toInteger)
     -> not thought through yet, maybe something along the lines of templates
 * add some method to shorten:

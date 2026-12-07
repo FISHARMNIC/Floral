@@ -80,7 +80,9 @@ export const AndAnd = symbol('AndAnd', /&&/);
 export const OrOr = symbol('OrOr', /\|\|/);
 
 // Literals
-export const StringLiteral = symbol('StringLiteral', /"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*'/);
+// `${...}` may hold strings with the same quotes, and one level of braces: "${"yes" if ok else "no"}"
+const embedded = globalThis.String.raw`\$\{(?:"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*'|\{[^{}]*\}|[^{}"'])*\}`;
+export const StringLiteral = symbol('StringLiteral', new RegExp(globalThis.String.raw`"(?:\\[\s\S]|${embedded}|[^"\\])*"|'(?:\\[\s\S]|${embedded}|[^'\\])*'`));
 export const IntegerLiteral = symbol('IntegerLiteral', /[0-9]+/);
 export const FloatLiteral = symbol('FloatLiteral', /[0-9]+\.[0-9]+|[0-9]+f\b/);
 

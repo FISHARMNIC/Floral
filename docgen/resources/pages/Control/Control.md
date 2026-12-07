@@ -19,6 +19,19 @@ if(flag):
     print("flag is set")
 ```
 
+## a if cond else b
+
+An `if ... else` inside an expression picks one of two values:
+
+```
+let label = "fast" if ms < 100 else "slow"
+let grade = "A" if n >= 90 else "B" if n >= 80 else "C"
+let Int? found = x if x > 10 else None
+```
+
+Both sides must have the same type, except that `None` on one side makes the result the other side's `T?`.
+The `if` must be on the same line as the value before it.
+
 ## while
 
 ```

@@ -1,13 +1,26 @@
-// timer.finish returns the milliseconds since timer.start
-timer.start()
-sleep_ms(50)
-let ms = timer.finish()
-print(ms >= 50)
+// t.finish returns the milliseconds since t.start, and two timers run on their own
+let Timer t
+let Timer inner
+t.start()
+sleep_ms(30)
+inner.start()
+sleep_ms(30)
+let ms = t.finish()
+let ims = inner.finish()
+print(ms >= 60)
 print(ms < 5000)
+print(ims >= 30 && ims < ms)
+let Timer never
+try:
+    never.finish()
+catch(e):
+    print("caught")
 
 /*
 @@@EXPECTS@@@
 true
 true
+true
+caught
 @@@END@@@
 */

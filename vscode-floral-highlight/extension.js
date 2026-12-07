@@ -17,8 +17,22 @@ function readFile(file) {
     try { return fs.readFileSync(file, 'utf8'); } catch { return ''; }
 }
 
+// file -> `line:name` -> the type the compiler gave that variable, from the last `bud --check`
+const compilerTypes = new Map();
+
 function analyse(document) {
     const symbols = lang.parseSymbols(document.getText());
+    // the compiler knows types the text alone does not, like a function's result. Lines may be stale while typing
+    const known = compilerTypes.get(document.uri.fsPath);
+    for (const s of known ? symbols : []) {
+        const type = known.get(`${s.line + 1}:${s.name}`);
+        if (!type) continue;
+        s.type = type;
+        // hover shows the type even when the declaration leaves it out: `let List<Handler<None>> wd_handles`
+        const keywords = (s.detail.match(/^(?:export\s+)?(?:(?:let|const|shared|unsafe)\s+)+/)?.[0] ?? 'let ')
+            .replace(type.startsWith('shared ') ? /\bshared\s+/ : /^$/, '');
+        s.detail = `${keywords}${type} ${s.name}`;
+    }
     const load = name => lang.parseSymbols(readFile(modulePath(document.uri.fsPath, name)));
     return { symbols, load };
 }
@@ -30,7 +44,7 @@ function target(document, position) {
     const range = document.getWordRangeAtPosition(position, /[A-Za-z_]\w*/);
     if (!range || lang.inText(prefixOf(document, range.end))) return;
     const before = document.lineAt(range.start.line).text.slice(0, range.start.character);
-    return { range, name: document.getText(range), qualifier: before.match(/((?:thread\.)?\b\w+)\.$/)?.[1] };
+    return { range, name: document.getText(range), qualifier: before.match(new RegExp(`(${lang.CHAIN})\\.$`))?.[1] };
 }
 
 function find(document, position, qualifier, name) {
@@ -56,7 +70,7 @@ const completions = {
         const line = document.lineAt(position).text.slice(0, position.character);
         const { symbols, load } = analyse(document);
 
-        const dotted = line.match(/((?:thread\.)?\b[A-Za-z_]\w*|["'\])])\.\w*$/);
+        const dotted = line.match(new RegExp(`(${lang.CHAIN}|["'\\])])\\.\\w*$`));
         if (dotted) {
             const qualifier = /^["']$/.test(dotted[1]) ? '"literal"' : dotted[1];
             const list = qualifier === '"literal"'
@@ -204,7 +218,48 @@ function registerCopyHints(context) {
                 if (before) hint.paddingRight = true; else hint.paddingLeft = true;
                 hints.push(hint);
             }
+            // the compiler's type in front of a name declared without one: `let <List<Int>> xs = ...`
+            const showTypes = vscode.workspace.getConfiguration('floral', document.uri).get('inlineTypes');
+            for (const [key, type] of showTypes ? compilerTypes.get(document.uri.fsPath) ?? [] : []) {
+                const [lineText, name] = key.split(':');
+                const line = Number(lineText) - 1;
+                if (line < range.start.line || line > range.end.line || line >= document.lineCount) continue;
+                const found = new RegExp(`\\b(?:let|const|shared|unsafe)\\s+(?=${name}\\b)`).exec(lang.mask(document.lineAt(line).text));
+                if (!found) continue;
+                const label = type.replace(/^shared /, '').replace(/\bInteger\b/g, 'Int'); // `shared` is already written
+                const hint = new vscode.InlayHint(new vscode.Position(line, found.index + found[0].length), label, vscode.InlayHintKind.Type);
+                hint.paddingRight = true;
+                hints.push(hint);
+            }
             return hints;
+        },
+    }));
+}
+
+// --- "spawned at N places" above functions that run as threads ---
+
+function registerSpawnLens(context) {
+    context.subscriptions.push(vscode.languages.registerCodeLensProvider('floral', {
+        provideCodeLenses(document) {
+            if (!vscode.workspace.getConfiguration('floral', document.uri).get('spawnLens')) return [];
+            const code = lang.mask(document.getText());
+            // shortcut: counts spawns in this file only, by name; a method and a function of the same name count together
+            const sites = new Map();
+            for (const m of code.matchAll(/\bspawn\s+(?:[\w!?]+\.)*(\w+)\s*(?:<[^()]*>)?\s*\(/g)) {
+                const position = document.positionAt(m.index);
+                sites.set(m[1], [...sites.get(m[1]) ?? [], new vscode.Location(document.uri, position)]);
+            }
+            return lang.parseSymbols(document.getText())
+                .filter(s => (s.kind === 'function' || s.kind === 'method') && sites.has(s.name))
+                .map(s => {
+                    const where = sites.get(s.name);
+                    const at = new vscode.Position(s.line, s.column);
+                    return new vscode.CodeLens(new vscode.Range(at, at), {
+                        title: `spawned at ${where.length} place${where.length === 1 ? '' : 's'}`,
+                        command: 'editor.action.showReferences',
+                        arguments: [document.uri, at, where],
+                    });
+                });
         },
     }));
 }
@@ -222,8 +277,15 @@ function registerDiagnostics(context) {
     const publish = () => {
         const byFile = new Map();
         copyHints.clear();
+        compilerTypes.clear();
         for (const list of results.values()) {
             for (const d of list) {
+                if (d.severity === 'type') {
+                    if (!compilerTypes.has(d.file)) compilerTypes.set(d.file, new Map());
+                    const types = compilerTypes.get(d.file);
+                    if (!types.has(`${d.line}:${d.name}`)) types.set(`${d.line}:${d.name}`, d.type); // template instances repeat them
+                    continue;
+                }
                 if (d.severity === 'hint') {
                     if (!copyHints.has(d.file)) copyHints.set(d.file, new Map());
                     copyHints.get(d.file).set(`${d.line}:${d.call ?? ''}:${d.arg ?? ''}:${d.name ?? ''}:${d.item ?? ''}:${d.column ?? ''}`, d); // template instances repeat them
@@ -272,7 +334,10 @@ function registerDiagnostics(context) {
             if (running.get(key) !== child) return; // superseded or closed
             running.delete(key);
             try {
-                results.set(key, JSON.parse(stdout.trim().split('\n').pop()));
+                const found = JSON.parse(stdout.trim().split('\n').pop());
+                // a file with an error reports no types: keep the last ones, so completions still work while typing
+                const stale = found.some(d => d.severity === 'type') ? [] : (results.get(key) ?? []).filter(d => d.severity === 'type');
+                results.set(key, [...found, ...stale]);
             } catch {
                 results.delete(key);
                 broken(`${compiler()} ${key} --check\n${error?.message ?? ''}\n${stderr}${stdout}`);
@@ -442,6 +507,7 @@ function activate(context) {
         vscode.commands.registerCommand('floral.showCpp', showCpp));
     registerDiagnostics(context);
     registerCopyHints(context);
+    registerSpawnLens(context);
     registerBconfigView(context);
 }
 

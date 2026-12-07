@@ -21,9 +21,12 @@ import { RemoveType, TypeString } from "../compiler/walker";
 
 export function StringifyType(type: DTypes.Type): string {
     let res = "";
-    if (DTypes.isPrimitive(type)) res = type.type.replace('Daisy::', '');
+    if (DTypes.isPrimitive(type)) res = type.type === DTypes.Primitive.None ? "None" : type.type.replace('Daisy::', '');
     if (DTypes.isList(type)) res = `List<${StringifyType(type.type.itemType)}>`;
-    if (DTypes.isClass(type)) res = DTypes.isFuture(type) ? "Future<String>" : DTypes.isOptional(type) ? `${StringifyType(type.typeArgs![0])}?` : type.type.name;
+    if (DTypes.isClass(type)) res = DTypes.isFuture(type) ? "Future<String>" : DTypes.isOptional(type) ? `${StringifyType(type.typeArgs![0])}?`
+        // a built-in generic (Handler, TimeoutResponse, Signal) is named in C++: rebuild it from its arguments
+        : type.typeArgs && !DTypes.isUserClass(type) ? `${type.type.name.replace(/<.*/, '').replace(/^.*::/, '')}<${type.typeArgs.map(StringifyType).join(', ')}>`
+        : type.type.name;
     if (DTypes.isStruct(type)) res = type.type.name;
     if (DTypes.isAny(type)) res = 'any';
     if (type.kind === 'function') {

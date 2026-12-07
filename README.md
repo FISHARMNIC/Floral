@@ -98,10 +98,11 @@ return 0;
 
 ## Usage
 * install: `npm install -g && npm run build`
-* run: `bud --run examples/showcase.bud`
+* run: `bud --run examples/showcase3.bud`
 * `examples/libs/exec.bud` runs `bud` itself, so it needs `bud` on your PATH (e.g. `npm link`)
-* compile: `bud examples/showcase.bud -o a.out`
-* see generated code: `bud examples/showcase.bud --generate`  
+* compile: `bud examples/showcase3.bud -o a.out`
+* rerun on every save: `bud --run examples/showcase3.bud --watch`
+* see generated code: `bud examples/showcase3.bud --generate`  
 
 ## Status
 * variables: `let, shared, const`

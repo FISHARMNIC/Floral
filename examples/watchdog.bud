@@ -1,0 +1,27 @@
+type Job        = {String name, Int timeout_ms}
+type ExitStatus = {const Job job, String message, Int status}
+
+// Simulate a job
+def work(const Job job):
+    sleep_ms(math.randomInt(20, 300))
+
+// List of everything to be expected
+const List<Job> jobs = [Job {name: "SENSOR   ", timeout_ms: 100},
+                        Job {name: "TIMER    ", timeout_ms: 200},
+                        Job {name: "HOUSEKEEP", timeout_ms: 50}]
+
+def watchdog_run(const Job job) -> ExitStatus:
+    // Run the task with a specified timeout
+    let res = timeout(spawn work(job), job.timeout_ms)
+    // Return status
+    if(res.fail):
+        return ExitStatus{job: job, message: "TIMEOUT!", status: 1}
+    else:
+        return ExitStatus{job: job, message: "FINISHED", status: 0}
+
+// Spawn watchdog threads that apply a timeout to each job
+let wd_handles = jobs.map(lambda(Job job): spawn watchdog_run(job))
+let res = await wd_handles
+
+// See output status
+print(res.map(lambda(ExitStatus status): "EXIT[${status.status}] JOB[${status.job.name}] MESSAGE[\"${status.message}\"]").join("\n"))

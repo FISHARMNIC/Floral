@@ -1,11 +1,13 @@
-# Timer methods
+# Timer
 
-A stopwatch through the global `timer` object. Each thread has its own.
+A stopwatch. Declare one, start it, and `finish` gives the milliseconds since `start`.
 
 ```
-timer.start()
+let Timer t
+t.start()
 sleep_ms(100)
-let ms = timer.finish()   // elapsed milliseconds as an Int
+let ms = t.finish()   // elapsed milliseconds as an Int
 ```
 
+Each `Timer` is its own value, so several can run at once, and a copy keeps timing on its own.
 Calling `finish` before `start` is a runtime error.

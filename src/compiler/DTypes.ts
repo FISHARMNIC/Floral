@@ -124,6 +124,18 @@ export namespace DTypes {
         "Float": { kind: "primitive", type: Primitive.Float },
         "Bool": { kind: "primitive", type: Primitive.Bool },
         "None": { kind: "primitive", type: Primitive.None },
+        // a stopwatch: `let Timer t`, `t.start()`, `t.finish()` gives the milliseconds since
+        "Timer": {
+            kind: "class",
+            type: {
+                name: "Daisy::Timer",
+                properties: {},
+                methods: {
+                    "start": { name: "start", noSpawn: true, params: [], returnType: { kind: "primitive", type: Primitive.None } },
+                    "finish": { name: "finish", noSpawn: true, params: [], returnType: { kind: "primitive", type: Primitive.Integer } },
+                }
+            }
+        },
         "Complex": {
             kind: "class",
             type: {
@@ -422,10 +434,10 @@ export namespace DTypes {
                 cname: "Daisy::util::listfeach",
                 params: [
                     { name: "self", type: { kind: "any" } },
-                    { name: "fn", type: { kind: "function", type: { name: "callback", params: [{ name: "item", type: { kind: "any" } }], returnType: resolve("None") } } }],
+                    // the callback's result is ignored, so `lambda(x): spawn f(x)` is fine
+                    { name: "fn", type: { kind: "function", type: { name: "callback", params: [{ name: "item", type: { kind: "any" } }], returnType: { kind: "any" } } } }],
                 returnType: resolve("None"),
-                isPseudomethod: true,
-                inferReturnType: (_self: Type, lambdaRet: Type) => resolveGeneric("List", lambdaRet)
+                isPseudomethod: true
             },
             // "find": {
             //     name: "find",
@@ -572,7 +584,7 @@ export namespace DTypes {
         // console.log("RESOLVED", resolved, !resolved)
         if (!resolved) {
             if (Object.hasOwn(_generics, name)) {
-                throw new DSError(`Type "${name}" is a template`);
+                throw new DSError(`Type '${name}' needs type arguments, as in '${name}<Int>'`);
             }
             // @todo fix unknown
             return { kind: "struct", type: { name, properties: {} } };

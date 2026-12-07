@@ -185,12 +185,14 @@
 <a href="/Floral/Variables/Variables.html">• Variables</a>
     </div>
 
-    <div id="__main__"><h1 id="timer-methods">Timer methods</h1>
-<p>A stopwatch through the global <code>timer</code> object. Each thread has its own.</p>
-<pre><code>timer.start()
+    <div id="__main__"><h1 id="timer">Timer</h1>
+<p>A stopwatch. Declare one, start it, and <code>finish</code> gives the milliseconds since <code>start</code>.</p>
+<pre><code>let Timer t
+t.start()
 sleep_ms(100)
-let ms = timer.finish()   // elapsed milliseconds as an Int</code></pre>
-<p>Calling <code>finish</code> before <code>start</code> is a runtime error.</p></div>
+let ms = t.finish()   // elapsed milliseconds as an Int</code></pre>
+<p>Each <code>Timer</code> is its own value, so several can run at once, and a copy keeps timing on its own.<br />
+Calling <code>finish</code> before <code>start</code> is a runtime error.</p></div>
 
     <div id="__right__"></div>
 

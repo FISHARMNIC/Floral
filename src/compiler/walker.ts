@@ -272,7 +272,12 @@ export class Walker {
             case 'AwaitExpr': return isThreadField(node.expression, 'children')
                 ? TypeString(NONE, "Daisy::Threads::awaitChildren()")
                 : Generator.Expressions.await_(this.visit(node.expression));
-            case 'NotExpr': return TypeString(DTypes.resolve("Bool"), `!${Unwrap(this.visit(node.expression))}`);
+            case 'TernaryExpr': return this.visitTernaryExpr(node);
+            case 'NotExpr': {
+                const expr = this.visit(node.expression);
+                if (DTypes.isOptional(expr.type)) throw new DSError(`Operator '!' cannot be used on '${StringifyType(expr.type)}', check that it is empty with !x?`);
+                return TypeString(DTypes.resolve("Bool"), `!${Unwrap(expr)}`);
+            }
             case 'NegExpr': {
                 const expr = Plain(this.visit(node.expression));
                 return TypeString(expr.type, `-(${Unwrap(expr)})`); // `- -x` must not become `--x`
@@ -734,6 +739,12 @@ export class Walker {
             throw new DSError(`'${node.name}' is declared as '${StringifyType(node.varType)}' but was given '${StringifyType(source.type)}'`);
         }
         const widened = node.varType ? Widen(source, node.varType) : source;
+        session.types.push({ file: session.inputFileStack.getActive(), line: session.lineNumberStack.getActive(), name: node.name, type: StringifyType(node.varType ?? widened.type) });
+        if (DTypes.isPrimitive(widened.type) && widened.type.type === DTypes.Primitive.None) {
+            throw new DSError(node.value.type === 'NoneExpr'
+                ? `'${node.name}' needs a type to hold None, like 'let Int? ${node.name} = None'`
+                : `'${node.name}' is given a value that returns nothing`);
+        }
         if (node.varType && (DTypes.isOptional(node.varType) || DTypes.isOptional(widened.type)) && !CompareTypes(widened.type, node.varType)) {
             throw new DSError(`'${node.name}' is declared as '${StringifyType(node.varType)}' but was given '${StringifyType(widened.type)}'`);
         }
@@ -989,6 +1000,18 @@ export class Walker {
                         const firstParamType = callbackType.type.params[0]?.type;
                         if (firstParamType && !DTypes.isAny(firstParamType) && !CompareTypes(firstParamType, itemType)) {
                             throw new DSError(`'${node.method}' callback parameter must be '${StringifyType(itemType)}' (the list's item type), but got '${StringifyType(firstParamType)}'`);
+                        }
+                        // an optional second parameter is the item's index
+                        const indexType = callbackType.type.params[1]?.type;
+                        if (indexType && ["map", "filter", "forEach"].includes(node.method)) {
+                            if (callbackType.type.params.length > 2 || !CompareTypes(indexType, DTypes.resolve("Int"))) {
+                                throw new DSError(`'${node.method}' callback takes the item and optionally its index (Int), but got '${StringifyType(callbackType)}'`);
+                            }
+                            const [self, fn] = methodDef.params;
+                            if (DTypes.isFunction(fn.type)) {
+                                const params = [...fn.type.type.params, { name: "index", type: DTypes.resolve("Int") }];
+                                methodDef = { ...methodDef, params: [self, { ...fn, type: { ...fn.type, type: { ...fn.type.type, params } } }] };
+                            }
                         }
                     }
                 }
@@ -1261,6 +1284,31 @@ export class Walker {
         // shortcut: the mark lives on the lambda's type, so a lambda passed through a plain Function parameter loses it, track captures by value if that matters
         const local = this.localCaptures !== localCaptures || (usesObject && this.currentClass?.local);
         return local && DTypes.isFunction(lambda.type) ? { ...lambda, type: { ...lambda.type, type: { ...lambda.type.type, local: true } } } : lambda;
+    }
+
+    // `a if cond else b`: both sides have one type, a None side takes the other side's T?
+    // shortcut: a list or struct result is a reference to the chosen side, but parameter write tracking
+    // (aliases) does not follow it. Track it if `let l = p if c else q` then `l.push()` must warn for p
+    visitTernaryExpr(node: ast.TernaryExpr): DTypes.TypedValue {
+        const condition = Plain(this.visit(node.condition));
+        if (!DTypes.isPrimitive(condition.type) || condition.type.type !== DTypes.Primitive.Bool) {
+            throw new DSError(`The condition of 'if ... else' must be a Bool, got '${StringifyType(condition.type)}'`);
+        }
+        let then = Plain(this.visit(node.then));
+        let otherwise = Plain(this.visit(node.otherwise));
+        const isNone = (v: DTypes.TypedValue) => DTypes.isPrimitive(v.type) && v.type.type === DTypes.Primitive.None;
+        const optional = DTypes.isOptional(then.type) ? then.type
+            : DTypes.isOptional(otherwise.type) ? otherwise.type
+            : isNone(otherwise) && !isNone(then) ? DTypes.resolveGeneric("Optional", then.type)
+            : isNone(then) && !isNone(otherwise) ? DTypes.resolveGeneric("Optional", otherwise.type)
+            : undefined;
+        if (optional) {
+            then = Widen(then, optional);
+            otherwise = Widen(otherwise, optional);
+        }
+        const same = (() => { try { return CompareTypes(then.type, otherwise.type); } catch { return false; } })();
+        if (!same) throw new DSError(`Both sides of 'if ... else' must have the same type, got '${StringifyType(then.type)}' and '${StringifyType(otherwise.type)}'`);
+        return TypeString(then.type, `(${Unwrap(condition)} ? ${then.name} : ${otherwise.name})`);
     }
 
     visitBinaryOp(node: ast.BinaryOp): DTypes.TypedValue {

@@ -41,7 +41,6 @@ const OBJECTS = {
     ]),
     web: table(['fetch(String url) -> String|Response body, empty on error.']),
     process: table(['exec(String command) -> String|Runs a shell command and returns its output.']),
-    timer: table(['start()|Starts this thread\'s stopwatch.', 'finish() -> Int|Milliseconds since `start`.']),
     math: table([
         ...mathFns('sin cos tan asin acos atan sqrt abs floor ceil round log log2 log10 exp', 'Float x', 'Float'),
         ...mathFns('pow', 'Float base, Float exp', 'Float'),
@@ -77,6 +76,7 @@ const METHODS = {
         'send(String msg)|Sends a message to the thread.', 'receive() -> Future<String>|Next message from the thread: `await` it.',
         'canReceive() -> Bool|', 'pending() -> Int|Messages waiting.', 'done() -> Bool|Whether the thread has finished.',
     ]),
+    Timer: table(['start()|Starts the stopwatch.', 'finish() -> Int|Milliseconds since `start`.']),
     Signal: table(['wait() -> T|Blocks until `notify`.', 'notify(T value?)|Wakes all waiting threads.']),
     Complex: table(['real() -> Float|', 'imag() -> Float|', 'abs() -> Float|', 'arg() -> Float|', 'norm() -> Float|', 'conj() -> Complex|']),
 };
@@ -88,7 +88,7 @@ const THREAD = {
 };
 
 const KEYWORDS = 'let const shared unsafe def function return if elif else while repeat break continue try catch spawn await lambda type class import export as declare end true false this exposes'.split(' ');
-const TYPES = 'Int Integer Float String Bool Byte Complex None List Handler Future Signal Function TimeoutResponse Optional'.split(' ');
+const TYPES = 'Int Integer Float String Bool Byte Complex None List Handler Future Signal Timer Function TimeoutResponse Optional'.split(' ');
 
 // Blanks comments and string contents, keeping every column; `${...}` stays code
 function mask(text) {
@@ -138,7 +138,7 @@ function splitArgs(text) {
 
 // The base name used to look methods up: `shared List<Int>` -> List
 function baseType(type) {
-    const base = type?.replace(/^(?:(?:shared|const|unsafe)\s+|\$)+/, '').replace(/<.*/, '').trim();
+    const base = type?.replace(/^(?:(?:shared|const|unsafe)\s+|\$)+/, '').replace(/<.*/, '').replace(/\?$/, '').trim();
     return base === 'Integer' || base === 'Byte' ? 'Int' : base;
 }
 
@@ -245,6 +245,13 @@ function parseSymbols(text) {
             }
         }
         for (const [, name] of line.matchAll(/\brepeat\s*\(\s*let\s+(\w+)/g)) add(name, 'variable', { type: 'Int' });
+        // shortcut: a lambda's parameters are visible on its own line only, widen the scope if lambdas span lines
+        for (const [, list] of line.matchAll(/\b(?:lambda|lam)\s*\(([^)]*)\)/g)) {
+            for (const param of splitArgs(list)) {
+                const [, type, paramName] = param.trim().match(/^(.*?)\s*\b(\w+)$/) ?? [];
+                if (paramName) add(paramName, 'parameter', { type: type || undefined, detail: param.trim(), scope: [i, i] });
+            }
+        }
         for (const [, name] of line.matchAll(/\bcatch\s*\(\s*(\w+)/g)) add(name, 'variable', { type: 'String' });
     });
 
@@ -264,27 +271,61 @@ function visible(symbols, line) {
         .sort((a, b) => size(a) - size(b) || b.line - a.line);
 }
 
-// What can follow `qualifier.`; `load(path)` gives an imported file's symbols
-function members(symbols, line, qualifier, load) {
-    if (Object.hasOwn(THREAD, qualifier)) return builtinMembers(THREAD[qualifier]);
-    const scope = visible(symbols, line);
-    const target = scope.find(s => s.name === qualifier);
-    if (!target && Object.hasOwn(OBJECTS, qualifier)) return builtinMembers(OBJECTS[qualifier]);
-    if (target?.kind === 'import') return load(target.path).filter(s => s.exported && !s.container);
+// A chain of names a hover or completion can stand after: `a`, `status.job`, `list[0].name`, `make().x`, `x!.y`
+const CHAIN = String.raw`[A-Za-z_]\w*(?:\([^()]*\)|\[[^\[\]]*\])*!?(?:\.[A-Za-z_]\w*(?:\([^()]*\)|\[[^\[\]]*\])*!?)*`;
 
-    let type = baseType(target?.type);
+// The first type argument: `List<Handler<Int>>` -> Handler<Int>
+function firstArg(type) {
+    const inner = type?.match(/<(.*)>/)?.[1];
+    return inner && splitArgs(inner)[0].trim();
+}
+
+// The type of a member, with `T` and `item` filled in from the type it was found on (`TimeoutResponse<Int>`.res is Int)
+function memberType(member, container) {
+    const type = member.type ?? member.returns;
+    return ['T', 'item', 'value'].includes(type) ? firstArg(container) ?? type : type;
+}
+
+// What a value of `type` has after a `.`
+function typeMembers(type, symbols, scope, load) {
+    let base = baseType(type);
     let pool = symbols;
-    const [alias, inner] = type?.includes('.') ? type.split('.') : [];
+    const [alias, inner] = base?.includes('.') ? base.split('.') : [];
     if (inner) {
         const module = scope.find(s => s.kind === 'import' && s.name === alias);
         pool = module ? load(module.path) : [];
-        type = inner;
+        base = inner;
     }
-    if (Object.hasOwn(METHODS, type)) return builtinMembers(METHODS[type]);
-    const declared = pool.find(s => (s.kind === 'class' || s.kind === 'type') && s.name === type);
+    if (Object.hasOwn(METHODS, base)) return builtinMembers(METHODS[base]);
+    const declared = pool.find(s => (s.kind === 'class' || s.kind === 'type') && s.name === base);
     if (declared?.kind === 'class') return pool.filter(s => s.container === declared && s.kind === 'method' && !s.name.startsWith('__') && s.name !== 'constructor');
-    if (declared) return (declared.fields ?? []).map(f => ({ name: f.name, kind: 'field', detail: `${f.type} ${f.name}`, line: declared.line, column: 0 }));
-    if (type === 'TimeoutResponse') return builtinMembers(table(['fail: Bool|True if it did not finish in time.', 'res: T|The result, valid when `fail` is false.']));
+    if (declared) return (declared.fields ?? []).map(f => ({ name: f.name, kind: 'field', type: f.type, detail: `${f.type} ${f.name}`, line: declared.line, column: 0 }));
+    if (base === 'TimeoutResponse') return builtinMembers(table(['fail: Bool|True if it did not finish in time.', 'res: T|The result, valid when `fail` is false.']));
+}
+
+// What can follow `qualifier.`, where qualifier is a CHAIN; `load(path)` gives an imported file's symbols
+function members(symbols, line, qualifier, load) {
+    if (Object.hasOwn(THREAD, qualifier)) return builtinMembers(THREAD[qualifier]);
+    const scope = visible(symbols, line);
+    const segments = qualifier.match(/[A-Za-z_]\w*(?:\([^()]*\)|\[[^\[\]]*\])*!?/g) ?? [];
+    // `[i]` takes the item type, a call the result: both already are the type below
+    const indexed = (segment, type) => (segment.match(/\[/g) ?? []).reduce(t => firstArg(t), type);
+    const name = segment => segment.match(/^\w+/)[0];
+
+    let list, type;
+    const root = scope.find(s => s.name === name(segments[0]));
+    if (!root && Object.hasOwn(OBJECTS, name(segments[0]))) list = builtinMembers(OBJECTS[name(segments[0])]);
+    else if (root?.kind === 'import') list = load(root.path).filter(s => s.exported && !s.container);
+    else type = indexed(segments[0], root?.kind === 'function' ? root.returns : root?.type);
+
+    for (const segment of segments.slice(1)) {
+        const found = (list ?? typeMembers(type, symbols, scope, load) ?? []).find(m => m.name === name(segment) && !m.guess);
+        if (!found) { type = undefined; list = undefined; break; }
+        type = indexed(segment, memberType(found, type));
+        list = undefined;
+    }
+    const result = list ?? typeMembers(type, symbols, scope, load);
+    if (result) return result;
 
     // type unknown: offer every method rather than nothing
     const all = new Map();
@@ -293,7 +334,10 @@ function members(symbols, line, qualifier, load) {
 }
 
 function builtinMembers(group) {
-    return Object.entries(group).map(([name, entry]) => ({ name, kind: entry.signature.includes('(') ? 'method' : 'field', detail: entry.signature, doc: entry.doc, builtin: true }));
+    return Object.entries(group).map(([name, entry]) => ({
+        name, kind: entry.signature.includes('(') ? 'method' : 'field', detail: entry.signature, doc: entry.doc, builtin: true,
+        type: entry.signature.match(/(?:->|^\w+:)\s*([^|]+?)\s*$/)?.[1],
+    }));
 }
 
 // The declaration or builtin a (possibly qualified) name refers to
@@ -318,7 +362,7 @@ function callAt(prefix) {
         else if ('([{'.includes(c)) {
             if (depth > 0) { depth--; continue; }
             if (c !== '(') { commas = 0; continue; }
-            const call = code.slice(0, i).match(/(?:((?:thread\.)?\w+)\.)?(\w+)\s*(?:<[^()]*>)?\s*$/);
+            const call = code.slice(0, i).match(new RegExp(String.raw`(?:(${CHAIN})\.)?(\w+)\s*(?:<[^()]*>)?\s*$`));
             return call && { qualifier: call[1], name: call[2], argument: commas };
         } else if (c === ',' && depth === 0) commas++;
     }
@@ -344,4 +388,4 @@ function docComment(text, line) {
 // The compiler's grammar dumps are unreadable in a hover
 const shortMessage = message => message.replace(/Expecting:? one of these possible Token sequences:.*but found:/, 'unexpected');
 
-module.exports = { FUNCTIONS, OBJECTS, KEYWORDS, TYPES, mask, inText, parseSymbols, visible, members, lookup, callAt, parameters, docComment, shortMessage };
+module.exports = { CHAIN, FUNCTIONS, OBJECTS, KEYWORDS, TYPES, mask, inText, parseSymbols, visible, members, lookup, callAt, parameters, docComment, shortMessage };

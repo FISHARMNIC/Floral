@@ -197,6 +197,13 @@ else:
 <pre><code>shared Bool flag = false
 if(flag):
     print("flag is set")</code></pre>
+<h2 id="a-if-cond-else-b">a if cond else b</h2>
+<p>An <code>if ... else</code> inside an expression picks one of two values:</p>
+<pre><code>let label = "fast" if ms &lt; 100 else "slow"
+let grade = "A" if n &gt;= 90 else "B" if n &gt;= 80 else "C"
+let Int? found = x if x &gt; 10 else None</code></pre>
+<p>Both sides must have the same type, except that <code>None</code> on one side makes the result the other side's <code>T?</code>.<br />
+The <code>if</code> must be on the same line as the value before it.</p>
 <h2 id="while">while</h2>
 <pre><code>let i = 0
 while(i &lt; 10):

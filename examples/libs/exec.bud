@@ -1,6 +1,6 @@
 print("*********** Going to run child process")
 
-let path = file.resolve("../list.bud")
+let path = file.resolve("../tests/shared_list_spawn.bud")
 let res = process.exec("bud --run " + path) // can also be spawned of course
 print(res)
 

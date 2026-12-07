@@ -308,6 +308,7 @@ restart()
 
 let running = true
 let frames = 0
+let Timer timer
 timer.start()
 while(running):
     let key = sdl.key()

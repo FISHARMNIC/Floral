@@ -357,13 +357,28 @@ export class DaisyLangParser extends CstParser {
   });
 
   assignmentExpr = this.RULE('assignmentExpr', () => {
-    this.SUBRULE(this.logicalOrExpr);
+    this.SUBRULE(this.conditionalExpr);
     this.OPTION(() => {
       this.OR([
         { ALT: () => this.CONSUME(Equals) },
         { ALT: () => this.CONSUME(PlusEquals) },
       ]);
-      this.SUBRULE2(this.logicalOrExpr);
+      this.SUBRULE2(this.conditionalExpr);
+    });
+  });
+
+  // `a if cond else b`. The `if` must be on the line of `a`: newlines are skipped, and an `if` statement on the
+  // next line would otherwise be read as the start of one
+  conditionalExpr = this.RULE('conditionalExpr', () => {
+    this.SUBRULE(this.logicalOrExpr);
+    this.OPTION({
+      GATE: () => this.LA(1).startLine === this.LA(0).endLine,
+      DEF: () => {
+        this.CONSUME(If);
+        this.SUBRULE2(this.logicalOrExpr);
+        this.CONSUME(Else);
+        this.SUBRULE(this.conditionalExpr);
+      },
     });
   });
 

@@ -1,0 +1,26 @@
+shared List<String> finished
+
+type Job = {String name, Int time}
+
+def worker(const Job job) -> Int:
+    sleep_ms(job.time)
+    if(math.randomInt(1,2) == 1):
+        finished.push("${job.name} took      ${job.time}ms")
+        return 1
+    else:
+        finished.push("${job.name} failed at ${job.time}ms")
+        return 0
+
+const List<Job> jobs = [Job {name: "SENSOR   ", time: 100},
+                        Job {name: "TIMER    ", time: 200},
+                        Job {name: "HOUSEKEEP", time: 50}]
+
+let Timer timer
+timer.start()
+
+// or just forget the handles and do: await thread.children
+let handles = jobs.map(lambda(Job job): spawn worker(job))
+let res = await handles
+
+print("== ALL JOBS EXITED IN ${timer.finish()}ms ==")
+print(finished.map(lambda(String s, Int i) -> String: "${"OK  " if res[i] == 1 else "FAIL"} ${s}").join("\n"))

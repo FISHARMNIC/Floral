@@ -40,6 +40,22 @@ Returns a new list containing only elements for which the callback returns true.
 let evens = [1, 2, 3, 4].filter(lambda(Int x) -> Bool: x % 2 == 0)
 ```
 
+## forEach
+
+Calls a function on each element. What the callback returns is ignored.
+
+```
+jobs.forEach(lambda(Job job): spawn worker(job))
+```
+
+## The index
+
+The callbacks of `map`, `filter` and `forEach` may take the item's index as a second `Int` parameter.
+
+```
+let numbered = ["a", "b"].map(lambda(String s, Int i) -> String: "${i}: ${s}")   // ["0: a", "1: b"]
+```
+
 ## reduce
 
 Folds the list into a single value. The callback takes an accumulator and the current item.

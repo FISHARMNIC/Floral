@@ -157,6 +157,7 @@ export type Expression =
   | SpawnExpr
   | AwaitExpr
   | NotExpr
+  | TernaryExpr
   | NegExpr
   | NoneExpr
   | FunctionCall
@@ -182,6 +183,7 @@ export interface BinaryOp extends Base { type: 'BinaryOp'; left: Expression; op:
 export interface SpawnExpr extends Base { type: 'SpawnExpr'; expression: Expression }
 export interface AwaitExpr extends Base { type: 'AwaitExpr'; expression: Expression }
 export interface NotExpr extends Base { type: 'NotExpr'; expression: Expression }
+export interface TernaryExpr extends Base { type: 'TernaryExpr'; condition: Expression; then: Expression; otherwise: Expression }
 export interface NegExpr extends Base { type: 'NegExpr'; expression: Expression }
 export interface NoneExpr extends Base { type: 'NoneExpr' }
 export interface GroupExpr extends Base { type: 'GroupExpr'; expression: Expression }

@@ -26,6 +26,8 @@ class CompileSession {
     renamed = 0;
     warnings: Diagnostic[] = [];
     hints: CopyHint[] = [];
+    // each declared variable's type, for the editor's completions (`bud --check`)
+    types: { file: string; line: number; name: string; type: string }[] = [];
     // template instances not yet written into any file's code
     instances: { namespace: string; code: string }[] = [];
 
@@ -36,6 +38,7 @@ class CompileSession {
         this.renamed = 0;
         this.warnings = [];
         this.hints = [];
+        this.types = [];
         this.instances = [];
     }
 }

@@ -253,30 +253,6 @@ export class Scope {
                     }
                 }, const: true
             },
-            timer: {
-                kind: "class", type: {
-                    properties: {},
-                    name: "timer",
-                    methods: {
-                        "start": {
-                            name: "start",
-                            noSpawn: true,
-                            cname: "Daisy::builtin::timer::start",
-                            returnType: DTypes.resolve("None"),
-                            params: [],
-                            isPseudomethod: true
-                        },
-                        "finish": {
-                            name: "finish",
-                            noSpawn: true,
-                            cname: "Daisy::builtin::timer::finish",
-                            returnType: DTypes.resolve("Integer"),
-                            params: [],
-                            isPseudomethod: true
-                        }
-                    }
-                }, const: true
-            },
             math: {
                 kind: "class", type: {
                     properties: {},

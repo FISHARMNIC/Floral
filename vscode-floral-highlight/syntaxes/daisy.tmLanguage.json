@@ -137,7 +137,7 @@
         },
         {
           "name": "support.type.floral",
-          "match": "\\b(None|Bool|Boolean|Integer|Int|String|Float|Byte|Complex|List|Handler|Future|Signal|Function|TimeoutResponse|Optional|cppType)\\b"
+          "match": "\\b(None|Bool|Boolean|Integer|Int|String|Float|Byte|Complex|List|Handler|Future|Signal|Timer|Function|TimeoutResponse|Optional|cppType)\\b"
         },
         {
           "comment": "capitals in type positions (inside <...>, after ->, before a name) so `T` is a type but `const N` stays a constant",
@@ -188,7 +188,7 @@
         },
         {
           "name": "support.class.floral",
-          "match": "\\b(io|file|web|process|timer|math)(?=\\.)"
+          "match": "\\b(io|file|web|process|math)(?=\\.)"
         },
         {
           "name": "support.function.floral",

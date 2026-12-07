@@ -204,6 +204,12 @@ let parsed  = strings.map(toInteger)</code></pre>
 <h2 id="filter">filter</h2>
 <p>Returns a new list containing only elements for which the callback returns true.</p>
 <pre><code>let evens = [1, 2, 3, 4].filter(lambda(Int x) -&gt; Bool: x % 2 == 0)</code></pre>
+<h2 id="foreach">forEach</h2>
+<p>Calls a function on each element. What the callback returns is ignored.</p>
+<pre><code>jobs.forEach(lambda(Job job): spawn worker(job))</code></pre>
+<h2 id="the-index">The index</h2>
+<p>The callbacks of <code>map</code>, <code>filter</code> and <code>forEach</code> may take the item's index as a second <code>Int</code> parameter.</p>
+<pre><code>let numbered = ["a", "b"].map(lambda(String s, Int i) -&gt; String: "${i}: ${s}")   // ["0: a", "1: b"]</code></pre>
 <h2 id="reduce">reduce</h2>
 <p>Folds the list into a single value. The callback takes an accumulator and the current item.</p>
 <pre><code>let sum = [1, 2, 3, 4].reduce(lambda(Int acc, Int x) -&gt; Int: acc + x)</code></pre>

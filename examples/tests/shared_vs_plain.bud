@@ -1,4 +1,4 @@
-// $ indicates a variable whos reference is shared across threads
+// a shared parameter sees the caller's later changes, a plain one is a copy taken at spawn
 def myChild(shared String sharedVar, Int normalVar) -> String:
     print(normalVar, sharedVar)
     thread.parent.send()

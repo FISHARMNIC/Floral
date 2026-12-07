@@ -1,0 +1,14 @@
+// join prints structs and optionals the way print does, numbers and strings as before
+type P = {String name, Int n}
+print([P {name: "a", n: 1}, P {name: "b", n: 2}].join(" | "))
+let List<Int?> maybe = [1, None]
+print(maybe.join(","))
+print([1.5, 2.0].join(","), ["x", "y"].join(""))
+
+/*
+@@@EXPECTS@@@
+P {name: "a", n: 1} | P {name: "b", n: 2}
+1,None
+1.5,2 xy
+@@@END@@@
+*/

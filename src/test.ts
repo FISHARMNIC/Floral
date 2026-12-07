@@ -122,7 +122,7 @@ function checkHints(file: string, rel: string, contents: string) {
 }
 
 // `--check` is what editors read: source from stdin, JSON out, nothing compiled
-for (const [source, expected] of only ? [] : [["let x = 1\n", ""], ["let x = 1\nprint(nope)\n", "2:error"]]) {
+for (const [source, expected] of only ? [] : [["let x = 1\n", "1:type"], ["let x = 1\nprint(nope)\n", "1:type,2:error"]]) {
     const res = spawnSync(process.execPath, [path.join(__dirname, "cli.js"), path.join(examplesDir, "unsaved.bud"), "--check", "--stdin"], { input: source, encoding: "utf8", timeout: TIMEOUT_MS });
     let got = res.stdout;
     try { got = JSON.parse(res.stdout).map((d: any) => `${d.line}:${d.severity}`).join(); } catch { }

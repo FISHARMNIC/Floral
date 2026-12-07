@@ -1,0 +1,6 @@
+// both sides of `if ... else` must have the same type
+let s = "a" if true else 1
+
+/*
+@@@FAILS@@@
+*/

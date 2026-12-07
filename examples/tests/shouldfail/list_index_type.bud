@@ -1,0 +1,7 @@
+// the index parameter must be an Int
+let words = ["a", "b"]
+print(words.map(lambda(String w, String i) -> String: w + i))
+
+/*
+@@@FAILS@@@
+*/

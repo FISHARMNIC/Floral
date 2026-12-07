@@ -1,0 +1,8 @@
+// `!x` on an optional is a compiler error, `!x?` checks that it is empty
+let Int? x = None
+if(!x):
+    print("empty")
+
+/*
+@@@FAILS@@@
+*/
