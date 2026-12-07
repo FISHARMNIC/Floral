@@ -60,6 +60,8 @@ export namespace DTypes {
         positional?: boolean,
         // a function held by a variable, field or expression, `cname` reads it
         isValue?: boolean,
+        // a lambda that captures an object of a local class
+        local?: boolean,
         // cannot be the target of `spawn`
         noSpawn?: boolean,
         // the argument is wrapped in a lambda so the builtin can re-evaluate it
@@ -91,6 +93,8 @@ export namespace DTypes {
         globals?: Record<string, string>,
         // declared with `class`: values are references (std::shared_ptr) to one object
         isUserClass?: boolean,
+        // `local class`: its objects never reach another thread (see Walker.checkNotLocal)
+        local?: boolean,
         // set on a generic class
         typeParams?: TypeParam[],
         // set on an instantiation of one
@@ -222,6 +226,19 @@ export namespace DTypes {
                     ...(toCpp(t) !== Primitive.None && { "res": t })
                 },
                 methods: {}
+            }
+        }),
+        // T?, a value or nothing. x? and x! are hasValue() and get(), see CSTPrinter.visitPostfixExpr
+        "Optional": (t: Type) => ({
+            kind: "class" as const,
+            type: {
+                name: `Daisy::Optional<${toCpp(t)}>`,
+                properties: {},
+                methods: {
+                    "hasValue": { name: "hasValue", noSpawn: true, params: [], returnType: resolve("Bool") },
+                    "get": { name: "get", noSpawn: true, params: [{ name: "name", type: resolve("String") }], minParams: 0, returnType: t },
+                    "valueOr": { name: "valueOr", noSpawn: true, params: [{ name: "fallback", type: t }], returnType: t },
+                }
             }
         }),
         "Signal": (t: Type) => ({
@@ -668,6 +685,18 @@ export namespace DTypes {
 
     export function isClass(type: Type): type is { kind: "class"; type: Class } {
         return type.kind === "class";
+    }
+
+    export function isOptional(type: Type): boolean {
+        return isClass(type) && type.type.name.startsWith("Daisy::Optional<");
+    }
+
+    // trailing Optional parameters can be left out, they are then empty
+    export function minParams(func: Function): number {
+        if (func.minParams !== undefined) return func.minParams;
+        let n = func.params.length;
+        while (n > 0 && isOptional(func.params[n - 1].type)) n--;
+        return n;
     }
 
     export function isUserClass(type: Type): boolean {

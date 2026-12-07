@@ -271,6 +271,15 @@ print(2.0 ** 0.5)   // 1.4142...</code></pre>
 <h2 id="inline-c">Inline C++</h2>
 <p>Raw C++ can be embedded with <code>cpp(...)</code>. To use an expression as a value, give its type first:</p>
 <pre><code>let raw = cpp(Int, "std::rand() % 100")</code></pre>
+<h2 id="declaring-c-names">Declaring C++ names</h2>
+<p><code>declare</code> says that something already exists in C++. <code>const</code> values and functions can be declared, at the top level. Add <code>= "name"</code> when the C++ name differs, and <code>export</code> to use it from an importing file.</p>
+<pre><code>cpp("#include &lt;climits&gt;")
+cpp("#include &lt;cmath&gt;")
+
+declare const Int INT_MAX
+declare def hypot(Float a, Float b) -&gt; Float = "std::hypot"
+
+print(INT_MAX, hypot(3.0, 4.0))</code></pre>
 <h2 id="c-types-and-functions">C++ types and functions</h2>
 <p><code>cppType("name")</code> names a C++ type. <code>cppFunction(ReturnType, "name", ArgType, ...)</code> declares a C++ function, and calls to it are type checked. A namespaced function is called by its last name. C++ types are passed by reference.</p>
 <pre><code>cpp("#include &lt;cmath&gt;")

@@ -7,7 +7,7 @@ def f -> Int:
 print(f())
 
 /*
-@@@WARNS@@@ warn_location.bud:5]
+@@@WARNS@@@ warn_location.bud:5:
 @@@EXPECTS@@@
 1
 @@@END@@@

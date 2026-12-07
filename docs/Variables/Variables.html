@@ -210,17 +210,29 @@ def count(const Box b) -&gt; Int:
 
 const box = Box { items: [1, 2] }
 print(count(box))   // 2</code></pre>
-<p>Using a const list or struct where it could be modified (<code>let b = a</code>, storing it in another list or struct, passing it to a non-const parameter, returning it) makes a deep copy. Assigning a mutable list or struct (<code>let b = a</code>) does not copy, both names refer to the same data. A <code>const</code> made from a mutable list is not a copy, so it still sees later changes.</p>
+<p>Inside a thread, assigning a list or struct gives a reference: after <code>let b = a</code>, <code>b = a</code>, <code>let row = grid[0]</code>, <code>let xs = box.xs</code> or <code>let v = maybe!</code>, both names refer to the same data. A copy is made where a reference would get around a keyword or reach another thread:</p>
+<ul>
+<li>the value is <code>shared</code> (a reference would skip its lock), <code>const</code> or <code>restricted</code> (it would let the value be changed),</li>
+<li>the value is read from, or stored into, a plain field of a class that is not <code>local</code>, since other threads can reach the object,</li>
+<li>it is passed to a call or <code>spawn</code> (see <a href="/Floral/Functions/Functions.html">Functions</a>).</li>
+</ul>
+<p>To get a separate list or struct, use <code>copy(x)</code>. It copies everything nested inside too, and works on <code>shared</code> and <code>const</code> values. Class objects are never copied.</p>
+<pre><code>let snapshot = copy(scores)
+snapshot.push(100)   // scores is unchanged</code></pre>
+<p>Using a const list or struct where it could be modified (storing it in another list or struct, passing it to a non-const parameter, returning it) also makes a deep copy. A <code>const</code> made from a mutable list is not a copy, so it still sees later changes.</p>
 <h2 id="restricted">restricted</h2>
-<p>Declares a variable that can only be written to by the current functional scope (i.e. a <code>while</code> statement doesnt matter). This includes its items and fields, and methods that change it such as <code>push</code>. A class's methods may write the class's restricted fields. This is is not recommended to be used on important data (due to possible torn reads) and should only be used in programs that require more speed, as <code>shared</code> has an overhead</p>
+<p>Declares a variable that can only be written to by the current functional scope (i.e. a <code>while</code> statement doesnt matter). This includes its items and fields, and methods that change it such as <code>push</code>. Other threads may read it, and it has no lock, so it is faster than <code>shared</code>.</p>
+<p>A restricted <code>Int</code>, <code>Float</code>, <code>Bool</code> or <code>Byte</code> is atomic: a reader on another thread always sees a whole, current value. A restricted <code>String</code>, list, struct or object is several values in memory, and a reader on another thread can see it half replaced, so a global or a class field of those types gives a warning. Use <code>shared</code> for it, or declare it <code>unsafe restricted</code> to say that is intended and silence the warning.</p>
 <pre><code>restricted x = 100
 
 def jon:
-    print(x) // non-atomic read
+    print(x) // an atomic read
     // x = 123 &lt;- not allowed, compiler throws error
 
 repeat(let i = 0, 10):
-    x = i // is allowed, but is not atomic</code></pre>
+    x = i // the only writer
+
+unsafe restricted String status = "idle" // no warning, a reader may see it half written</code></pre>
 <h2 id="unsafe">unsafe</h2>
 <p>A list or struct that any function or thread may read and write, with no lock. Use it when <code>shared</code> is too slow.</p>
 <pre><code>unsafe screen = genlist&lt;Byte&gt;(1024)

@@ -1,7 +1,10 @@
+import { cppName } from './cppNames';
 import * as ast from './ast';
 import { DTypes } from '../compiler/DTypes';
 import { DSError } from '../compiler/DSError';
 import { DaisyParser } from './index';
+
+const THIS = cppName('this');  // lexed names are already renamed for C++
 
 export class CSTPrinter {
   // classes seen so far, so type names resolve to them
@@ -9,6 +12,7 @@ export class CSTPrinter {
   private generics = new Map<string, DTypes.Type>();
   // type parameters of the generic class or type being visited
   private typeParams = new Map<string, DTypes.Type>();
+  private embedded = false;
 
   constructor(
     private lineMap: number[] = [], private parser?: DaisyParser,
@@ -136,12 +140,53 @@ export class CSTPrinter {
     return { type: 'FunctionDef', name, params, returnType, inferReturn: !children.type, body, line: this.lineOf(children) };
   }
 
-  private visitDeclaration(children: any): ast.Declaration {
+  private visitDeclaration(children: any, inClass = false): ast.Declaration {
     const kind = children.Let ? 'let' : children.Restricted ? 'restricted' : children.Shared ? 'shared' : children.Unsafe ? 'unsafe' : 'const';
     const name = children.Identifier[0].image;
     const value = children.expression ? this.visitExpression(children.expression[0].children) : undefined;
     const varType = children.type ? this.getType(children.type[0].children) : undefined;
-    return { type: 'Declaration', kind, name, value, varType, line: this.lineOf(children) };
+    const line = this.lineOf(children);
+    let exposes: ast.Declaration['exposes'];
+    if (children.exposesClause) {
+      if (!inClass) throw new DSError(`'exposes' can only be used on a class field`, line);
+      const ids = children.exposesClause[0].children.Identifier.map((t: any) => t.image);
+      exposes = ids.filter((_: string, i: number) => i % 2 === 0).map((op: string, i: number) => ({ op, method: ids[i * 2 + 1] }));
+    }
+    return { type: 'Declaration', kind, name, value, varType, line, exposes, ...(children.Restricted && children.Unsafe && { unchecked: true }) };
+  }
+
+  // `exposes(get: getAge, update: updateAge)` becomes ordinary methods. On a shared field each one runs under the
+  // field's lock, and `update` reads and writes in one `modify`, so `updateAge(f)` cannot lose a write like `setAge(getAge() + 1)`
+  private exposedMethods(field: ast.Declaration): ast.FunctionDef[] {
+    const line = field.line;
+    const type = field.varType;
+    if (!type) throw new DSError(`Field '${field.name}' needs an explicit type to use 'exposes'`, line);
+    const { wrapType: _w, const: _c, restricted: _r, unsafe: _u, ...plain } = type as any;
+    const value: DTypes.Type = plain;
+    const self: ast.Identifier = { type: 'Identifier', name: field.name, self: true, line };
+    const param = (name: string): ast.Identifier => ({ type: 'Identifier', name, line });
+    const none = DTypes.resolve('None');
+    const method = (name: string, params: ast.Param[], returnType: DTypes.Type, body: ast.Statement): ast.FunctionDef =>
+      ({ type: 'FunctionDef', name, params, returnType, body: [body], exposed: true, line });
+    const assign = (v: ast.Expression): ast.Statement => ({ type: 'ExpressionStatement', expression: { type: 'AssignmentExpr', target: self, value: v, line }, line });
+    const call = (m: string, arg: ast.Expression): ast.Statement => ({ type: 'ExpressionStatement', expression: { type: 'MethodCall', object: self, method: m, args: [arg], line }, line });
+
+    return field.exposes!.map(({ op, method: name }) => {
+      if (field.kind === 'const' && op !== 'get') throw new DSError(`Field '${field.name}' is const, it can only expose 'get'`, line);
+      switch (op) {
+        case 'get': return method(name, [], value, { type: 'ReturnStatement', expression: self, line });
+        case 'set': return method(name, [{ name: 'value', type: value }], none, assign(param('value')));
+        case 'update': {
+          const fn: DTypes.Type = { kind: 'function', type: { name: 'Function', params: [{ name: 'arg0', type: value }], returnType: value } };
+          return method(name, [{ name: 'fn', type: fn }], none, assign({ type: 'FunctionCall', name: 'fn', args: [self], line }));
+        }
+        case 'push': case 'pushFront':
+          if (DTypes.isList(value)) return method(name, [{ name: 'item', type: value.type.itemType }], none, call(op, param('item')));
+        // falls through: only lists have push
+        default:
+          throw new DSError(`'${op}' cannot be exposed on '${field.name}', use get, set, update${DTypes.isList(value) ? ', push or pushFront' : ''}`, line);
+      }
+    });
   }
 
   private visitReturnStatement(children: any): ast.ReturnStatement {
@@ -188,14 +233,17 @@ export class CSTPrinter {
   private visitClassDef(children: any): ast.ClassDef {
     const name = children.Identifier[0].image;
     const typeParams = this.getTypeParams(name, children);
-    const classType: DTypes.Type = { kind: 'class', type: { name: this.qualify(name), properties: {}, methods: {}, isUserClass: true, typeParams } };
+    const prefix = children.Local?.[0].image;
+    if (prefix && prefix !== 'local') throw new DSError(`Unexpected '${prefix}' before 'class'`, this.lineOf(children));
+    const classType: DTypes.Type = { kind: 'class', type: { name: this.qualify(name), properties: {}, methods: {}, isUserClass: true, typeParams, ...(prefix && { local: true }) } };
     if (typeParams) this.declareGeneric(name, classType);
     else this.classes.set(name, classType);
-    const fields: ast.Declaration[] = (children.declaration ?? []).map((d: any) => this.visitDeclaration(d.children));
+    const fields: ast.Declaration[] = (children.declaration ?? []).map((d: any) => this.visitDeclaration(d.children, true));
     for (const { kind, value, varType } of fields) {
       if (!value && varType?.typeParam && (kind === 'shared' || varType.wrapType === 'shared')) varType.typeParam.needsNonClass = true;
     }
     const methods = (children.functionDef ?? []).map((f: any) => this.visitFunctionDef(f.children));
+    methods.push(...fields.filter(f => f.exposes).flatMap(f => this.exposedMethods(f)));
     if (typeParams) this.leaveGeneric(name);
     return { type: 'ClassDef', name, classType, fields, methods, line: this.lineOf(children) };
   }
@@ -258,13 +306,16 @@ export class CSTPrinter {
 
   private visitAssignmentExpr(children: any): ast.Expression {
     const expr = this.visitLogicalOrExpr(children.logicalOrExpr[0].children);
-    if (!children.Equals) return expr;
+    if (!children.Equals && !children.PlusEquals) return expr;
 
     const line = this.lineOf(children);
     if (expr.type !== 'Identifier' && expr.type !== 'IndexAccess' && expr.type !== 'FieldAccess') {
       throw new DSError("Assignment target must be an identifier, index, or field access", line);
     }
-    const value = this.visitLogicalOrExpr(children.logicalOrExpr[1].children);
+    const right = this.visitLogicalOrExpr(children.logicalOrExpr[1].children);
+    // `a += b` is `a = a + b`, so a shared `a` is still updated under one lock
+    // shortcut: an index in the target is evaluated twice (`l[f()] += 1` calls f twice), cache it if that matters
+    const value: ast.Expression = children.PlusEquals ? { type: 'BinaryOp', left: expr, op: '+', right, line } : right;
     return { type: 'AssignmentExpr', target: expr, value, line };
   }
 
@@ -312,11 +363,19 @@ export class CSTPrinter {
         expr = { type: 'IndexAccess', object: expr, index: this.visitExpression(suffix.expression[0].children), line };
       } else if (suffix.Dot) {
         const name = (suffix.Identifier ?? suffix.String ?? suffix.Int ?? suffix.Boolean ?? suffix.Float)[0].image;
-        expr = { type: 'FieldAccess', object: expr, field: name, line };
+        // `this.x` names the class's own field x, even where a parameter x hides it
+        if (expr.type === 'Identifier' && expr.name === THIS && !expr.self) expr = { type: 'Identifier', name, line, self: true };
+        else expr = { type: 'FieldAccess', object: expr, field: name, line };
+      } else if (suffix.Question) {
+        expr = { type: 'MethodCall', object: expr, method: 'hasValue', args: [], line };
+      } else if (suffix.Bang) {
+        // the name goes into the error thrown when it is empty
+        const label = expr.type === 'Identifier' ? expr.name : expr.type === 'FieldAccess' ? expr.field : 'value';
+        expr = { type: 'MethodCall', object: expr, method: 'get', args: [{ type: 'StringLiteral', value: label, line }], line };
       } else {
         const args = (suffix.argList?.[0].children.expression ?? []).map((e: any) => this.visitExpression(e.children));
         if (expr.type === 'Identifier' && this.generics.has(expr.name)) throw new DSError(`Generic class '${expr.name}' needs type arguments: ${expr.name}<...>(...)`, line);
-        if (expr.type === 'Identifier')       expr = { type: 'FunctionCall', name: expr.name, args, line };
+        if (expr.type === 'Identifier')       expr = { type: 'FunctionCall', name: expr.name, args, line, self: expr.self };
         else if (expr.type === 'FieldAccess') expr = { type: 'MethodCall', object: expr.object, method: expr.field, args, line };
         else                                  expr = { type: 'ExprCall', callee: expr, args, line };
       }
@@ -327,7 +386,7 @@ export class CSTPrinter {
 
   private visitPrimary(children: any): ast.Expression {
     const line = this.lineOf(children);
-    if (children.Identifier)     return { type: 'Identifier', name: children.Identifier[0].image, line };
+    if (children.Identifier)     return { type: 'Identifier', name: children.Identifier[0].image, line, column: this.embedded ? undefined : children.Identifier[0].startColumn - 1 };
     if (children.IntegerLiteral) return { type: 'IntegerLiteral', value: children.IntegerLiteral[0].image, line };
     if (children.FloatLiteral)   return { type: 'FloatLiteral', value: children.FloatLiteral[0].image.replace(/f$/, ''), line };
     if (children.StringLiteral) {
@@ -398,7 +457,9 @@ export class CSTPrinter {
     const lineMap = this.lineMap;
     const cst = this.parser!.parseExpression(code, line);
     this.lineMap = [line!];
+    this.embedded = true; // its columns are inside the string
     const expression = this.visitExpression(cst);
+    this.embedded = false;
     this.lineMap = lineMap;
     return expression;
   }
@@ -473,6 +534,10 @@ export class CSTPrinter {
       resolved = param ?? this.classes.get(typeName) ?? DTypes.resolve(name);
     }
 
+    if (children.Question) resolved = DTypes.resolveGeneric('Optional', resolved, this.lineOf(children));
+    if (children.Shared && DTypes.isOptional(resolved)) {
+      throw new DSError(`Optional values cannot be shared yet, use a plain '${typeName}?'`, this.lineOf(children));
+    }
     if (children.Shared && DTypes.isUserClass(resolved)) {
       throw new DSError(`Class objects cannot be shared, make the fields of '${typeName}' shared instead`, this.lineOf(children));
     }

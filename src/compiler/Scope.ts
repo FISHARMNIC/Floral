@@ -108,6 +108,13 @@ const BUILTIN_FUNCTIONS: Record<string, DTypes.Function> = {
         params: [{ name: "value", type: TEXT }],
         returnType: DTypes.resolve("String")
     },
+    // a deep copy of a list, struct or T?, see callFunction in walker.ts
+    copy: {
+        name: "copy",
+        cname: "Daisy::deepCopy",
+        params: [{ name: "value", type: { kind: "any" } as DTypes.Type }],
+        returnType: { kind: "any" } as DTypes.Type,
+    },
     complex: {
         name: "complex",
         cname: "Daisy::util::complex_new",
@@ -488,6 +495,7 @@ export class Scope {
             toFloat: { kind: "function", type: BUILTIN_FUNCTIONS.toFloat },
             timeout: { kind: "function", type: BUILTIN_FUNCTIONS.timeout },
             complex: { kind: "function", type: BUILTIN_FUNCTIONS.complex },
+            copy: { kind: "function", type: BUILTIN_FUNCTIONS.copy },
         }
     };
     private stack: ScopeEntry[] = [];
@@ -584,7 +592,23 @@ export class Scope {
         if (cname) (scope.cnames ??= new Map()).set(info.name, cname);
     }
 
-    variable_cname(name: string): string {
+    // `this.x`: the enclosing class's own field, a local or parameter named x does not hide it
+    private selfScope(name: string): ScopeEntry {
+        const cls = this.findParentScope(ScopeType.Class);
+        if (!cls) throw new DSError(`'this' can only be used inside a class`);
+        if (!(name in cls.variables)) throw new DSError(`Class has no field '${name}'`);
+        return cls;
+    }
+
+    // `this.m()`: a method of the enclosing class
+    method_self(name: string): void {
+        const cls = this.findParentScope(ScopeType.Class);
+        if (!cls) throw new DSError(`'this' can only be used inside a class`);
+        if (!(name in cls.functions)) throw new DSError(`Class has no method '${name}'`);
+    }
+
+    variable_cname(name: string, self = false): string {
+        if (self) return `this->${this.selfScope(name).cnames?.get(name) ?? name}`;
         const scope = [...this.stack].reverse().find(entry => name in entry.variables) ?? this.globals;
         return scope.cnames?.get(name) ?? name;
     }
@@ -594,7 +618,8 @@ export class Scope {
         return this.globals.cnames?.has(name) ?? false;
     }
 
-    variable_find(name: string): DTypes.Type {
+    variable_find(name: string, self = false): DTypes.Type {
+        if (self) return this.selfScope(name).variables[name];
         for (let i = 1; i <= this.stack.length; i++) {
             let level = this.stack.at(-i)!.variables;
             if (name in level) {
@@ -616,7 +641,8 @@ export class Scope {
         return this.stack.some(entry => name in entry.variables) || name in this.globals.variables;
     }
 
-    variable_isField(name: string): boolean {
+    variable_isField(name: string, self = false): boolean {
+        if (self) return true;
         for (let i = 1; i <= this.stack.length; i++) {
             const entry = this.stack.at(-i)!;
             if (name in entry.variables) return entry.type === ScopeType.Class;

@@ -2,8 +2,8 @@ import { CstParser } from 'chevrotain';
 import {
   Let, Function, Def, Return, If, Else, Elif, True, False, String, Integer, Boolean, Float,
   Spawn, Await, Lam, LParen, RParen, LBrace, RBrace, LBracket, RBracket, Dot,
-  Comma, Colon, Semicolon, Arrow, Equals, EqualEqual, NotEqual, Less, Greater, LessEqual, GreaterEqual, Plus, Minus, Power, Star, Slash, Percent, Bang, Const, AndAnd, OrOr, Lambda, Int,
-  StringLiteral, IntegerLiteral, FloatLiteral, Identifier, While, Repeat, Break, Continue, Try, Catch, Shared, Restricted, Unsafe, Type, Struct, None, End, Import, Export, As, Class, Declare, Ellipsis, allTokens
+  Comma, Colon, Semicolon, Arrow, Equals, EqualEqual, NotEqual, Less, Greater, LessEqual, GreaterEqual, Plus, Minus, Power, Star, Slash, Percent, Bang, Question, PlusEquals, Const, AndAnd, OrOr, Lambda, Int,
+  StringLiteral, IntegerLiteral, FloatLiteral, Identifier, While, Repeat, Break, Continue, Try, Catch, Shared, Restricted, Unsafe, Type, Struct, None, End, Import, Export, As, Class, Declare, Exposes, Ellipsis, allTokens
 } from './lexer';
 
 export class DaisyLangParser extends CstParser {
@@ -89,7 +89,9 @@ export class DaisyLangParser extends CstParser {
   });
 
   // class bodies hold only fields and methods
+  // `local class` (local is only a keyword here): its objects never leave the thread that made them
   classDef = this.RULE('classDef', () => {
+    this.OPTION(() => this.CONSUME2(Identifier, { LABEL: 'Local' }));
     this.CONSUME(Class);
     this.CONSUME(Identifier);
     this.OPTION2(() => this.SUBRULE(this.typeParamList));
@@ -196,7 +198,7 @@ export class DaisyLangParser extends CstParser {
     const first = this.LA(1);
     const second = this.LA(2).tokenType;
     if ([Shared, Const, Unsafe, Integer, Int, String, Float, Boolean, None].includes(first.tokenType)) return true;
-    return first.tokenType === Identifier && (second === Identifier || second === Dot || second === Less || first.image === 'cppType');
+    return first.tokenType === Identifier && (second === Identifier || second === Dot || second === Less || second === Question || first.image === 'cppType');
   }
 
   // tokens in the upcoming `Name` or `module.Name`
@@ -209,7 +211,8 @@ export class DaisyLangParser extends CstParser {
       { ALT: () => this.CONSUME(Let) },
       { ALT: () => this.CONSUME(Shared) },
       { ALT: () => this.CONSUME(Restricted) },
-      { ALT: () => this.CONSUME(Unsafe) },
+      // `unsafe restricted`: restricted, without the thread safety warnings
+      { ALT: () => { this.CONSUME(Unsafe); this.OPTION4(() => this.CONSUME2(Restricted)); } },
       { ALT: () => this.CONSUME(Const) },
     ]);
     this.OR2([
@@ -231,6 +234,25 @@ export class DaisyLangParser extends CstParser {
       this.CONSUME(Equals);
       this.SUBRULE(this.expression);
     });
+    this.OPTION3(() => this.SUBRULE(this.exposesClause));
+  });
+
+  // `exposes(get: getAge, update: updateAge)` on a class field: each pair is a field operation and the method that runs it.
+  // A trailing comma is allowed, for a list wrapped over several lines
+  exposesClause = this.RULE('exposesClause', () => {
+    this.CONSUME(Exposes);
+    this.CONSUME(LParen);
+    this.CONSUME(Identifier);
+    this.CONSUME(Colon);
+    this.CONSUME2(Identifier);
+    this.MANY({ GATE: () => this.LA(2).tokenType !== RParen, DEF: () => {
+      this.CONSUME(Comma);
+      this.CONSUME3(Identifier);
+      this.CONSUME2(Colon);
+      this.CONSUME4(Identifier);
+    }});
+    this.OPTION(() => this.CONSUME2(Comma));
+    this.CONSUME(RParen);
   });
 
   returnStatement = this.RULE('returnStatement', () => {
@@ -337,7 +359,10 @@ export class DaisyLangParser extends CstParser {
   assignmentExpr = this.RULE('assignmentExpr', () => {
     this.SUBRULE(this.logicalOrExpr);
     this.OPTION(() => {
-      this.CONSUME(Equals);
+      this.OR([
+        { ALT: () => this.CONSUME(Equals) },
+        { ALT: () => this.CONSUME(PlusEquals) },
+      ]);
       this.SUBRULE2(this.logicalOrExpr);
     });
   });
@@ -455,6 +480,9 @@ export class DaisyLangParser extends CstParser {
         this.SUBRULE(this.expression);
         this.CONSUME(RBracket);
       }},
+      // x? has a value, x! is the value
+      { ALT: () => this.CONSUME(Question) },
+      { ALT: () => this.CONSUME(Bang) },
     ]);
   });
 
@@ -607,6 +635,8 @@ export class DaisyLangParser extends CstParser {
       });
       this.CONSUME(Greater);
     });
+    // Int? is Optional<Int>
+    this.OPTION4(() => this.CONSUME(Question));
   });
 }
 

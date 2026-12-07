@@ -36,6 +36,7 @@ export interface FunctionDef extends Base {
   returnType: DTypes.Type;
   inferReturn?: boolean; // no `->` was written, used by functions with untyped parameters
   body: Statement[];
+  exposed?: boolean; // made by `exposes`, it may write the field without the method warning
 }
 
 // something defined in C++, `target` is its name there
@@ -59,6 +60,8 @@ export interface Declaration extends Base {
   name: string;
   value?: Expression;
   varType?: DTypes.Type;
+  exposes?: { op: string; method: string }[];  // class fields only, see CSTPrinter.exposedMethods
+  unchecked?: boolean;  // `unsafe restricted`: no thread safety warnings
 }
 
 export interface ReturnStatement extends Base {
@@ -185,7 +188,7 @@ export interface NoneExpr extends Base { type: 'NoneExpr' }
 export interface GroupExpr extends Base { type: 'GroupExpr'; expression: Expression }
 
 // instance: set when constructing a generic class, `Name<...>(...)`
-export interface FunctionCall extends Base { type: 'FunctionCall'; name: string; args: Expression[]; instance?: DTypes.Type }
+export interface FunctionCall extends Base { type: 'FunctionCall'; name: string; args: Expression[]; instance?: DTypes.Type; self?: boolean }
 export interface MethodCall extends Base { type: 'MethodCall'; object: Expression; method: string; args: Expression[] }
 export interface ExprCall extends Base { type: 'ExprCall'; callee: Expression; args: Expression[] }
 export interface FieldAccess extends Base { type: 'FieldAccess'; object: Expression; field: string }
@@ -198,7 +201,8 @@ export interface LambdaExpr extends Base {
   returnType?: DTypes.Type;
 }
 
-export interface Identifier extends Base { type: 'Identifier'; name: string }
+// column: 0-based, for editor hints. Not set inside `${...}`
+export interface Identifier extends Base { type: 'Identifier'; name: string; column?: number; self?: boolean }  // self: written `this.name`
 // The literal's source text, so large integers keep their precision
 export interface IntegerLiteral extends Base { type: 'IntegerLiteral'; value: string }
 export interface FloatLiteral extends Base { type: 'FloatLiteral'; value: string }

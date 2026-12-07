@@ -21,7 +21,7 @@ let c = Counter("hits")
 c.add(2)
 ```
 
-Inside a method, fields and other methods are used by name, without a prefix. `constructor` is optional and runs when the object is created with `Counter(...)`.
+Inside a method, fields and other methods are used by name, without a prefix, or as `this.name` and `this.name()`. `this.name` always means the field, also where a parameter has the same name (`this.name = name`). `constructor` is optional and runs when the object is created with `Counter(...)`.
 
 ## Visibility
 
@@ -31,7 +31,47 @@ Methods are called from outside with `object.method()`. Methods whose names star
 
 Objects are references. Assigning an object, passing it to a function, or passing it to a spawned function never copies it. Make a field `shared` if more than one thread writes it. A method that changes a plain field (by assigning it, its items, or calling `push` and similar) gives a warning, except in the constructor. Objects themselves cannot be declared `shared`.
 
-A `restricted` field can be written by the class's methods. As with other restricted variables, access from several threads is not atomic.
+A `restricted` field can be written by the class's methods. An `Int`, `Float`, `Bool` or `Byte` one is atomic (see restricted variables). A method that reads and writes it, like `count = count + 1`, warns: two threads calling it at once can both read before either writes, and lose a change. `unsafe restricted` silences that.
+
+## Const fields
+
+A `const` field without a value is set by the constructor, once, and is read-only after that. It needs no lock, so it is the best choice for anything that does not change after the object is made.
+
+```
+class Dog:
+    const String name
+
+    def constructor(String name):
+        this.name = name
+```
+
+## Exposed fields
+
+`exposes` turns operations on a field into public methods, instead of writing getters and setters by hand:
+
+```
+class Dog:
+    shared Int age exposes(get: getAge, set: setAge, update: updateAge)
+    shared List<String> places exposes(
+        get: getPlaces,
+        push: addPlace,
+    )
+
+rio.updateAge(lambda(Int a) -> Int: a + 1)
+```
+
+The operations are `get` (returns a copy), `set`, `update` (takes a function from the old value to the new one), and `push` and `pushFront` on lists. On a shared field each runs under the field's lock, and `update` reads and writes in one step, so `updateAge(f)` from two threads never loses a change, unlike `setAge(getAge() + 1)`. Exposing a write on a field that is not shared warns. A const field can only expose `get`.
+
+## Local classes
+
+A `local class` keeps its objects on the thread that made them. Its fields need no lock and give no warnings. The compiler checks that no object of it reaches another thread: it cannot be passed to or returned from `spawn`, stored in something `shared`, held by a class that is not local, or used by a function through a global. Passing one to a normal function call is fine, the call runs on the same thread.
+
+```
+local class Path:
+    let List<Int> steps = []
+    def add(Int s):
+        steps.push(s)
+```
 
 ## Threads
 

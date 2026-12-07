@@ -1,0 +1,24 @@
+class Linked<T>:
+    let Linked<T>? next exposes(get: getNext)
+    shared T value      exposes(get: getValue, set: setValue)
+
+    def constructor(T myValue, Linked<T>? myNext):
+        value = myValue
+        next = myNext
+
+    def toString() -> String:
+        let s = "[${value}"
+        let walker = next
+        while(walker?):
+            s += ", ${walker!.getValue()}"
+            walker = walker!.getNext()
+        s += "]"
+        return s;
+        
+let third  = Linked<Int>(3);
+let second = Linked<Int>(2, third);
+let first  = Linked<Int>(1, second);
+
+third.setValue(4)
+
+print(first)

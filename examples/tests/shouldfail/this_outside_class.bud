@@ -1,0 +1,7 @@
+// `this` only exists inside a class
+let Int x = 1
+print(this.x)
+
+/*
+@@@FAILS@@@
+*/

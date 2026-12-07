@@ -23,7 +23,7 @@ export function StringifyType(type: DTypes.Type): string {
     let res = "";
     if (DTypes.isPrimitive(type)) res = type.type.replace('Daisy::', '');
     if (DTypes.isList(type)) res = `List<${StringifyType(type.type.itemType)}>`;
-    if (DTypes.isClass(type)) res = DTypes.isFuture(type) ? "Future<String>" : type.type.name;
+    if (DTypes.isClass(type)) res = DTypes.isFuture(type) ? "Future<String>" : DTypes.isOptional(type) ? `${StringifyType(type.typeArgs![0])}?` : type.type.name;
     if (DTypes.isStruct(type)) res = type.type.name;
     if (DTypes.isAny(type)) res = 'any';
     if (type.kind === 'function') {
@@ -73,6 +73,15 @@ export function Widen(value: DTypes.TypedValue, expected: DTypes.Type): DTypes.T
     if (DTypes.isFloat(expected) && DTypes.isInteger(value.type)) {
         return { ...TypeString(DTypes.resolve("Float"), `static_cast<${DTypes.Primitive.Float}>(${Unwrap(value)})`), label: value.label };
     }
+    // a value or None going where a T? is declared becomes one
+    if (DTypes.isOptional(expected) && !DTypes.isOptional(value.type)) {
+        const optional = DTypes.resolveGeneric("Optional", expected.typeArgs![0]);
+        const cpp = DTypes.toCpp(optional);
+        const isNone = DTypes.isPrimitive(value.type) && value.type.type === DTypes.Primitive.None && value.name === "";
+        if (isNone) return { ...TypeString(optional, `${cpp}()`), label: value.label };
+        const item = Widen(value, expected.typeArgs![0]);
+        if (CompareTypes(item.type, expected.typeArgs![0])) return { ...TypeString(optional, `${cpp}(${Plain(item).name})`), label: value.label };
+    }
     if (DTypes.isList(expected) && value.elements) {
         const entries = value.elements.map(x => Widen(x, expected.type.itemType));
         if (entries.some((x, i) => x !== value.elements![i])) return { ...Generator.Expressions.arrayLiteral(entries), label: value.label };
@@ -118,10 +127,11 @@ export function Detach(value: DTypes.TypedValue): DTypes.TypedValue {
 }
 
 // A list or struct, copied together with everything nested in it
-function Isolate(value: DTypes.TypedValue): DTypes.TypedValue {
+export function Isolate(value: DTypes.TypedValue): DTypes.TypedValue {
     if (!isNested(value.type)) return value;
     const plain = Plain(value);
-    return TypeString({ ...plain.type, const: false, wrapType: "local" }, `Daisy::deepCopy(${plain.name})`);
+    // an Optional is read with x!, not through a local handle's .get()
+    return TypeString({ ...plain.type, const: false, wrapType: DTypes.isOptional(plain.type) ? undefined : "local" }, `Daisy::deepCopy(${plain.name})`);
 }
 
 export function DetachArgs(args: DTypes.TypedValue[], params: DTypes.TypedValue[]): DTypes.TypedValue[] {
@@ -158,8 +168,17 @@ export function CallArgs(args: DTypes.TypedValue[], params: DTypes.TypedValue[],
     });
 }
 
+// already a Daisy::_Local that a variable can refer to: `let b = a` shares it. A plain list or struct
+// (a parameter, an item, a field) is one too. Not a shared value or one read under a shared list's lock
+export function isLocalValue(value: DTypes.TypedValue): boolean {
+    const t = value.type;
+    if (value.locked || !(DTypes.isStruct(t) || DTypes.isList(t))) return false;
+    return t.wrapType === "local" || (!t.wrapType && !t.pureCppClass);
+}
+
 export function isNested(type: DTypes.Type): boolean {
-    return !type.pureCppClass && (DTypes.isStruct(type) || DTypes.isList(type));
+    // a T? is copied where lists and structs are: it can hold one
+    return !type.pureCppClass && (DTypes.isStruct(type) || DTypes.isList(type) || DTypes.isOptional(type));
 }
 
 // A value reached inside a shared one: every read copies it under the root's lock
@@ -201,6 +220,7 @@ export namespace Generator {
             const params = ctor?.params ?? [];
             const construct = ctor ? `__obj->constructor(${["Daisy::Threads::activeSlaveChannel", ...params.map(p => p.name)].join(", ")});\n` : "";
             return `\nexport ${templateHeader(typeParams)}struct ${name} : public std::enable_shared_from_this<${self}> {
+static constexpr const char *_daisyName = "${sourceName(name)}"; // printed for an object without toString
 ${members}
 static std::shared_ptr<${name}> _Daisy_new(${params.map(p => DTypes.toCppTypedValue(p)).join(", ")}) {
 Daisy::Threads::checkAlive();
@@ -228,7 +248,7 @@ ${construct}return __obj;
             if (target.wrapType === "shared") {
                 wrappedValue = value.type.wrapType === "shared" ? value.name : `Daisy::NewShared(${raw})`;
             } else if (target.wrapType === "local" && (DTypes.isStruct(target) || DTypes.isList(target))) {
-                wrappedValue = value.type.wrapType === "local" ? value.name : `${DTypes.toCpp(target)}(${raw})`;
+                wrappedValue = isLocalValue(value) ? value.name : `${DTypes.toCpp(target)}(${raw})`;
             } else if (DTypes.isPrimitive(target) && DTypes.isPrimitive(value.type)) {
                 // `let Float x = 7` must hold a real Float, not an Integer
                 wrappedValue = `static_cast<${DTypes.toCpp(target)}>(${raw})`;
@@ -281,6 +301,10 @@ ${construct}return __obj;
             if (targetType.wrapType === "shared") {
                 const lambdaBody = raw.replaceAll(`${target}->get()`, `__v`);
                 return TypeString(value.type, `${target}->modify([&](auto __v){ return ${lambdaBody}; });\n`);
+            }
+            // `b = a` makes b refer to a's list or struct, as `let b = a` does
+            if (!targetType.pureCppClass && (DTypes.isStruct(targetType) || DTypes.isList(targetType)) && isLocalValue(value)) {
+                return TypeString(value.type, `${target} = ${value.name};\n`);
             }
             if (targetType.wrapType === "local" && (DTypes.isStruct(targetType) || DTypes.isList(targetType))) {
                 return TypeString(value.type, `${target}.get() = ${raw};\n`);

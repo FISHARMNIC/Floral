@@ -121,7 +121,7 @@
         },
         {
           "name": "storage.type.floral",
-          "match": "\\b(let|def|function|class|type|struct|lam|lambda|declare)\\b"
+          "match": "\\b(let|def|function|class|type|struct|lam|lambda|declare|exposes)\\b|\\blocal(?=\\s+class\\b)"
         },
         {
           "name": "storage.modifier.floral",
@@ -137,7 +137,12 @@
         },
         {
           "name": "support.type.floral",
-          "match": "\\b(None|Bool|Boolean|Integer|Int|String|Float|Byte|Complex|List|Handler|Future|Signal|Function|TimeoutResponse|cppType)\\b"
+          "match": "\\b(None|Bool|Boolean|Integer|Int|String|Float|Byte|Complex|List|Handler|Future|Signal|Function|TimeoutResponse|Optional|cppType)\\b"
+        },
+        {
+          "comment": "capitals in type positions (inside <...>, after ->, before a name) so `T` is a type but `const N` stays a constant",
+          "name": "entity.name.type.floral",
+          "match": "(?<=<|<\\s|,\\s|,)[A-Z]\\w*\\b(?=[\\w\\s,<>|\\[\\]]*>)|(?<=->\\s|->)[A-Z]\\w*\\b|\\b[A-Z]\\w*\\b(?=\\??\\s+(?!(?:if|else|as)\\b)[a-z_]\\w*\\s*(?:[=,):};]|$|exposes\\b))"
         },
         {
           "name": "entity.name.type.floral",
@@ -157,12 +162,16 @@
       "patterns": [
         {
           "name": "keyword.operator.floral",
-          "match": "->|\\.\\.\\.|==|!=|<=|>=|&&|\\|\\||\\*\\*|[<>=+\\-*/%!]"
+          "match": "->|\\.\\.\\.|==|!=|<=|>=|&&|\\|\\||\\*\\*|[<>=+\\-*/%!?]"
         }
       ]
     },
     "functions": {
       "patterns": [
+        {
+          "match": "\\bthis\\b",
+          "name": "variable.language.this.floral"
+        },
         {
           "match": "\\b(thread)(\\.)(parent|children|id|cancelled)\\b",
           "captures": {

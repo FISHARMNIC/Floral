@@ -1,7 +1,7 @@
 // named arguments widen Int to Float, also with an exported Float const, shared values and lambdas
 import "named_widen_helper" as m
 
-def sum(List<Float> l, Float k) -> Float:
+def sum(const List<Float> l, Float k) -> Float:
     return (l[0] + l[1]) / k
 
 def run:

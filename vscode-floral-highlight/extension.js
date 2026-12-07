@@ -143,6 +143,72 @@ const outline = {
     }
 };
 
+// --- Copy hints from `bud --check`: `copies` / `shares` in front of an argument or after an `=` ---
+
+const copyHints = new Map(); // file -> Map(key -> hint)
+const hintsChanged = new vscode.EventEmitter();
+
+// Column where argument `arg` (or the one named `param =`) of the first `call(` on the line starts
+// shortcut: only the first call of that name on the line, and only calls that start on that line
+// generics: in a declaration `<...>` holds types, whose commas do not split parameters
+function argumentColumn(text, call, arg, param, generics = false) {
+    const code = lang.mask(text);
+    const found = new RegExp(`\\b${call}\\s*(?:<[^()]*>)?\\s*\\(`).exec(code);
+    if (!found) return undefined;
+    const starts = [];
+    let depth = 0, start = found.index + found[0].length;
+    for (let i = start; i <= code.length; i++) {
+        const c = code[i];
+        if (i === code.length || (depth === 0 && (c === ',' || c === ')'))) {
+            const offset = code.slice(start, i).search(/\S/);
+            if (offset >= 0) starts.push(start + offset);
+            if (i === code.length || c === ')') break;
+            start = i + 1;
+        } else if ((generics ? '([{<' : '([{').includes(c)) depth++;
+        else if ((generics ? ')]}>' : ')]}').includes(c)) depth--;
+    }
+    const named = starts.find(s => new RegExp(`^${param}\\s*=(?!=)`).test(code.slice(s)));
+    if (named !== undefined) return named;
+    // a positional argument cannot come after a named one
+    return starts.slice(0, arg + 1).some(s => /^\w+\s*=(?!=)/.test(code.slice(s))) ? undefined : starts[arg];
+}
+
+function registerCopyHints(context) {
+    context.subscriptions.push(hintsChanged, vscode.languages.registerInlayHintsProvider('floral', {
+        onDidChangeInlayHints: hintsChanged.event,
+        provideInlayHints(document, range) {
+            const hints = [];
+            for (const h of copyHints.get(document.uri.fsPath)?.values() ?? []) {
+                const line = h.line - 1;
+                if (line < range.start.line || line > range.end.line || line >= document.lineCount) continue;
+                const text = document.lineAt(line).text;
+                let column, before;
+                if (h.call !== undefined || h.def !== undefined) {
+                    column = argumentColumn(text, h.call ?? h.def, h.arg, h.param, h.def !== undefined);
+                    before = true;
+                } else if (h.item !== undefined) {
+                    // a `/* */` earlier on the line moves columns, then the first mention is the best guess
+                    column = text.startsWith(h.item, h.column) ? h.column : new RegExp(`\\b${h.item}\\b`).exec(lang.mask(text))?.index;
+                    before = true;
+                } else {
+                    const found = new RegExp(`\\b${h.name}\\s*\\??\\s*=(?!=)`).exec(lang.mask(text));
+                    column = found && found.index + found[0].length;
+                }
+                if (column === undefined || column === null) continue;
+                const hint = new vscode.InlayHint(new vscode.Position(line, column), h.kind, vscode.InlayHintKind.Parameter);
+                hint.tooltip = h.def !== undefined
+                    ? (h.kind === 'copy' ? 'Each call and spawn gets its own copy of this argument: the caller does not see changes to it.' : 'Calls get the caller\'s value itself: changes through it are seen by the caller. A const one is copied on spawn.')
+                    : h.kind === 'copy'
+                    ? 'This value is copied here: changes on either side are not seen by the other.'
+                    : 'A reference to the same value: changes through either name are seen by both.';
+                if (before) hint.paddingRight = true; else hint.paddingLeft = true;
+                hints.push(hint);
+            }
+            return hints;
+        },
+    }));
+}
+
 // --- Diagnostics from `bud --check` ---
 
 function registerDiagnostics(context) {
@@ -155,8 +221,14 @@ function registerDiagnostics(context) {
 
     const publish = () => {
         const byFile = new Map();
+        copyHints.clear();
         for (const list of results.values()) {
             for (const d of list) {
+                if (d.severity === 'hint') {
+                    if (!copyHints.has(d.file)) copyHints.set(d.file, new Map());
+                    copyHints.get(d.file).set(`${d.line}:${d.call ?? ''}:${d.arg ?? ''}:${d.name ?? ''}:${d.item ?? ''}:${d.column ?? ''}`, d); // template instances repeat them
+                    continue;
+                }
                 if (!byFile.has(d.file)) byFile.set(d.file, new Map());
                 byFile.get(d.file).set(`${d.line}:${d.message}`, d);
             }
@@ -173,6 +245,7 @@ function registerDiagnostics(context) {
                 return diagnostic;
             }));
         }
+        hintsChanged.fire();
     };
 
     const broken = detail => {
@@ -348,6 +421,7 @@ function activate(context) {
         fileCommand('floral.buildFile', file => ['-o', file.replace(/\.bud$/, '')]),
         vscode.commands.registerCommand('floral.showCpp', showCpp));
     registerDiagnostics(context);
+    registerCopyHints(context);
     registerBconfigView(context);
 }
 

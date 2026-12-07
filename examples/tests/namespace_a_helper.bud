@@ -14,7 +14,7 @@ export class Counter:
         total = total + n
         return total
 
-export class Box<T>:
+export local class Box<T>:
     let List<T> held
 
     def put(T x):

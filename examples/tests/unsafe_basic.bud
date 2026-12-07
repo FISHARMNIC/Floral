@@ -67,6 +67,7 @@ c.show()
 local()
 
 /*
+@@@WARNS@@@ parameter 'p' is a copy, so the caller will not see its changes
 @@@EXPECTS@@@
 [1, 2, 12, 13]
 [1, 2, 12, 13] 2 [10]

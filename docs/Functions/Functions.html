@@ -196,6 +196,7 @@ def greet(String name):
 <p>A parameter is written as <code>Type name</code>, or just <code>name</code> (see below). Shared parameters use <code>shared Type</code>:</p>
 <pre><code>def increment(shared Int counter):
     counter = counter + 1</code></pre>
+<p>Lists and structs are copied when they cross a call or <code>spawn</code>; class objects never are. In the editor, a parameter's declaration shows <code>copy</code> or <code>ref</code> in front of its type.</p>
 <p>A call and a <code>spawn</code> have the same effect on the caller. For a list or struct parameter:</p>
 <table>
 <thead>
@@ -230,9 +231,14 @@ def greet(String name):
 </table>
 <p>Class objects are always references. A <code>const</code> parameter is not copied on a call, so if the same data is changed during the call (through a global, say) the function sees the change.</p>
 <p>Only <code>unsafe</code> data can be passed to an <code>unsafe</code> parameter. Such a parameter cannot be reassigned, change its items or fields instead, and a function that has one cannot be used as a value.</p>
-<p>A plain list or struct parameter gives a warning, because copying large data on every call is slow:</p>
+<p>A plain list or struct parameter gives a warning, because copying large data on every call is slow. If the function never changes it, mark it <code>const</code>. If it does, the caller will not see the change: use <code>shared</code> to change the caller's value, or take it as <code>const</code> and copy it with <code>copy()</code> when a copy is what you want:</p>
 <pre><code>def fill(shared List&lt;Int&gt; items):
-    items.push(1)</code></pre>
+    items.push(1)
+
+def withBonus(const List&lt;Int&gt; scores) -&gt; List&lt;Int&gt;:
+    let mine = copy(scores)
+    mine.push(100)
+    return mine</code></pre>
 <p>Builtin methods such as <code>forEach</code> hand their callback the list's own items.</p>
 <h2 id="untyped-parameters">Untyped parameters</h2>
 <p>A function with a parameter that has no type is compiled once for each combination of argument types, and its body is checked for each of them. Typed and untyped parameters can be mixed:</p>

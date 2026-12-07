@@ -50,7 +50,8 @@ end
 run()
 
 /*
-@@@WARNS@@@ parameter 'x' is local, meaning mutations won't be visible across spawn/call boundaries
+@@@WARNS@@@ parameter 'x' is a copy, so the caller will not see its changes
+@@@WARNS@@@ parameter 'b' is a copy, so the caller will not see its changes
 @@@EXPECTS@@@
 [[0]] [0] 0 0
 [[0]]

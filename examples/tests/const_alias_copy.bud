@@ -42,6 +42,7 @@ print(c)
 print(rows)
 
 /*
+@@@WARNS@@@ parameter 'g' is a copy, so the caller will not see its changes
 @@@EXPECTS@@@
 [1]
 [[1]]

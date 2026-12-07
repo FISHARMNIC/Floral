@@ -1,0 +1,39 @@
+// copy(x) makes a deep copy of a list, struct or T?, also of a shared or const one
+type Box = {List<Int> xs}
+let a = [[1], [2]]
+let b = copy(a)
+b[0].push(9)
+print(a, b)
+let bx = Box{xs: [1]}
+let bx2 = copy(bx)
+bx2.xs.push(2)
+print(bx.xs, bx2.xs)
+let List<Int>? o = [1]
+let o2 = copy(o)
+o2!.push(5)
+print(o!, o2!)
+shared s = [1, 2]
+let s2 = copy(s)
+s2.push(3)
+print(s, s2)
+const c = [1]
+let c2 = copy(c)
+c2.push(2)
+print(c, c2)
+def f(const List<Int> p) -> Int:
+    let mine = copy(p)
+    mine.push(1)
+    return mine.length()
+end
+print(f([0]))
+
+/*
+@@@EXPECTS@@@
+[[1], [2]] [[1, 9], [2]]
+[1] [1, 2]
+[1] [1, 5]
+[1, 2] [1, 2, 3]
+[1] [1, 2]
+2
+@@@END@@@
+*/

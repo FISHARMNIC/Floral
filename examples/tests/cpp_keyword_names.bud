@@ -1,7 +1,7 @@
 // names that are reserved in C++ are ordinary names in Floral
 type union = {Int new, String default}
 
-class template:
+local class template:
     let List<Int> delete = [1, 2, 3]
 
     def register(Int this) -> Int:

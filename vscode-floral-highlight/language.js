@@ -16,6 +16,7 @@ const FUNCTIONS = table([
     'toFloat(String value) -> Float|Parses a float.',
     'toString(value) -> String|Formats a value as text.',
     'complex(Float real, Float imag) -> Complex|Makes a complex number.',
+    'copy(T value) -> T|A deep copy of a list, struct or optional. Class objects are never copied.',
     'genlist<T>(Int n) -> List<T>|A list of `n` zero values.',
     'send(String msg)|Sends a message to the parent thread.',
     'receive() -> Future<String>|Next message from the parent: `await` it.',
@@ -86,8 +87,8 @@ const THREAD = {
     'thread.children': table(['pending() -> Int|Spawned threads still running.']),
 };
 
-const KEYWORDS = 'let const shared restricted unsafe def function return if elif else while repeat break continue try catch spawn await lambda type class import export as declare end true false'.split(' ');
-const TYPES = 'Int Integer Float String Bool Byte Complex None List Handler Future Signal Function TimeoutResponse'.split(' ');
+const KEYWORDS = 'let const shared restricted unsafe def function return if elif else while repeat break continue try catch spawn await lambda type class import export as declare end true false this exposes'.split(' ');
+const TYPES = 'Int Integer Float String Bool Byte Complex None List Handler Future Signal Function TimeoutResponse Optional'.split(' ');
 
 // Blanks comments and string contents, keeping every column; `${...}` stays code
 function mask(text) {
@@ -153,8 +154,8 @@ function inferType(value = '') {
     return v.match(/^((?:\w+\.)?[A-Z]\w*)\s*(?:<.*>)?\s*[({]/)?.[1];
 }
 
-const DEF = /^(\s*)(?:export\s+)?(?:declare\s+)?(def|function|class|type|struct)\s+([A-Za-z_]\w*)/;
-const VARIABLE = /^\s*(?:export\s+)?(?:declare\s+)?(?:(?:let|const|shared|restricted|unsafe)\s+)+(?:(\$?(?:\w+\.)?[A-Z]\w*(?:<.*>)?)\s+)?([A-Za-z_]\w*)\s*(?:=\s*(.*))?;?\s*$/;
+const DEF = /^(\s*)(?:export\s+)?(?:declare\s+)?(?:local\s+)?(def|function|class|type|struct)\s+([A-Za-z_]\w*)/;
+const VARIABLE = /^\s*(?:export\s+)?(?:declare\s+)?(?:(?:let|const|shared|restricted|unsafe)\s+)+(?:(\$?(?:\w+\.)?[A-Z]\w*(?:<.*>)?\??)\s+)?([A-Za-z_]\w*)\s*(?:=\s*(.*))?;?\s*$/;
 
 // Every declaration in a file. `scope` is the [first, last] line it is visible in, undefined for globals
 function parseSymbols(text) {
@@ -223,14 +224,25 @@ function parseSymbols(text) {
             return;
         }
 
-        const variable = line.match(VARIABLE);
+        // `shared Int age exposes(get: getAge, ...)` declares the field and a method per pair, the list may wrap
+        const [declaration, rest] = line.split(/\s+exposes\s*\(/);
+        let exposes = rest;
+        for (let j = i + 1; exposes !== undefined && !exposes.includes(')') && j < code.length; j++) exposes += ' ' + code[j];
+        const variable = declaration.match(VARIABLE);
         if (variable) {
             const [, type, name] = variable;
-            const value = variable[3] === undefined ? undefined : raw[i].slice(raw[i].indexOf('=') + 1);
+            const value = variable[3] === undefined ? undefined : raw[i].slice(raw[i].indexOf('=') + 1).split(/\s+exposes\s*\(/)[0];
             add(name, owner?.kind === 'class' ? 'field' : 'variable', {
                 type: type || inferType(value),
                 exported: /^\s*export\b/.test(line),
             });
+            const plain = type?.replace(/\?$/, '');
+            const item = plain?.match(/^List<(.*)>$/)?.[1];
+            const shapes = { get: [[], type], set: [[`${type} value`]], update: [[`Function<${type}, ${type}> fn`]], push: [[`${item} item`]], pushFront: [[`${item} item`]] };
+            for (const [, op, method] of (owner?.kind === 'class' && type && exposes || '').matchAll(/(\w+)\s*:\s*(\w+)/g)) {
+                const [params, returns] = shapes[op] ?? [[]];
+                add(method, 'method', { params, returns, container: owner });
+            }
         }
         for (const [, name] of line.matchAll(/\brepeat\s*\(\s*let\s+(\w+)/g)) add(name, 'variable', { type: 'Int' });
         for (const [, name] of line.matchAll(/\bcatch\s*\(\s*(\w+)/g)) add(name, 'variable', { type: 'String' });

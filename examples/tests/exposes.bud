@@ -1,0 +1,42 @@
+// `exposes` turns field operations into public methods. On a shared field each runs under the field's lock,
+// and `update` reads and writes in one step, so two threads calling it never lose a change
+
+class Dog:
+    shared Int age exposes(get: getAge, set: setAge, update: updateAge)
+    shared List<String> favPlaces exposes(
+        get: getPlaces,
+        push: addPlace,
+        pushFront: addFirstPlace,
+    )
+    const String kind = "dog" exposes(get: getKind)
+    restricted Int legs = 4 exposes(get: getLegs)  // atomic, so its get cannot tear
+
+    def constructor(Int myAge):
+        age = myAge
+        favPlaces.push("Bathroom")
+
+let rio = Dog(3)
+
+// get hands out a copy, changing it does not change the field
+let places = rio.getPlaces()
+places.push("Kitchen")
+rio.addPlace("Garden")
+rio.addFirstPlace("Couch")
+print(places, rio.getPlaces())
+
+rio.setAge(5)
+def birthdays(Dog d):
+    repeat(let i = 0, 1000):
+        d.updateAge(lambda(Int a) -> Int: a + 1)
+let a = spawn birthdays(rio)
+let b = spawn birthdays(rio)
+await a
+await b
+print(rio.getKind(), rio.getAge(), rio.getLegs())
+
+/*
+@@@EXPECTS@@@
+["Bathroom", "Kitchen"] ["Couch", "Bathroom", "Garden"]
+dog 2005 4
+@@@END@@@
+*/

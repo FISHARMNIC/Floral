@@ -1,0 +1,55 @@
+// A `local class` keeps its objects on the thread that made them, so its plain fields need no lock and give no warning.
+// Calls run on the same thread, so passing one to a function is fine; a spawned function makes its own
+
+local class Dog:
+    let Int age = 0
+    let List<String> tricks = []
+    def birthday():
+        age = age + 1
+    def learn(String trick):
+        tricks.push(trick)
+    def describe -> String:
+        return "${age} ${tricks}"
+
+local class Kennel:
+    let List<Dog> dogs = []
+    def add(Dog d):
+        dogs.push(d)
+    def oldest -> Int:
+        let best = 0
+        repeat(let i = 0, dogs.length()):
+            if (dogs[i].describe().length() > best):
+                best = dogs[i].describe().length()
+        return best
+
+def ageTwice(Dog d) -> String:
+    d.birthday()
+    d.birthday()
+    return d.describe()
+
+def makeAndTrain -> String:
+    let d = Dog()
+    d.learn("sit")
+    return d.describe()
+
+let rio = Dog()
+rio.learn("roll")
+print(ageTwice(rio))
+
+let kennel = Kennel()
+kennel.add(rio)
+kennel.add(Dog())
+print(kennel.oldest())
+
+let bark = lambda() -> String: rio.describe()
+print(bark())
+print(await spawn makeAndTrain())
+
+/*
+@@@EXPECTS@@@
+2 ["roll"]
+10
+2 ["roll"]
+0 ["sit"]
+@@@END@@@
+*/

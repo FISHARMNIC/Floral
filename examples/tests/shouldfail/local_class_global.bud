@@ -1,0 +1,15 @@
+// a function may be spawned, so it cannot reach a local object through a global
+local class Dog:
+    let Int age = 0
+    def bark():
+        print(age)
+def f(Dog d):
+    d.bark()
+let d = Dog()
+def g():
+    d.bark()
+g()
+
+/*
+@@@FAILS@@@
+*/

@@ -1,13 +1,14 @@
-// restricted data is written by top level code, or by its class's own methods
-restricted xs = [0, 0]
+// restricted data is written by top level code, or by its class's own methods.
+// `unsafe restricted`: these lists are not atomic, which is fine here, nothing reads them while they change
+unsafe restricted xs = [0, 0]
 repeat(let i = 0, 2):
     xs[i] = i + 1
 end
 xs.push(3)
 
 class Counter:
-    restricted List<Int> seen = []
-    restricted total = 0
+    unsafe restricted List<Int> seen = []
+    unsafe restricted total = 0
 
     def add(Int v):
         seen.push(v)

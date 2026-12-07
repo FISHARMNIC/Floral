@@ -4,7 +4,7 @@ type V = {Float x, List<Float> ys}
 def half(Float a) -> Float:
     return a / 2
 
-def sum(List<Float> l) -> Float:
+def sum(const List<Float> l) -> Float:
     return l[0] + l[1] / 2
 
 def one() -> Float:
@@ -13,7 +13,7 @@ def one() -> Float:
 def pair() -> List<Float>:
     return [1, 3]
 
-class K:
+local class K:
     let Float total = 0
     let List<Float> seen = [1]
     const Int n = 4

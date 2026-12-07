@@ -1,6 +1,9 @@
 import type { Module } from '../parser/ast';
 
 export type Diagnostic = { file: string; line: number; severity: 'error' | 'warning'; message: string };
+// whether a value is copied or referenced where it goes, shown by the editor in front of an argument (`call`, `arg`)
+// or after the `=` of an assignment to `name`, or in front of `item` stored into a list, struct or push
+export type CopyHint = { file: string; line: number; kind: 'copy' | 'ref'; call?: string; def?: string; arg?: number; param?: string; name?: string; item?: string; column?: number };
 
 export class Stack<T> {
     stack: T[];
@@ -22,6 +25,7 @@ class CompileSession {
     lineNumberStack: Stack<number> = new Stack(1);
     renamed = 0;
     warnings: Diagnostic[] = [];
+    hints: CopyHint[] = [];
     // template instances not yet written into any file's code
     instances: { namespace: string; code: string }[] = [];
 
@@ -31,6 +35,7 @@ class CompileSession {
         this.lineNumberStack = new Stack(1);
         this.renamed = 0;
         this.warnings = [];
+        this.hints = [];
         this.instances = [];
     }
 }

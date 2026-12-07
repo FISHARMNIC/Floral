@@ -9,7 +9,7 @@ def make(Int n) -> Op:
     let String s = "a long string that lives on the heap ${n}"
     return Op { f: lambda(Int x) -> Int: x + s.length() }
 
-def pusher(List<Int> out) -> Function<Int, Int>:
+def pusher(const List<Int> out) -> Function<Int, Int>:
     return lambda(Int x) -> Int: out.length() + x
 
 class C:

@@ -1,5 +1,5 @@
 class Box<T>:
-    let List<T> items = []
+    unsafe List<T> items = []
 
     def add(T item):
         items.push(item)

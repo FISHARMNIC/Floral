@@ -1,6 +1,9 @@
 FIX
 * audit the safety of auto templated (untyped) function parameters: how each instance gets its parameter types
     -> especially whether they should be shared or not (shared argument stays shared? copied? races across spawn/call), also const, unsafe and restricted
+* still thinking: should class objects be copied like lists and structs (values), with a keyword to pass a reference?
+    -> confusing today: in `def constructor(Linked<T>? g1, const List<Int> g2)` g1 is a reference with no keyword, g2 needs const to avoid a copy
+    -> kept as is for now (classes are objects, never copied), parameter declarations show copy/ref hints. Undecided, keep thinking about it
 * const doesnt protect objects: `const c = rio.places()` then `c.push("K")` compiles and changes it
     -> options: reject field-changing methods on const objects, or reject const objects (like shared). Second is simpler
 * multi-step class methods arent atomic, even with shared fields (`if(items.length() == 0): items.push(s)` from two threads pushes twice)

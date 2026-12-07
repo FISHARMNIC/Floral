@@ -45,6 +45,7 @@ export const Export = keyword('Export', 'export');
 export const As = keyword('As', 'as');
 export const Class = keyword('Class', 'class');
 export const Declare = keyword('Declare', 'declare');
+export const Exposes = keyword('Exposes', 'exposes');
 
 // Operators and punctuation
 export const LParen = symbol('LParen', /\(/);
@@ -65,6 +66,7 @@ export const LessEqual = symbol('LessEqual', /<=/);
 export const GreaterEqual = symbol('GreaterEqual', />=/);
 export const Less = symbol('Less', /</);
 export const Greater = symbol('Greater', />/);
+export const PlusEquals = symbol('PlusEquals', /\+=/);
 export const Equals = symbol('Equals', /=/);
 export const Plus = symbol('Plus', /\+/);
 export const Minus = symbol('Minus', /-/);
@@ -73,6 +75,7 @@ export const Star = symbol('Star', /\*/);
 export const Slash = symbol('Slash', /\//);
 export const Percent = symbol('Percent', /%/);
 export const Bang = symbol('Bang', /!/);
+export const Question = symbol('Question', /\?/);
 export const AndAnd = symbol('AndAnd', /&&/);
 export const OrOr = symbol('OrOr', /\|\|/);
 
@@ -91,11 +94,11 @@ export const allTokens = [
   skipped('Comment', /\/\/[^\n]*/),
   skipped('WhiteSpace', /[ \t\r]+/),
   Type, Struct, Function, Def, Let, Return, If, Else, Elif, While, Repeat, Break, Continue, Try, Catch,
-  End, Const, Import, Export, As, Class, Declare, Spawn, Await, Shared, Restricted, Unsafe, Lambda, Lam,
+  End, Const, Import, Export, As, Class, Declare, Exposes, Spawn, Await, Shared, Restricted, Unsafe, Lambda, Lam,
   String, Integer, Int, Boolean, Float, None, True, False,
   Arrow, LParen, RParen, LBrace, RBrace, LBracket, RBracket, Ellipsis, Dot, Comma, Colon, Semicolon,
-  EqualEqual, NotEqual, LessEqual, GreaterEqual, Less, Greater, Equals,
-  Plus, Minus, Power, Star, Slash, Percent, AndAnd, OrOr, Bang,
+  EqualEqual, NotEqual, LessEqual, GreaterEqual, Less, Greater, PlusEquals, Equals,
+  Plus, Minus, Power, Star, Slash, Percent, AndAnd, OrOr, Bang, Question,
   FloatLiteral, IntegerLiteral, StringLiteral,
   Identifier,
 ];

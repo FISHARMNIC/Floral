@@ -19,6 +19,8 @@ def increment(shared Int counter):
     counter = counter + 1
 ```
 
+Lists and structs are copied when they cross a call or `spawn`; class objects never are. In the editor, a parameter's declaration shows `copy` or `ref` in front of its type.
+
 A call and a `spawn` have the same effect on the caller. For a list or struct parameter:
 
 | Parameter | What the function gets | Copied |
@@ -32,11 +34,16 @@ Class objects are always references. A `const` parameter is not copied on a call
 
 Only `unsafe` data can be passed to an `unsafe` parameter. Such a parameter cannot be reassigned, change its items or fields instead, and a function that has one cannot be used as a value.
 
-A plain list or struct parameter gives a warning, because copying large data on every call is slow:
+A plain list or struct parameter gives a warning, because copying large data on every call is slow. If the function never changes it, mark it `const`. If it does, the caller will not see the change: use `shared` to change the caller's value, or take it as `const` and copy it with `copy()` when a copy is what you want:
 
 ```
 def fill(shared List<Int> items):
     items.push(1)
+
+def withBonus(const List<Int> scores) -> List<Int>:
+    let mine = copy(scores)
+    mine.push(100)
+    return mine
 ```
 
 Builtin methods such as `forEach` hand their callback the list's own items.

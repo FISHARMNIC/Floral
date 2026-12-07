@@ -2,6 +2,6 @@
 import "namespace_a_helper" as a
 export type Item = {String label}
 
-export def wrap(a.Item x) -> Item:
+export def wrap(const a.Item x) -> Item:
     let a.Counter c = a.Counter()
     return Item{label: "item ${c.add(x.id)}"}

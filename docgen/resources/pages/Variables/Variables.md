@@ -44,21 +44,38 @@ const box = Box { items: [1, 2] }
 print(count(box))   // 2
 ```
 
-Using a const list or struct where it could be modified (`let b = a`, storing it in another list or struct, passing it to a non-const parameter, returning it) makes a deep copy. Assigning a mutable list or struct (`let b = a`) does not copy, both names refer to the same data. A `const` made from a mutable list is not a copy, so it still sees later changes.
+Inside a thread, assigning a list or struct gives a reference: after `let b = a`, `b = a`, `let row = grid[0]`, `let xs = box.xs` or `let v = maybe!`, both names refer to the same data. A copy is made where a reference would get around a keyword or reach another thread:
+
+- the value is `shared` (a reference would skip its lock), `const` or `restricted` (it would let the value be changed),
+- the value is read from, or stored into, a plain field of a class that is not `local`, since other threads can reach the object,
+- it is passed to a call or `spawn` (see [Functions](/Floral/Functions/Functions.html)).
+
+To get a separate list or struct, use `copy(x)`. It copies everything nested inside too, and works on `shared` and `const` values. Class objects are never copied.
+
+```
+let snapshot = copy(scores)
+snapshot.push(100)   // scores is unchanged
+```
+
+Using a const list or struct where it could be modified (storing it in another list or struct, passing it to a non-const parameter, returning it) also makes a deep copy. A `const` made from a mutable list is not a copy, so it still sees later changes.
 
 ## restricted
 
-Declares a variable that can only be written to by the current functional scope (i.e. a `while` statement doesnt matter). This includes its items and fields, and methods that change it such as `push`. A class's methods may write the class's restricted fields. This is is not recommended to be used on important data (due to possible torn reads) and should only be used in programs that require more speed, as `shared` has an overhead
+Declares a variable that can only be written to by the current functional scope (i.e. a `while` statement doesnt matter). This includes its items and fields, and methods that change it such as `push`. Other threads may read it, and it has no lock, so it is faster than `shared`.
+
+A restricted `Int`, `Float`, `Bool` or `Byte` is atomic: a reader on another thread always sees a whole, current value. A restricted `String`, list, struct or object is several values in memory, and a reader on another thread can see it half replaced, so a global or a class field of those types gives a warning. Use `shared` for it, or declare it `unsafe restricted` to say that is intended and silence the warning.
 
 ```
 restricted x = 100
 
 def jon:
-    print(x) // non-atomic read
+    print(x) // an atomic read
     // x = 123 <- not allowed, compiler throws error
 
 repeat(let i = 0, 10):
-    x = i // is allowed, but is not atomic
+    x = i // the only writer
+
+unsafe restricted String status = "idle" // no warning, a reader may see it half written
 ```
 
 ## unsafe

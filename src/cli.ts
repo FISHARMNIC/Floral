@@ -82,7 +82,8 @@ walker.sourceFile = session.inputFileStack.getActive();
 // --check stops after the front end and reports as JSON, for editors
 if (args.check) console.warn = () => {};
 function report(error?: unknown): never {
-    const diagnostics = [...session.warnings];
+    // hints have no message for the Problems panel, the editor shows them inline
+    const diagnostics: object[] = [...session.warnings, ...session.hints.map(h => ({ ...h, severity: 'hint', message: h.kind }))];
     if (error instanceof DSError) {
         diagnostics.push({ file: error.file, line: error.sourceLine, severity: 'error', message: sourceName(error.raw) });
     } else if (error) {

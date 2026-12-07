@@ -1,0 +1,125 @@
+// Memory: when a T? shares its value and when it gets its own copy.
+// The rule is the same as for lists and structs: `let b = a` shares, a call or spawn copies,
+// a const value is copied before anything can change it. Run under AddressSanitizer by the suite.
+
+type Point = {Int x, Int y}
+type Box = {String name, List<Int>? items}
+type Node = {Int v, Node? next}
+
+// 1. a plain copy shares, like a list
+let List<Int>? a = [1, 2]
+let b = a
+b!.push(3)
+print("1 shared:", a!, b!)
+
+let List<Int> plain = [1, 2]
+let plainCopy = plain
+plainCopy.push(3)
+print("1 list shares too:", plain, plainCopy)
+
+// 2. a call gets its own copy, the caller's value is untouched
+def grow(List<Int>? xs) -> Int:
+    xs!.push(100)
+    xs!.push(200)
+    return xs!.length()
+
+print("2 call:", grow(a), a!)
+
+// 3. a function that returns its argument hands back a copy, not the caller's value
+def same(List<Int>? xs) -> List<Int>?:
+    return xs
+
+let c = same(a)
+c!.push(4)
+print("3 returned copy:", a!, c!)
+
+// 4. a const optional is copied before it goes anywhere mutable
+const List<Int>? frozen = [7, 8]
+let thawed = frozen
+thawed!.push(9)
+print("4 const:", frozen!, thawed!)
+
+// 5. wrapping a value shares it, like `let b = a` would
+let List<Int> source = [5]
+let List<Int>? wrapped = source
+wrapped!.push(6)
+print("5 wrap shares:", source, wrapped!)
+
+// 6. x! read into a variable refers to the list inside, like any assignment in a thread
+let inner = a!
+inner.push(42)
+print("6 x! into a variable shares:", a!)
+
+// 7. replacing an optional does not touch the copies made from it
+let List<Int>? first = [1]
+let second = first
+first = [2, 2]
+print("7 replace:", first!, second!)
+first = None
+print("7 emptied:", first?, second!)
+
+// 8. optionals inside structs and lists
+let box = Box {name: "box", items: [1, 2, 3]}
+let boxCopy = box
+boxCopy.items!.push(4)
+print("8 struct shares:", box.items!, boxCopy.items!)
+
+def countItems(Box b) -> Int:
+    b.items!.push(99)
+    return b.items!.length()
+
+print("8 struct call:", countItems(box), box.items!)
+
+let List<Point?> points = []
+points.push(Point {x: 1, y: 2})
+points.push(None)
+points.push(Point {x: 3, y: 4})
+let pointsCopy = points
+pointsCopy[0]!.x = 10
+print("8 list of T?:", points, pointsCopy)
+
+// 9. a struct that reaches itself through an optional: copies and printing must terminate
+let loop = Node {v: 1}
+loop.next = loop
+def depth(const Node n) -> Int:
+    let d = 0
+    let Node? walker = n
+    while (walker? && d < 5):
+        d += 1
+        walker = walker!.next
+    return d
+
+print("9 cycle depth:", depth(loop))
+print("9 cycle print:", loop)
+
+// 10. a long chain of optionals, built and walked by value
+let Node? chain
+repeat(let i = 0, 2000):
+    chain = Node {v: i, next: chain}
+let total = 0
+let Node? walk = chain
+while (walk?):
+    total += walk!.v
+    walk = walk!.next
+print("10 chain sum:", total)
+
+/*
+@@@WARNS@@@ parameter 'b' is a copy, so the caller will not see its changes
+@@@EXPECTS@@@
+1 shared: [1, 2, 3] [1, 2, 3]
+1 list shares too: [1, 2, 3] [1, 2, 3]
+2 call: 5 [1, 2, 3]
+3 returned copy: [1, 2, 3] [1, 2, 3, 4]
+4 const: [7, 8] [7, 8, 9]
+5 wrap shares: [5, 6] [5, 6]
+6 x! into a variable shares: [1, 2, 3, 42]
+7 replace: [2, 2] [1]
+7 emptied: false [1]
+8 struct shares: [1, 2, 3, 4] [1, 2, 3, 4]
+8 struct call: 5 [1, 2, 3, 4]
+8 list of T?: [Point {x: 10, y: 2}, None, Point {x: 3, y: 4}] [Point {x: 10, y: 2}, None, Point {x: 3, y: 4}]
+9 cycle depth: 5
+9 cycle print: Node {v: 1, next: {...}}
+10 chain sum: 1999000
+@@@END@@@
+*/

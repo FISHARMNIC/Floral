@@ -37,7 +37,7 @@ class Pool<ReturnType,...ArgumentType>:
             await handlers[i]
 
 // type parameters as fields, parameters, return types and list items
-class Box<T>:
+local class Box<T>:
     shared List<T> items = []
     let T last
 
@@ -60,7 +60,7 @@ class Box<T>:
         return other
 
 // the variadic parameter takes any number of types
-class Holder<R,...A>:
+local class Holder<R,...A>:
     let List<Function<R,...A>> stored = []
 
     def keep(Function<R,...A> f):

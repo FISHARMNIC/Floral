@@ -9,7 +9,7 @@ def first(const Bob<Int,String> x) -> Int:
 def make -> Bob<Int,String>:
     return Bob<Int,String>{a: [7], b: ["seven"]}
 
-class Box<T>:
+local class Box<T>:
     let Bob<T,T> pair
 
     def put(T x) -> Int:

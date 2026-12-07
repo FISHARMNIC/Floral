@@ -1,0 +1,6 @@
+// exposes is only for class fields
+let Int n = 1 exposes(get: getN)
+
+/*
+@@@FAILS@@@
+*/

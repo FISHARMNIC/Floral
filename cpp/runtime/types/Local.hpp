@@ -77,6 +77,9 @@ template <typename T> struct _IsList : std::false_type {};
 template <typename T> struct _IsList<List<T>> : std::true_type {};
 template <typename T> struct _IsLocal : std::false_type {};
 template <typename T> struct _IsLocal<_Local<T>> : std::true_type {};
+template <typename T> struct Optional; // see Optional.hpp
+template <typename T> struct _IsOptional : std::false_type {};
+template <typename T> struct _IsOptional<Optional<T>> : std::true_type {};
 
 // Copies a value together with every list and struct nested in it
 // `seen` maps an original handle to its copy, so a struct that contains itself terminates
@@ -89,6 +92,11 @@ template <typename T> T deepCopy(const T &v, std::map<const void *, std::shared_
         seen[&v.get()] = copy;
         copy->get() = deepCopy(v.get(), seen);
         return *copy;
+    }
+    else if constexpr (_IsOptional<T>::value) {
+        T copy;
+        if (v.ptr) copy.ptr = std::make_shared<typename T::value_type>(deepCopy(*v.ptr, seen));
+        return copy;
     }
     else if constexpr (_IsList<T>::value) {
         T copy;

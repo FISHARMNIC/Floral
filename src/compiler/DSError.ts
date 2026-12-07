@@ -1,6 +1,6 @@
 import { session } from "./context";
 import { activeSourceCode } from "../parser/indent";
-import stripAnsi from 'strip-ansi';
+import path from 'path';
 import { sourceName } from "../parser/cppNames";
 
 export const RED = '\x1b[31m';
@@ -15,9 +15,28 @@ export const BOLD = '\x1b[1m';
 export const DIM = '\x1b[2m';
 export const RESET = '\x1b[0m';
 
+// clang-style: `file:line: error: msg`, then the source line underlined
+function formatDiagnostic(kind: 'error' | 'warning', message: string, file: string, line: number, sourceCode?: string): string {
+    const color = kind === 'error' ? RED : YELLOW;
+    const out = [`${BOLD}${YELLOW}${path.relative(process.cwd(), file) || file}:${line}:${RESET} ${BOLD}${color}${kind}: ${message}${RESET}`];
+    if (sourceCode !== undefined) {
+        const gutter = String(line).padStart(5);
+        const indent = sourceCode.search(/\S|$/);
+        const width = Math.max(1, sourceCode.trimEnd().length - indent);
+        out.push(`${GRAY}${gutter} |${RESET} ${sourceCode}`);
+        out.push(`${GRAY}${" ".repeat(gutter.length)} |${RESET} ${" ".repeat(indent)}${BOLD}${color}^${"~".repeat(width - 1)}${RESET}`);
+    }
+    // outer frames are the files that imported this one
+    const files = session.inputFileStack.stack;
+    for (let i = files.length - 2; i >= 0; i--)
+        out.push(`${GRAY}  note: imported from ${path.relative(process.cwd(), files[i]) || files[i]}:${session.lineNumberStack.stack[i]}${RESET}`);
+    return out.join("\n");
+}
+
 export function DSWarn(message: string): void {
-    session.warnings.push({ file: session.inputFileStack.getActive(), line: session.lineNumberStack.getActive(), severity: 'warning', message: sourceName(message) });
-    console.warn(`${YELLOW}Warning [${session.inputFileStack.getActive()}:${session.lineNumberStack.getActive()}]: ${sourceName(message)}${RESET}`);
+    const file = session.inputFileStack.getActive(), line = session.lineNumberStack.getActive();
+    session.warnings.push({ file, line, severity: 'warning', message: sourceName(message) });
+    console.warn(formatDiagnostic('warning', sourceName(message), file, line, activeSourceCode.find(x => x.lineNumber == line)?.content));
 }
 
 export class DSError extends Error {
@@ -44,42 +63,8 @@ export class DSError extends Error {
     }
 
     private static formatError(message: string, line?: number, column?: number, sourceCode?: string): string {
-
         line ??= session.lineNumberStack.getActive();
         sourceCode ??= activeSourceCode.find(x => x.lineNumber == line)?.content;
-
-        const s = `${RED}[Error on line ${line}] : ${BOLD}${sourceName(message)}${RESET}`;
-
-        let fullMessage = [s];
-
-
-        // if (line !== undefined && column !== undefined) {
-        //     fullMessage += ` at line ${line}, column ${column}`;
-        // } else if (line !== undefined) {
-        //     fullMessage += ` at line ${line}`;
-        // }
-
-        if (sourceCode !== undefined) {
-            
-            // for(let i = session.inputFileStack.stack.length - 1; i >= 0; i--) // ew
-            // {
-            //     fullMessage.push(`${GRAY}${session.inputFileStack.stack[i]}:${session.lineNumberStack.stack[i]}${RESET}`)
-            // }
-            
-            session.inputFileStack.stack.forEach((x,i) => {
-                fullMessage.push(`${GRAY}${i + 1}) ${x}:${session.lineNumberStack.stack[i]}${RESET}`)
-            })
-            
-            fullMessage.push(`${BLUE}${sourceCode}${RESET}`);
-        }
-
-        const longest = Math.max(...fullMessage.map(x => stripAnsi(x).length));
-
-        const inner = fullMessage.map(x => `${RED}┃ >${RESET} ${x}${" ".repeat(longest - stripAnsi(x).length)} ${RESET}${RED}┃${RESET}`);
-        inner.unshift(`${RED}┏━━*${" ".repeat(longest - 2)}*━━┓${RESET}`);
-        inner.push(`${RED}┗━━*${" ".repeat(longest - 2)}*━━┛${RESET}`)
-
-        return inner.join("\n");
-        // return `${RED}┏━━*\n┃ > [Error on line ${line}] : ${BOLD}${fullMessage}${RESET}\n${RED}┗━━*`;
+        return formatDiagnostic('error', sourceName(message), session.inputFileStack.getActive(), line, sourceCode);
     }
 }

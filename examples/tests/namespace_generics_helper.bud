@@ -3,7 +3,7 @@ type Pair<A, B> = {A first, B second}
 type Tag = {String name}
 export shared hits = 0
 
-export class Holder<T>:
+export local class Holder<T>:
     let List<Pair<T, Tag>> items
 
     def add(T x, String name):

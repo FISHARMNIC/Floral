@@ -4,7 +4,7 @@ import "namespace_b_helper" as b
 
 type Item = {Bool local}
 
-def make(a.Item x) -> a.Item:
+def make(const a.Item x) -> a.Item:
     return a.make(x.id + 1)
 
 let a.Item x = a.Item{id: 4}

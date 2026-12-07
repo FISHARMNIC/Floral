@@ -3,8 +3,9 @@
 class Counter:
     shared total = 0
     let name = ""
-    let List<Int> history = []
-    restricted calls = 0
+    // addParallel runs __record on two threads at once
+    shared List<Int> history = []
+    shared calls = 0
 
     def constructor(String label, Int start):
         name = label

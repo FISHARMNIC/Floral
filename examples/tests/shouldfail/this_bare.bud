@@ -1,0 +1,10 @@
+// a bare `this` is not a value
+class A:
+    let Int x = 1
+    def f():
+        print(this)
+A().f()
+
+/*
+@@@FAILS@@@
+*/

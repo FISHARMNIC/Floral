@@ -1,0 +1,45 @@
+// `this.x` and `this.m()` name the class's own field and method, even where a parameter has the same name
+
+local class Counter:
+    restricted Int value = 0
+    restricted Int total = 0
+    restricted List<Int> seen
+    def constructor(Int value):
+        this.value = value
+        this.seen = [value]
+    def add(Int value):
+        this.value += value
+        this.total = this.total + value
+        this.seen.push(value)
+        this.log()
+    def log():
+        print("value", this.value, "seen", this.seen, "total", total)
+    def same(Int value) -> Bool:
+        return this.value == value
+
+let c = Counter(5)
+c.add(2)
+print(c.same(7), c.same(2))
+
+local class Box<T>:
+    let T item
+    let Int calls = 0
+    def constructor(T item):
+        this.item = item
+    def get(T item) -> T:
+        this.calls = this.calls + 1
+        return this.item
+    def tag(String item) -> String:
+        let f = lambda(String v) -> String: v + this.item
+        return f(item)
+
+let b = Box<String>("hi")
+print(b.get("no"), b.tag("x-"))
+
+/*
+@@@EXPECTS@@@
+value 7 seen [5, 2] total 2
+true false
+hi x-hi
+@@@END@@@
+*/

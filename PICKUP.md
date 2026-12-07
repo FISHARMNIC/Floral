@@ -15,13 +15,13 @@ It compiles `.bud` files to C++20, then builds them with a C++ runtime.
 - `examples/tests/`: regression tests. `shouldfail/` holds files that must fail.
 - `docgen/`: docs source. `docs/` is generated from it.
 
-## 2. Current state (2026-12-03)
+## 2. Current state (2026-12-07)
 
-- Branch: `fix/audit-and-todos`. Nothing is pushed.
-- Last work: the commit after `86cebec`: `unsafe` keyword, full copies on calls,
-  `restricted` writes
-  blocked, Mandelbrot on `unsafe`. Suite on it: 189 passed, 0 failed.
-- Suite: `npm run build && node dist/test.js`. Takes several minutes.
+- Branch: `fix/audit-and-todos`. Nothing is pushed. Large uncommitted work (optional values, local class,
+  exposes, this, parameter warning and parameter copy/ref hints): see CHANGES.md "Unreleased".
+- Last full suite (2026-12-07, after assignment became a reference): all passed but `optional_copies.bud`
+  case 6, then updated. `copy(x)` added after it, only its own tests run.
+- Suite: `npm run build && node dist/test.js`. Takes several minutes. `node dist/test.js <text>` runs a subset.
   Do not switch branches while it runs; the runner crashes on the missing files.
 
 ## 3. Start here, in order
@@ -34,7 +34,6 @@ a. Open items waiting on the author:
    - confirm class semantics (see CHANGES.md Decisions).
 
 b. Open bugs reported but not fixed:
-   - `restricted` can be written through an alias made inside a function.
    - `cppType` spawn arguments stay shared across threads.
    - Class methods cannot have untyped parameters; unused template bodies are unchecked.
    - Receive futures: never run under ThreadSanitizer.
@@ -59,6 +58,8 @@ b. Open bugs reported but not fixed:
 - `receive()` returns a future: use `await`, or `timeout(f, ms)`.
 - Imported types are written `m.Name`. `thread` is a reserved name.
 - A plain list/struct parameter is a full copy; `const`, `shared`, `unsafe` are not.
+- Inside a thread, `let b = x` / `b = x` refer to x's list or struct; copies only from shared, const,
+  restricted, or a non-local class's plain field. See Variables docs.
 - Lambdas capture by value, except direct `map`/`filter`/`forEach`/`reduce`/`sort` callbacks.
 - The `end` keyword ends blocks. Indentation rules live in `src/parser/indent.ts`.
 

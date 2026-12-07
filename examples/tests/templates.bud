@@ -48,7 +48,7 @@ class Box:
     def get() -> Int:
         return add(v, 1)
 
-def nameOf(P p) -> String:
+def nameOf(const P p) -> String:
     return name(p)
 
 print(add(1, 2))

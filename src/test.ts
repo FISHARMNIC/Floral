@@ -8,16 +8,20 @@ import { spawnSync } from "child_process";
 // a time limit so a deadlock fails the test instead of hanging the suite.
 
 const examplesDir = path.join(__dirname, "..", "examples");
-const dirs = [examplesDir, path.join(examplesDir, "libs"), path.join(examplesDir, "tests"), path.join(examplesDir, "tests", "shouldfail")];
+const dirs = [examplesDir, path.join(examplesDir, "libs"), path.join(examplesDir, "tests"), path.join(examplesDir, "tests", "shouldfail"), path.join(examplesDir, "tests", "memory"), path.join(examplesDir, "tests", "hints")];
+// `node dist/test.js memory` runs only the files whose path contains "memory"
+const only = process.argv[2];
 const files = dirs.flatMap(dir => fs.readdirSync(dir)
     .filter(f => f.endsWith(".bud"))
-    .map(f => path.join(dir, f)));
+    .map(f => path.join(dir, f)))
+    .filter(f => !only || path.relative(examplesDir, f).includes(only));
 
 const TIMEOUT_MS = 60_000;
 const EXPECTS_START = "@@@EXPECTS@@@\n";
 const EXPECTS_END = "@@@END@@@";
 const PRINT_MARK = "@@@PRINT@@@";
 const FAILS_MARK = "@@@FAILS@@@";
+const HINTS_MARK = "@@@HINTS@@@";
 const WARNS_MARK = /@@@WARNS@@@ (.+)/g;
 
 const color = {
@@ -43,6 +47,8 @@ for (const file of files) {
     const shouldPrint = contents.includes(PRINT_MARK);
     const shouldFail = contents.includes(FAILS_MARK);
 
+    if (contents.includes(HINTS_MARK)) { checkHints(file, rel, contents); continue; }
+
     if (start === -1 && !shouldPrint && !shouldFail) {
         console.log(color.yellow(`[  SKIP  ] ${rel}`));
         counters.skipped++;
@@ -64,7 +70,7 @@ for (const file of files) {
     if (timedOut) { fail(rel, `timed out after ${TIMEOUT_MS / 1000}s (hang or deadlock)`); continue; }
 
     if (shouldFail) {
-        if (res.status !== 0 || err.includes("┏━━")) {
+        if (res.status !== 0 || err.includes(": error:")) {
             console.log(color.green(`[  PASS  ] ${rel} (fails as expected)`));
             counters.passed++;
         } else {
@@ -73,7 +79,7 @@ for (const file of files) {
         continue;
     }
     if (res.status !== 0) { fail(rel, `exit code ${res.status}`, err.trim()); continue; }
-    if (err.includes("┏━━")) { fail(rel, "compiler error", err.trim()); continue; }
+    if (err.includes(": error:")) { fail(rel, "compiler error", err.trim()); continue; }
 
     // each `@@@WARNS@@@ text` line must appear in stderr
     const missing = [...contents.matchAll(WARNS_MARK)].map(m => m[1]).filter(w => !err.includes(w));
@@ -92,8 +98,31 @@ for (const file of files) {
     }
 }
 
+// Copy hints against the truth: each `// case X` line's hint must be what the program prints for
+// `case X:` (it changes the value on one side and looks at the other), and unmarked lines have no hint
+function checkHints(file: string, rel: string, contents: string) {
+    const run = spawnSync(process.execPath, [path.join(__dirname, "cli.js"), "--run", file, "--sanitize"], { encoding: "utf8", timeout: TIMEOUT_MS });
+    const check = spawnSync(process.execPath, [path.join(__dirname, "cli.js"), file, "--check"], { encoding: "utf8", timeout: TIMEOUT_MS });
+    if (run.status !== 0) return fail(rel, "did not run", run.stderr);
+    const actual = new Map([...run.stdout.matchAll(/^case (\w+): (copy|ref)$/gm)].map(m => [m[1], m[2]]));
+    const marked = new Map(contents.split("\n").flatMap((l, i) => { const m = l.match(/\/\/ case (\w+)/); return m ? [[i + 1, m[1]]] : []; }));
+    // hints on a parameter's declaration follow from its type alone, the call hints are what the cases check
+    let hints: { line: number; kind: string }[] = [];
+    try { hints = JSON.parse(check.stdout).filter((d: any) => d.severity === "hint" && d.file === file && d.def === undefined); }
+    catch { return fail(rel, "--check gave no JSON", check.stderr); }
+    const wrong: string[] = [];
+    for (const [line, name] of marked) {
+        const got = hints.filter(h => h.line === line).map(h => h.kind).join(",") || "no hint";
+        if (got !== actual.get(name)) wrong.push(`case ${name} (line ${line}): hint says ${got}, program ${actual.get(name) ?? "printed nothing"}`);
+    }
+    for (const h of hints) if (!marked.has(h.line)) wrong.push(`line ${h.line}: unexpected hint ${h.kind}`);
+    if (wrong.length) return fail(rel, "copy hints differ from what the program does", wrong.join("\n"));
+    console.log(color.green(`[  PASS  ] ${rel} (${marked.size} hints)`));
+    counters.passed++;
+}
+
 // `--check` is what editors read: source from stdin, JSON out, nothing compiled
-for (const [source, expected] of [["let x = 1\n", ""], ["let x = 1\nprint(nope)\n", "2:error"]]) {
+for (const [source, expected] of only ? [] : [["let x = 1\n", ""], ["let x = 1\nprint(nope)\n", "2:error"]]) {
     const res = spawnSync(process.execPath, [path.join(__dirname, "cli.js"), path.join(examplesDir, "unsaved.bud"), "--check", "--stdin"], { input: source, encoding: "utf8", timeout: TIMEOUT_MS });
     let got = res.stdout;
     try { got = JSON.parse(res.stdout).map((d: any) => `${d.line}:${d.severity}`).join(); } catch { }

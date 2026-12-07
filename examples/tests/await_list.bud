@@ -25,7 +25,7 @@ ss.push(spawn sq(5))
 let results = await ss
 print(results, ss.length())
 
-class Pool:
+local class Pool:
     let List<Handler<Int>> items = []
     shared List<Handler<None>> others = []
 
