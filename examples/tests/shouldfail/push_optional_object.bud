@@ -1,0 +1,10 @@
+// pushing a T? into a List<T> of objects needs it unwrapped first
+class W:
+    shared List<W> kids = []
+    def add(const W? c):
+        kids.push(c)
+W().add(W())
+
+/*
+@@@FAILS@@@
+*/

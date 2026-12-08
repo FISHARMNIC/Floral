@@ -15,6 +15,23 @@ This branch is a code audit of Floral (the language that compiles to C++20). It 
 
 ## Unreleased
 
+### `lib/widget`: interaction, padding, ported widgets (2026-12-08)
+
+- **`widget.window()` and `widget.frame()` on a spawned thread** crashed inside macOS (`nextEventMatchingMask should only be called from the Main Thread`). They now stop with a message saying to keep the loop on the main thread and spawn the other work (`guiOnMainThread` in `lib/widget/gui.cpp`).
+- **`lib/gui` is removed** (`gui.bud`, `gui.cpp`), with its example `examples/longer/gui` and the unused copy `lib/widget/gui.bud`. `<widget>` replaces it; its font lives on in `lib/widget/gui.cpp`.
+
+- **Widgets draw inside their padding** and hit-test the same area. Each widget's padding is its own, set when it is made; `render` takes only position and size from the parent.
+- **`interact()`**, called once a frame after `frame()`, passes down the tree; interactive widgets redraw only themselves when their look changes. A widget clears its area with the background before drawing (the canvas keeps old pixels), draws itself before its children, and children redraw with their parent.
+- **Ported from `lib/gui`'s immediate-mode widgets:** `Label` (`setText`), `Panel`, `Checkbox` (`isOn`, `onChange`), `Slider` (`getValue`, `onChange`), `Progress` (`setFraction`); `Button` gets hover and press colors and `onClick`. `examples/widget.bud` shows them all.
+
+### `push` checks object and optional items (2026-12-08)
+
+- **`children.push(newChild)` with `newChild` a `Widget?` failed in the C++ build** (`no matching function for call to 'listpush'`). The item check only covered lists of numbers and strings. It now also rejects a wrong object going into a list of objects and a `T?` going where a `T` is, and says to unwrap it (`checkItem` in `src/compiler/walker.ts`). Test: `shouldfail/push_optional_object.bud`.
+
+### Compiler crash on a lambda taking its own class (2026-12-08)
+
+- **`Converting circular structure to JSON`** when a constructor (or a method with the read-then-write or `while(true)` checks) held a lambda whose parameter is a class, as in `ch.forEach(lambda(Widget child): ...)` inside `Widget`. Those checks searched the AST as JSON text, and a class type refers back to itself through its methods. They now walk the AST, visiting each object once (`containsNode` in `src/compiler/walker.ts`, used by `assigns`, `alwaysReturns` and the constructor's const and `super` checks). Test: `class_self_lambda.bud`.
+
 ### `lib/widget` opens a window and draws (2026-12-08)
 
 - **`<widget>` had no drawing code**: `state.bud` declared `cpp_gui_text` but nothing defined it, so programs failed in the C++ build. `lib/widget/gui.cpp` is `lib/gui/gui.cpp` (the pixel font) plus a canvas: the widgets draw only when they change, so they draw into a texture that keeps its pixels, and each frame copies it to the window. `state.bud` includes it and has `window`, `frame` (shows the canvas, reads mouse and keys, never clears) and `stop`; `widget.bud` exports the same three. `examples/widget.bud` opens the window first and loops on `widget.frame()`. The widget classes are unchanged.

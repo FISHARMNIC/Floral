@@ -1,0 +1,27 @@
+// a constructor whose lambda takes the class itself: its type refers back to the class, which crashed the
+// constructor checks (const fields set, super called) when they turned the body into JSON
+class Node:
+    const String name
+    shared List<Node> kids = []
+
+    def constructor(String n, List<Node>? more):
+        name = n
+        if (let m = more):
+            m.forEach(lambda(Node k): kids.push(k))
+
+    def count -> Int:
+        return kids.length()
+
+class Leaf extends Node:
+    def constructor(String n):
+        super(n, None)
+        while(true):
+            break
+
+print(Node("root", [Node("a", None), Leaf("b")]).count())
+
+/*
+@@@EXPECTS@@@
+2
+@@@END@@@
+*/

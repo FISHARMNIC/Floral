@@ -248,7 +248,9 @@ function registerCopyHints(context) {
                     column = found && found.index + found[0].length;
                 }
                 if (column === undefined || column === null) continue;
-                const hint = new vscode.InlayHint(new vscode.Position(line, column), h.kind, vscode.InlayHintKind.Parameter);
+                // at a call: which parameter the argument goes to, as `p1: copy`
+                const label = h.call !== undefined && h.param ? `${h.param}: ${h.kind}` : h.kind;
+                const hint = new vscode.InlayHint(new vscode.Position(line, column), label, vscode.InlayHintKind.Parameter);
                 hint.tooltip = h.def !== undefined
                     ? (h.kind === 'copy' ? 'Each call and spawn gets its own copy of this argument: the caller does not see changes to it.' : 'Calls get the caller\'s value itself: changes through it are seen by the caller. A const one is copied on spawn.')
                     : h.kind === 'copy'

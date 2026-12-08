@@ -70,8 +70,7 @@ function typeWithoutValue(kind: ast.Declaration['kind'], varType: DTypes.Type): 
 
 // whether `body` assigns `name` itself (`name = ...`), anywhere inside
 function assigns(body: ast.Statement[], name: string): boolean {
-    const assigned = new RegExp(`"type":"AssignmentExpr","target":\\{"type":"Identifier","name":"${name}"`);
-    return assigned.test(JSON.stringify(body, (k, v) => k === 'classType' || k === 'varType' ? undefined : v));
+    return containsNode(body, n => n.type === 'AssignmentExpr' && n.target?.type === 'Identifier' && n.target.name === name);
 }
 
 // a class object, or a T? holding one: copying it still reaches the same object (deepCopy keeps objects)
@@ -196,6 +195,15 @@ function checkComparable(left: DTypes.Type, op: string) {
     if ((op === '==' || op === '!=') && !DTypes.isFunction(left) && holdsFunction(left)) throw new DSError(`'${StringifyType(left)}' holds a function, which cannot be compared, so '${op}' cannot be used on it`);
 }
 
+// whether an AST node under `root` matches. Types in the tree can refer to themselves (a class's methods name
+// the class), so each object is visited once
+function containsNode(root: unknown, match: (node: any) => boolean, seen = new Set<object>()): boolean {
+    if (!root || typeof root !== 'object' || seen.has(root)) return false;
+    seen.add(root);
+    if (match(root)) return true;
+    return Object.values(root).some(v => containsNode(v, match, seen));
+}
+
 // the nearest class every one of `types` is or extends, if they are all objects of one family
 function sharedParent(types: DTypes.Type[]): DTypes.Type | undefined {
     if (!types.every(t => DTypes.isUserClass(t))) return undefined;
@@ -229,9 +237,13 @@ type Template = {
 // bounds a function that calls itself with an ever deeper type, `f([x])`
 const MAX_INSTANCES = 64;
 
-// shortcut: only catches a String or non-primitive going into a primitive list, the rest is left to C++
+// shortcut: catches a String or non-primitive going into a primitive list, a wrong object going into a list of
+// objects, and a T? going where a T is; the rest is left to C++
 function checkItem(item: DTypes.Type, value: DTypes.Type, method: string) {
-    if (!DTypes.isPrimitive(item) || DTypes.isAny(value) || value.pureCppClass) return;
+    if (DTypes.isAny(value) || value.pureCppClass) return;
+    const fail = () => { throw new DSError(`'${method}' expects the list's item type '${StringifyType(item)}', got '${StringifyType(value)}'${DTypes.isOptional(value) ? ", unwrap it first with `if (let v = x):` or x!" : ""}`); };
+    if ((DTypes.isUserClass(item) || (DTypes.isOptional(value) && !DTypes.isOptional(item))) && !CompareTypes(value, item)) fail();
+    if (!DTypes.isPrimitive(item)) return;
     const isString = (t: DTypes.Type) => DTypes.isPrimitive(t) && t.type === DTypes.Primitive.String;
     if (!DTypes.isPrimitive(value) || isString(item) !== isString(value)) {
         throw new DSError(`'${method}' expects the list's item type '${StringifyType(item)}', got '${StringifyType(value)}'`);
@@ -243,7 +255,7 @@ function alwaysReturns(body: ast.Statement[]): boolean {
         if (s.type === 'ReturnStatement') return true;
         if (s.type === 'IfStatement') return !!s.elseBranch && [s.thenBranch, s.elseBranch, ...s.elifBranches.map((e: any) => e.body)].every(alwaysReturns);
         if (s.type === 'TryStatement') return alwaysReturns(s.body) && alwaysReturns(s.handler);
-        if (s.type === 'WhileStatement') return s.condition.type === 'BooleanLiteral' && s.condition.value && !JSON.stringify(s.body, (k, v) => k === 'classType' || k === 'varType' ? undefined : v).includes('"BreakStatement"');
+        if (s.type === 'WhileStatement') return s.condition.type === 'BooleanLiteral' && s.condition.value && !containsNode(s.body, n => n.type === 'BreakStatement');
         // `cpp("return ...")` returns in a way only C++ sees
         return s.type === 'ExpressionStatement' && s.expression.type === 'FunctionCall' && s.expression.name === 'cpp';
     });
@@ -721,13 +733,13 @@ export class Walker {
             cls.methods[sig.name] = sig;
             this.scope.function_mark(sig.name, sig);
         }
-        const ctorBody = JSON.stringify(node.methods.find(m => m.name === "constructor")?.body ?? [], (k, v) => k === 'classType' || k === 'varType' ? undefined : v);
+        const ctorBody = node.methods.find(m => m.name === "constructor")?.body ?? [];
         for (const name of this.constructorConsts) {
-            if (!new RegExp(`"type":"AssignmentExpr","target":\\{"type":"Identifier","name":"${name}"`).test(ctorBody)) {
+            if (!containsNode(ctorBody, n => n.type === 'AssignmentExpr' && n.target?.type === 'Identifier' && n.target.name === name)) {
                 throw new DSError(`const field '${name}' has no value, give it one or set it in the constructor`);
             }
         }
-        if (parentCtor && ownCtor && !/"type":"FunctionCall","name":"super"/.test(ctorBody)) {
+        if (parentCtor && ownCtor && !containsNode(ctorBody, n => n.type === 'FunctionCall' && n.name === 'super')) {
             throw new DSError(`The constructor of '${node.name}' must call super(...), the constructor of '${sourceName(parent!.name)}'`);
         }
         node.methods.forEach((method, i) => {

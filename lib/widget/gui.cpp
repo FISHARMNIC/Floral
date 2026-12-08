@@ -98,8 +98,22 @@ int64_t cpp_gui_text_width(const std::string &text, int64_t scale) { return text
 // Each frame copies it to the window (sdl.cpp's renderer, included before this file)
 static SDL_Texture *guiCanvas = nullptr;
 
+// macOS lets only the main thread touch windows and their events; say so instead of AppKit's crash
+#ifdef __APPLE__
+#include <pthread.h>
+static void guiOnMainThread(const char *what)
+{
+    if (pthread_main_np()) return;
+    SDL_Log("widget.%s() must run on the main thread, not inside a spawned function: macOS only lets the main thread use windows. Spawn the other work instead.", what);
+    exit(1);
+}
+#else
+static void guiOnMainThread(const char *) {}
+#endif
+
 void cpp_gui_canvas_begin(uint8_t r, uint8_t g, uint8_t b)
 {
+    guiOnMainThread("window");
     int w, h;
     SDL_GetRendererOutputSize(renderer, &w, &h);
     guiCanvas = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGBA8888, SDL_TEXTUREACCESS_TARGET, w, h);
@@ -114,6 +128,7 @@ void cpp_gui_canvas_begin(uint8_t r, uint8_t g, uint8_t b)
 
 void cpp_gui_canvas_show()
 {
+    guiOnMainThread("frame");
     SDL_SetRenderTarget(renderer, nullptr);
     SDL_RenderCopy(renderer, guiCanvas, nullptr, nullptr);
     SDL_RenderPresent(renderer);

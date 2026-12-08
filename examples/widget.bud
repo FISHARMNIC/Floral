@@ -1,25 +1,37 @@
-import <widget> as widget
+import <widget> as W
 
 let WINDOW_WIDTH  = 400
 let WINDOW_HEIGHT = 300
+const gap = W.Padding{left: 6, top: 6, right: 6, bottom: 6}
 
 // before any widget: they draw as soon as they get a size
-widget.window("Widgets", WINDOW_WIDTH, WINDOW_HEIGHT)
+W.window("Widgets", WINDOW_WIDTH, WINDOW_HEIGHT)
 
-let view = widget.Widget(widget.WidgetInfo{
-    width: WINDOW_WIDTH,
-    height: WINDOW_HEIGHT,
-    x: 0,
-    y: 0
-})
+const status = W.Label("Drag the slider", gap)
+const bar = W.Progress(0.5, gap)
 
-view.append(
-    widget.HStack().appendMultiple([
-        widget.Button("hi"),
-        widget.Button("hello")
-    ])
+const view = W.Widget(
+    W.Panel(
+        W.VStack([
+        status,
+            W.HStack([
+                W.Button("Hi", gap, lambda(): status.setText("Hi clicked")),
+                W.Button("Hello", gap, lambda(): status.setText("Hello clicked"))
+            ]),
+            W.Checkbox("Show bar", true, gap, lambda(Bool on): bar.setFraction(0.5 if on else 0.0)),
+            W.Slider(0.0, 1.0, 0.5, gap, lambda(Float v): bar.setFraction(v)),
+        bar
+    ]), gap)
+    , W.WidgetInfo{
+        width: WINDOW_WIDTH,
+        height: WINDOW_HEIGHT,
+        x: 0,
+        y: 0
+    }
 )
 
-while(widget.frame()):
-    sleep_ms(16)
-widget.stop()
+// frame() shows what was drawn and reads the mouse, then each widget reacts to it.
+// It must run on the main thread (macOS only lets the main thread use windows): spawn other work, not this loop
+while(W.frame()):
+    view.interact()
+W.stop()
