@@ -15,6 +15,10 @@ This branch is a code audit of Floral (the language that compiles to C++20). It 
 
 ## Unreleased
 
+### Tests moved to `tests/` (2026-12-08)
+
+- **`examples/tests` is now `tests/`** at the repo root, so `examples/` holds only programs that show the language. Same subfolders (`shouldfail`, `memory`, `hints`, `bench`). Updated: `src/test.ts` (names and the filter are now `tests/...` or `examples/...`), `src/bench.ts`, `.githooks/pre-commit`, `vscode-floral-highlight/test.js`, `PICKUP.md`, `todos`. Older entries below still say `examples/tests`.
+
 ### `lib/widget`: interaction, padding, ported widgets (2026-12-08)
 
 - **`widget.window()` and `widget.frame()` on a spawned thread** crashed inside macOS (`nextEventMatchingMask should only be called from the Main Thread`). They now stop with a message saying to keep the loop on the main thread and spawn the other work (`guiOnMainThread` in `lib/widget/gui.cpp`).

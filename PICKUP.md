@@ -12,7 +12,7 @@ It compiles `.bud` files to C++20, then builds them with a C++ runtime.
 - `src/compiler/walker.ts`: walks the AST, handles imports, scope and types.
 - `src/generator/generator.ts`: emits C++.
 - `cpp/runtime/`: the C++ runtime (threads, channels, shared values).
-- `examples/tests/`: regression tests. `shouldfail/` holds files that must fail.
+- `tests/`: regression tests. `shouldfail/` holds files that must fail.
 - `docgen/`: docs source. `docs/` is generated from it.
 
 ## 2. Current state (2026-12-07)
@@ -21,7 +21,7 @@ It compiles `.bud` files to C++20, then builds them with a C++ runtime.
 - Last full suite (2026-12-07, after restricted was removed and the T? object copy fix): 223 passed,
   4 print-only, 15 skipped, 0 failed. Only `--generate` formatting changed after it.
 - Suite: `npm run build && node dist/test.js`. Takes several minutes. `node dist/test.js <text>` runs a subset.
-- Benchmarks: `npm run bench` (examples/tests/bench, about 10 s). The pre-commit hook (`.githooks`, enabled with
+- Benchmarks: `npm run bench` (tests/bench, about 10 s). The pre-commit hook (`.githooks`, enabled with
   `git config core.hooksPath .githooks`) runs them and commits the new line of `bench.log`.
   Do not switch branches while it runs; the runner crashes on the missing files.
 

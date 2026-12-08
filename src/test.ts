@@ -9,13 +9,16 @@ import { spawnSync } from "child_process";
 // A file with @@@METAL@@@ is GPU code: `bud --metal` must print its @@@EXPECTS@@@ block (or fail, with @@@FAILS@@@).
 
 const examplesDir = path.join(__dirname, "..", "examples");
-const dirs = [examplesDir, path.join(examplesDir, "libs"), path.join(examplesDir, "tests"), path.join(examplesDir, "tests", "shouldfail"), path.join(examplesDir, "tests", "memory"), path.join(examplesDir, "tests", "hints")];
+const testsDir = path.join(__dirname, "..", "tests");
+// shown and filtered as tests/... or examples/...
+const name = (f: string) => path.relative(path.join(__dirname, ".."), f);
+const dirs = [examplesDir, path.join(examplesDir, "libs"), testsDir, path.join(testsDir, "shouldfail"), path.join(testsDir, "memory"), path.join(testsDir, "hints")];
 // `node dist/test.js memory` runs only the files whose path contains "memory"
 const only = process.argv[2];
 const files = dirs.flatMap(dir => fs.readdirSync(dir)
     .filter(f => f.endsWith(".bud"))
     .map(f => path.join(dir, f)))
-    .filter(f => !only || path.relative(examplesDir, f).includes(only));
+    .filter(f => !only || name(f).includes(only));
 
 const TIMEOUT_MS = 60_000;
 const EXPECTS_START = "@@@EXPECTS@@@\n";
@@ -42,7 +45,7 @@ function fail(file: string, why: string, detail = "") {
 }
 
 for (const file of files) {
-    const rel = path.relative(examplesDir, file);
+    const rel = name(file);
     const contents = fs.readFileSync(file, "utf8");
     const start = contents.indexOf(EXPECTS_START);
     const end = contents.indexOf(EXPECTS_END);

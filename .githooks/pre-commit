@@ -1,6 +1,6 @@
 #!/bin/sh
-# Runs the benchmarks (examples/tests/bench) before every commit and adds their log to it.
+# Runs the benchmarks (tests/bench) before every commit and adds their log to it.
 # Wrong output from a benchmark stops the commit. Skip with: git commit --no-verify
 # Enabled with: git config core.hooksPath .githooks
 npm run --silent bench || exit 1
-git add examples/tests/bench/bench.log
+git add tests/bench/bench.log

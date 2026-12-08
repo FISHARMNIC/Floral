@@ -150,12 +150,12 @@ DROPPED
 * colon syntax for thread builtins (parent:send, signal:wait). Dot syntax everywhere.
 
 DONE (details in CHANGES.md)
-* methods warn when they change an unshared class field: examples/tests/class_field_warning.bud
-* unsafe keyword, call copies match spawn, restricted writes blocked: examples/tests/unsafe_basic.bud, call_copies.bud
-* list.next() on handlers, results in finishing order: examples/tests/next_finished.bud
-* receive as a future, with await and timeout(): examples/tests/receive_future.bud
-* untyped template parameters: examples/tests/templates.bud
-* spawned lambdas set the thread channel, thread results are copied: examples/tests/thread_isolation.bud
+* methods warn when they change an unshared class field: tests/class_field_warning.bud
+* unsafe keyword, call copies match spawn, restricted writes blocked: tests/unsafe_basic.bud, call_copies.bud
+* list.next() on handlers, results in finishing order: tests/next_finished.bud
+* receive as a future, with await and timeout(): tests/receive_future.bud
+* untyped template parameters: tests/templates.bud
+* spawned lambdas set the thread channel, thread results are copied: tests/thread_isolation.bud
 * thread.id, thread.cancelled, thread.children.pending(), shorthand send/receive
 * spawn copies, lambda lists, shared deep copy and shared return, int.bud/const.bud, ${...} construction in modules
 * module namespaces, export class, templated typedefs, named arguments, cppFunction/cppType, Function<R,A...>
@@ -167,25 +167,25 @@ DONE (details in CHANGES.md)
 * await_mine(), waitUntil(condition), non-spawnable builtins, Signal cancel wake
 * const alias bypass, nested shared access, def main, mid-line block comments
 * file.listDir, % on Float/Byte, divide by zero, generic argument errors
-* classes phase 1, non-generic: examples/tests/class_basic.bud, class_pool.bud
-* const is enforced, including mutating list methods: examples/tests/shouldfail/const_*.bud
+* classes phase 1, non-generic: tests/class_basic.bud, class_pool.bud
+* const is enforced, including mutating list methods: tests/shouldfail/const_*.bud
 * printing structs, list .sort, timer.start()/finish()
 * parentheses/grouping in generated code, block comment indentation, warnings show file and line
 * exit and repeat timeout/await on a timed-out handle no longer abort
 * nested shared field print is locked, Signal struct fields compile
-* receive timeout, now timeout(f, ms): examples/tests/receive_timeout.bud
+* receive timeout, now timeout(f, ms): tests/receive_timeout.bud
 * repeat has one form, repeat(let i = start, n): old form removed from the grammar
-* list pop() / popFront() on an empty list throws a catchable error: examples/tests/pop_empty.bud
-* Signal wait wakes and cancels when its thread is cancelled by timeout: examples/tests/signal_cancel.bud
-* global handler never awaited is joined at exit: examples/tests/global_handler_exit.bud
-* diamond import emits each module once: examples/tests/diamond_import.bud
+* list pop() / popFront() on an empty list throws a catchable error: tests/pop_empty.bud
+* Signal wait wakes and cancels when its thread is cancelled by timeout: tests/signal_cancel.bud
+* global handler never awaited is joined at exit: tests/global_handler_exit.bud
+* diamond import emits each module once: tests/diamond_import.bud
 * export and local function with the same name is a compile error ("conflicts with"). No runner test yet, see CHANGES.md
-* shared struct field reads go through the lock: examples/tests/struct_shared_field_read.bud
-* shared struct passed to a const struct parameter: examples/tests/struct_shared_const_param.bud
-* List<List<String>> literal with wrong element type is a Bud error: examples/tests/shouldfail/list_literal_type.bud
-* @@@FAILS@@@ test marker: examples/tests/shouldfail/
+* shared struct field reads go through the lock: tests/struct_shared_field_read.bud
+* shared struct passed to a const struct parameter: tests/struct_shared_const_param.bud
+* List<List<String>> literal with wrong element type is a Bud error: tests/shouldfail/list_literal_type.bud
+* @@@FAILS@@@ test marker: tests/shouldfail/
 * highlighter: capitalised identifiers no longer all red (PascalCase catch-all removed)
-* file.remove renamed to file.delete: examples/tests/file_delete.bud
+* file.remove renamed to file.delete: tests/file_delete.bud
 * docs: Byte row in Types.md; parameter guidance in Functions.md
 * exponentiation (**) - CHANGES.md: Language features added
 * continue keyword - CHANGES.md: Language features added
@@ -197,7 +197,7 @@ DONE (details in CHANGES.md)
 * get rid of colon syntax for property access; dot access is in use (m.name, handle.receive()) - CHANGES.md: Decisions
 * type keyword becomes struct (`type Name = {...}`) - CHANGES.md: Decisions
 * do shared reads need a mutex: yes, get() copies under the lock - CHANGES.md: Runtime (C++)
-* restricted marking var (`restricted k = 10`) works - examples/tests, Pool.bud draft
+* restricted marking var (`restricted k = 10`) works - tests, Pool.bud draft
 * export variable imported with its real name (m.name) - CHANGES.md: Compiler, module_import_variable.bud
 * double printing precision (17 significant digits) - CHANGES.md: Runtime (C++)
 * fetch shell safety (URL single-quoted) - CHANGES.md: Audit fixes

@@ -104,7 +104,7 @@ assert(!lang.inText('let a = "x ${y') && !lang.inText('let a = "x" '));
 const examples = path.join(__dirname, '..', 'examples');
 for (const f of fs.readdirSync(examples).filter(f => f.endsWith('.bud'))) lang.parseSymbols(fs.readFileSync(path.join(examples, f), 'utf8'));
 // `bud --check` reports types as the source writes them (`a.Item`), so `x.` after such a variable finds its members
-const checked = JSON.parse(require('child_process').execFileSync('node', [path.join(__dirname, '..', 'dist', 'cli.js'), path.join(__dirname, '..', 'examples', 'tests', 'namespace_types.bud'), '--check'], { encoding: 'utf8' }));
+const checked = JSON.parse(require('child_process').execFileSync('node', [path.join(__dirname, '..', 'dist', 'cli.js'), path.join(__dirname, '..', 'tests', 'namespace_types.bud'), '--check'], { encoding: 'utf8' }));
 const checkedTypes = checked.filter(d => d.severity === 'type').map(d => d.type);
 assert(checkedTypes.includes('a.Item') && !checkedTypes.some(t => t.includes('::')), checkedTypes.join(', '));
 

@@ -3,13 +3,13 @@ import os from "os";
 import path from "path";
 import { spawnSync } from "child_process";
 
-// Benchmarks in examples/tests/bench: each is built once (-O2, like `bud -o`), run RUNS times, and its output
+// Benchmarks in tests/bench: each is built once (-O2, like `bud -o`), run RUNS times, and its output
 // must match its @@@EXPECTS@@@ block. The best time of each is appended as one line to bench.log, with the
 // change from the previous line. Exits 1 if any benchmark fails to build or gives wrong output, so the
 // pre-commit hook (.githooks/pre-commit) stops the commit. Slower times are logged, not failed.
 // `node dist/bench.js particles` runs only the benchmarks whose name contains "particles", without logging.
 
-const benchDir = path.join(__dirname, "..", "examples", "tests", "bench");
+const benchDir = path.join(__dirname, "..", "tests", "bench");
 const logFile = path.join(benchDir, "bench.log");
 const RUNS = 3;
 const TIMEOUT_MS = 120_000;
