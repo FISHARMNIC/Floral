@@ -16,6 +16,7 @@ const FUNCTIONS = table([
     'toFloat(String value) -> Float|Parses a float.',
     'toString(value) -> String|Formats a value as text.',
     'complex(Float real, Float imag) -> Complex|Makes a complex number.',
+    'Timer() -> Timer|A new stopwatch, same as `let Timer t`.',
     'copy(T value) -> T|A deep copy of a list, struct or optional. Class objects are never copied.',
     'genlist<T>(Int n) -> List<T>|A list of `n` zero values.',
     'send(String msg)|Sends a message to the parent thread.',
@@ -53,33 +54,29 @@ const OBJECTS = {
     ]),
 };
 
-const number = ['toString() -> String|', 'toByte() -> Byte|'];
-const METHODS = {
-    Int: table([...number, 'toFloat() -> Float|']),
-    Float: table([...number, 'toInteger() -> Int|']),
-    Bool: table(['toString() -> String|']),
-    String: table([
-        'length() -> Int|', 'at(Int i) -> String|Character at `i`; negative counts from the end.',
-        'slice(Int start, Int end?) -> String|Substring, end exclusive.', 'split(String delim) -> List<String>|',
-        'indexOf(String find) -> Int|', 'toInteger() -> Int|', 'toFloat() -> Float|', 'toString() -> String|',
-    ]),
-    List: table([
-        'length() -> Int|', 'push(item)|Appends to the end.', 'pop() -> item|Removes the last item.',
-        'pushFront(item)|Inserts at the start.', 'popFront() -> item|Removes the first item.', 'tryPop() -> item?|Removes the last item, or gives None when empty.', 'tryPopFront() -> item?|Removes the first item, or gives None when empty.',
-        'delete(Int index)|Removes the item at `index`.', 'resize(Int size)|',
-        'join(String sep) -> String|', 'map(fn) -> List|The callback needs an explicit return type.',
-        'filter(fn) -> List|Keeps items where `fn` is true.', 'reduce(fn) -> value|`fn(acc, item)`.',
-        'forEach(fn)|', 'sort(comparator?)|Stable, in place. Negative result puts `a` first.',
-        'next() -> Handler|Waits for any handler in the list to finish and removes it.',
-    ]),
-    Handler: table([
-        'send(String msg)|Sends a message to the thread.', 'receive() -> Future<String>|Next message from the thread: `await` it.',
-        'canReceive() -> Bool|', 'pending() -> Int|Messages waiting.', 'done() -> Bool|Whether the thread has finished.',
-    ]),
-    Timer: table(['start()|Starts the stopwatch.', 'finish() -> Int|Milliseconds since `start`.']),
-    Signal: table(['wait() -> T|Blocks until `notify`.', 'notify(T value?)|Wakes all waiting threads.']),
-    Complex: table(['real() -> Float|', 'imag() -> Float|', 'abs() -> Float|', 'arg() -> Float|', 'norm() -> Float|', 'conj() -> Complex|']),
+// Signatures come from the compiler: gen-methods.js writes methods.json when the extension is built.
+// Only the descriptions live here, by method name.
+const METHOD_DOCS = {
+    String: {
+        at: 'Character at `i`; negative counts from the end.', slice: 'Substring, end exclusive.',
+        padStart: 'Pads the start to `length` chars; fill defaults to a space.', padEnd: 'Pads the end to `length` chars; fill defaults to a space.',
+    },
+    List: {
+        push: 'Appends to the end.', pop: 'Removes the last item.', pushFront: 'Inserts at the start.', popFront: 'Removes the first item.',
+        tryPop: 'Removes the last item, or gives None when empty.', tryPopFront: 'Removes the first item, or gives None when empty.',
+        delete: 'Removes the item at `index`.', map: 'The callback needs an explicit return type.', filter: 'Keeps items where `fn` is true.',
+        reduce: '`fn(acc, item)`.', sort: 'Stable, in place. Negative result puts `a` first.',
+        next: 'Waits for any handler in the list to finish and removes it.',
+    },
+    Handler: {
+        send: 'Sends a message to the thread.', receive: 'Next message from the thread: `await` it.', pending: 'Messages waiting.',
+        done: 'Whether the thread has finished.',
+    },
+    Timer: { start: 'Starts the stopwatch.', finish: 'Milliseconds since `start`.' },
+    Signal: { wait: 'Blocks until `notify`.', notify: 'Wakes all waiting threads.' },
 };
+const METHODS = Object.fromEntries(Object.entries(require('./methods.json')).map(([type, signatures]) =>
+    [type, table(signatures.map(sig => `${sig}|${METHOD_DOCS[type]?.[sig.match(/^\w+/)[0]] ?? ''}`))]));
 
 const THREAD = {
     'thread': table(['id: Int|This thread\'s id.', 'cancelled: Bool|Set when a `timeout` gave up on this thread.', 'parent: object|Messaging with the spawning thread.', 'children: object|Threads spawned by this one.']),

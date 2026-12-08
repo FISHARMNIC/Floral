@@ -55,6 +55,18 @@ String strat(const String &s, Integer i)
     return String(1, s.at(static_cast<size_t>(i)));
 }
 
+static String strpadding(const String &s, Integer length, const String &fill)
+{
+    String pad;
+    if (fill.empty() || length <= static_cast<Integer>(s.size())) return pad;
+    while (pad.size() < static_cast<size_t>(length) - s.size()) pad += fill;
+    pad.resize(static_cast<size_t>(length) - s.size());
+    return pad;
+}
+
+String strpadstart(const String &s, Integer length, const String &fill) { return strpadding(s, length, fill) + s; }
+String strpadend(const String &s, Integer length, const String &fill) { return s + strpadding(s, length, fill); }
+
 
 } // namespace util
 

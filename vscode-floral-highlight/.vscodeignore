@@ -8,3 +8,4 @@ build-extension.bud
 package.bconfig
 rebuild-extension.sh
 .DS_Store
+gen-methods.js

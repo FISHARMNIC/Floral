@@ -1,6 +1,6 @@
-// t.finish returns the milliseconds since t.start, and two timers run on their own
+// t.finish returns the milliseconds since t.start, and two timers run on their own; Timer() makes one too
 let Timer t
-let Timer inner
+let inner = Timer()
 t.start()
 sleep_ms(30)
 inner.start()

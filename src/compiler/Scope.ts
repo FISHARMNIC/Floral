@@ -124,6 +124,13 @@ const BUILTIN_FUNCTIONS: Record<string, DTypes.Function> = {
         ],
         returnType: DTypes.resolve("Complex")
     },
+    // `let t = Timer()`, same as `let Timer t`
+    Timer: {
+        name: "Timer",
+        cname: "Daisy::Timer",
+        params: [],
+        returnType: DTypes.resolve("Timer")
+    },
     timeout: {
         name: "timeout",
         noSpawn: true,
@@ -471,6 +478,7 @@ export class Scope {
             toFloat: { kind: "function", type: BUILTIN_FUNCTIONS.toFloat },
             timeout: { kind: "function", type: BUILTIN_FUNCTIONS.timeout },
             complex: { kind: "function", type: BUILTIN_FUNCTIONS.complex },
+            Timer: { kind: "function", type: BUILTIN_FUNCTIONS.Timer },
             copy: { kind: "function", type: BUILTIN_FUNCTIONS.copy },
         }
     };

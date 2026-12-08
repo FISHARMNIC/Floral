@@ -45,11 +45,11 @@ const shouldTime = args.time;
 
 if (!session.inputFileStack.getActive() || (!shouldSave && !shouldRun && !shouldGenerate && !args.check)) {
     console.error(`Usage:
-*    bud --run examples/showcase3.bud       | compile and run
-*    bud examples/showcase3.bud -o a.out    | compile to binary
-*    bud examples/showcase3.bud --generate  | generate C++ code
-*    bud examples/showcase3.bud --check     | print errors and warnings as JSON (--stdin reads the source from stdin)
-*    bud --run examples/showcase3.bud -w    | run again after every change (works with any of the above)`);
+*    bud --run examples/showcase.bud       | compile and run
+*    bud examples/showcase.bud -o a.out    | compile to binary
+*    bud examples/showcase.bud --generate  | generate C++ code
+*    bud examples/showcase.bud --check     | print errors and warnings as JSON (--stdin reads the source from stdin)
+*    bud --run examples/showcase.bud -w    | run again after every change (works with any of the above)`);
     process.exit(1);
 }
 

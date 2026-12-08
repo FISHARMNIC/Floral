@@ -1,0 +1,68 @@
+{
+  "Int": [
+    "toString() -> String",
+    "toFloat() -> Float",
+    "toByte() -> Byte"
+  ],
+  "Float": [
+    "toString() -> String",
+    "toInteger() -> Int",
+    "toByte() -> Byte"
+  ],
+  "Bool": [
+    "toString() -> String"
+  ],
+  "String": [
+    "split(String delim) -> List<String>",
+    "length() -> Int",
+    "slice(Int start, Int end?) -> String",
+    "indexOf(String find) -> Int",
+    "padStart(Int length, String fill?) -> String",
+    "padEnd(Int length, String fill?) -> String",
+    "at(Int i) -> String",
+    "toString() -> String",
+    "toInteger() -> Int",
+    "toFloat() -> Float"
+  ],
+  "List": [
+    "length() -> Int",
+    "join(String sep) -> String",
+    "map(fn) -> List",
+    "forEach(fn)",
+    "filter(fn) -> List",
+    "reduce(fn) -> value",
+    "sort(fn?)",
+    "push(item)",
+    "pop() -> T",
+    "next() -> Handler",
+    "pushFront(item)",
+    "popFront() -> T",
+    "tryPop() -> T?",
+    "tryPopFront() -> T?",
+    "delete(Int index)",
+    "resize(Int size)"
+  ],
+  "Handler": [
+    "send(String msg?)",
+    "receive() -> Future<String>",
+    "done() -> Bool",
+    "canReceive() -> Bool",
+    "pending() -> Int"
+  ],
+  "Signal": [
+    "wait() -> T",
+    "notify(T nv?)"
+  ],
+  "Timer": [
+    "start()",
+    "finish() -> Int"
+  ],
+  "Complex": [
+    "real() -> Float",
+    "imag() -> Float",
+    "abs() -> Float",
+    "arg() -> Float",
+    "norm() -> Float",
+    "conj() -> Complex"
+  ]
+}

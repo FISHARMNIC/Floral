@@ -156,6 +156,9 @@ Integer strlength(const String &s);
 String strslice(const String &s, Integer start, Integer end = -1);
 Integer strindexof(const String &s, const String &find);
 String strat(const String &s, Integer i);
+// pad to `length` chars with `fill` repeated (and cut to fit); like JS padStart/padEnd
+String strpadstart(const String &s, Integer length, const String &fill = " ");
+String strpadend(const String &s, Integer length, const String &fill = " ");
 
 // Integer power by squaring, exponent must not be negative (negative gives 0)
 inline Integer ipow(Integer base, Integer exp)

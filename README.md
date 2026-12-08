@@ -47,7 +47,7 @@ module;
 #include <cstdio>
 #include <string>
 
-export module showcase3;
+export module showcase;
 
 
 export struct Report {
@@ -73,7 +73,7 @@ export Daisy::Integer rb = {};
 
 extern "C++" {
 int main() {
-Daisy::builtin::file::_exe_path = "/Users/nico/Documents/DaisyLang/examples/showcase3.bud";
+Daisy::builtin::file::_exe_path = "/Users/nico/Documents/DaisyLang/examples/showcase.bud";
 
 household = Daisy::NewShared(static_cast<Daisy::Integer>(0));
 a = Daisy::Threads::spawn(calculator, Daisy::_Local<Report>(((Report){.name = "Nico",.expenses = Daisy::LocalList<Daisy::String>(Daisy::List<Daisy::String>{"100", "20", "35"})})), household);
@@ -98,11 +98,11 @@ return 0;
 
 ## Usage
 * install: `npm install -g && npm run build`
-* run: `bud --run examples/showcase3.bud`
+* run: `bud --run examples/showcase.bud`
 * `examples/libs/exec.bud` runs `bud` itself, so it needs `bud` on your PATH (e.g. `npm link`)
-* compile: `bud examples/showcase3.bud -o a.out`
-* rerun on every save: `bud --run examples/showcase3.bud --watch`
-* see generated code: `bud examples/showcase3.bud --generate`  
+* compile: `bud examples/showcase.bud -o a.out`
+* rerun on every save: `bud --run examples/showcase.bud --watch`
+* see generated code: `bud examples/showcase.bud --generate`  
 
 ## Status
 * variables: `let, shared, const`

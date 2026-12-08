@@ -1,19 +1,24 @@
-class Pool<ReturnType,...ArgumentType>:
+// A fixed number of worker threads that run the jobs you append, in any order.
+//     let pool = Pool.Pool<None>(4)
+//     pool.append(job)
+//     pool.destroy()    // waits for every job, then for the workers
+export class Pool<ReturnType,...ArgumentType>:
 
     shared List<Function<ReturnType,...ArgumentType>> jobQueue = []
 
-    let workerCount = 0 
+    let workerCount = 0
     let List<Handler<None>> handlers = []
 
     shared kill = false
 
     def __worker:
         while(true):
-            while(jobQueue.length() > 0):
-                const task = jobQueue.popFront()
+            // checks and takes in one step, so two workers never get the same job
+            while(let task = jobQueue.tryPopFront()):
                 task()
             if(kill):
                 break
+            sleep_ms(1)
 
     def constructor(Int numWorkers):
         workerCount = numWorkers
@@ -22,6 +27,8 @@ class Pool<ReturnType,...ArgumentType>:
 
     def append(Function<ReturnType,...ArgumentType> func):
         jobQueue.push(func)
-    
+
     def destroy:
         kill = true
+        repeat(let i = 0, workerCount):
+            await handlers[i]

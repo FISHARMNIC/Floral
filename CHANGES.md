@@ -15,6 +15,14 @@ This branch is a code audit of Floral (the language that compiles to C++20). It 
 
 ## Unreleased
 
+### String padding, `Timer()`, editor methods from the compiler, examples tidied (2026-12-07)
+
+- **`padStart(length, fill?)` and `padEnd(length, fill?)` on strings**, like JS: `fill` defaults to a space and is repeated, then cut, to fit (`strpadstart`/`strpadend` in `cpp/runtime/util.cpp`). Lengths count bytes, like `length()`. Test: `examples/tests/string_methods.bud`. Docs: Strings.
+- **`let t = Timer()` works.** `Timer` was only a type, so the call found no function. A `Timer` built-in in `src/compiler/Scope.ts` returns a fresh one. Test: `examples/tests/timer.bud`. Docs: Timer.
+- **The extension's built-in methods come from the compiler.** `vscode-floral-highlight/gen-methods.js` reads `DTypes` from `dist/` and writes `methods.json`; `rebuild-extension.sh` builds the compiler and runs it. `language.js` keeps only the descriptions. Built-in functions, `math`, `file` and `thread.*` are still hand-written there.
+- **`lib/Pool.bud` fixed and exported**: takes jobs with `tryPopFront`, sleeps when idle, and `destroy()` waits for the workers (the fixes `class_generic.bud` already had). `examples/longer/pool/pool.bud` now uses it; its older function-based pool was removed.
+- **Examples:** `jobs.bud` removed (covered by `watchdog.bud`, which now also uses `Timer`). `showcase3.bud` renamed to `showcase.bud` (README, `bud` usage).
+
 ### Read-then-write warning and `lock(x):` (2026-12-07)
 
 - **Warning when a shared value is changed using what an earlier statement read from it.** For example `if(let n = next): next = n.getNext()`, `if(count > 0): count = count - 1`, or `let n = items.length()` followed by `items.push(n)`. Another thread can change the value between the two statements. The walker logs every variable read, tracks which shared values each local came from, and also counts the reads in enclosing `if`/`elif`/`while` conditions. Each `let` and expression statement is checked against the shared writes `warnFieldWrite` already sees (`checkedStep` in `src/compiler/walker.ts`). A read in the same statement is fine (`x = f(x)` is one `modify`). Constructors are skipped. Test: `examples/tests/shared_read_write.bud`.
@@ -336,7 +344,6 @@ Each has a test in `examples/tests/`.
 - **`timeout()` on a thread with no return value fails to compile in C++** (`TimeoutResponse<void>`).
 - **Local values stored into shared ones can still alias.** A `const` made from a mutable list still sees changes. Self-containing structs leak.
 - **`waitUntil` wakes only on shared writes;** conditions on `canReceive()`, `done()` or `restricted` can hang.
-- **`lib/Pool.bud` bugs:** `length()`/`popFront()` race, `destroy` does not await workers, idle busy-spin.
 - **List methods on shared struct fields hold the lock while arguments and callbacks run,** so a blocking callback can deadlock.
 - **`examples/longer/mandlebrot`** compiles against SDL2 (2026-12-04) but has not been run since. `__fix.bud` has an older syntax error.
 - **Handler `done()` before spawn returns false.** Decide if this should be an error.

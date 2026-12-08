@@ -365,6 +365,22 @@ export namespace DTypes {
                     returnType: resolve("Integer"),
                     isPseudomethod: true
                 },
+                "padStart": {
+                    name: "padStart",
+                    cname: "Daisy::util::strpadstart",
+                    params: [{ name: "self", type: resolve("String") }, { name: "length", type: resolve("Integer") }, { name: "fill", type: resolve("String") }],
+                    minParams: 2,
+                    returnType: resolve("String"),
+                    isPseudomethod: true
+                },
+                "padEnd": {
+                    name: "padEnd",
+                    cname: "Daisy::util::strpadend",
+                    params: [{ name: "self", type: resolve("String") }, { name: "length", type: resolve("Integer") }, { name: "fill", type: resolve("String") }],
+                    minParams: 2,
+                    returnType: resolve("String"),
+                    isPseudomethod: true
+                },
                 "at": {
                     name: "at",
                     cname: "Daisy::util::strat",
