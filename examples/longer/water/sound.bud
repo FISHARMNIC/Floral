@@ -1,8 +1,6 @@
 // The sound, made here sample by sample: drips, wading, the room's hum, and a long reverb for a big tiled hall.
-// main.bud says where you are and what happens; play() makes the next stretch of samples and queues them.
+// main.bud says where you are and what happens; play() makes the next stretch of samples for it to queue.
 // Everything runs on the main thread: a frame needs about 800 samples, a small job next to the water.
-
-import "lib" as gpu
 
 export const rate = 48000
 const two_pi = 6.283185307
@@ -125,8 +123,8 @@ export def wade(Float strength, Float walked):
         splosh(strength)
     state.steps = steps
 
-// makes `frames` more stereo samples and queues them
-export def play(Int frames):
+// makes `frames` more stereo samples, left and right in turn
+export def play(Int frames) -> List<Float>:
     unsafe List<Float> out = []
     const step = 1.0 / rate.toFloat()
     repeat(let s = 0, frames):
@@ -175,4 +173,4 @@ export def play(Int frames):
         r = r + reverb(into_reverb, 1)
         out.push(math.min(math.max(l * volume, -1.0), 1.0))
         out.push(math.min(math.max(r * volume, -1.0), 1.0))
-    gpu.audioQueue(out)
+    return out

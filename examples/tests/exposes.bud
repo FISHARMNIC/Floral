@@ -7,8 +7,9 @@ class Dog:
         get: getPlaces,
         push: addPlace,
         pushFront: addFirstPlace,
+        length: placeCount,
     )
-    const String kind = "dog" exposes(get: getKind)
+    const String kind = "dog" exposes(get: getKind, length: kindLength)
     shared Int legs = 4 exposes(get: getLegs)  // lock-free, so its get cannot tear
 
     def constructor(Int myAge):
@@ -23,6 +24,7 @@ places.push("Kitchen")
 rio.addPlace("Garden")
 rio.addFirstPlace("Couch")
 print(places, rio.getPlaces())
+print(rio.placeCount(), rio.kindLength())
 
 rio.setAge(5)
 def birthdays(Dog d):
@@ -37,6 +39,7 @@ print(rio.getKind(), rio.getAge(), rio.getLegs())
 /*
 @@@EXPECTS@@@
 ["Bathroom", "Kitchen"] ["Couch", "Bathroom", "Garden"]
+3 3
 dog 2005 4
 @@@END@@@
 */

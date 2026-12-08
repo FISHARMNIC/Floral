@@ -6,6 +6,17 @@ import { DaisyParser } from './index';
 
 const THIS = cppName('this');  // lexed names are already renamed for C++
 
+// Every operation `exposes(...)` knows. T is the field's type, Item a list's item type.
+// The editor reads this table (vscode-floral-highlight/gen-methods.js), so add new operations here
+export const EXPOSE_OPS: Record<string, { on: ('any' | 'List' | 'String')[], read: boolean, signature: string, doc: string }> = {
+  get: { on: ['any'], read: true, signature: '() -> T', doc: 'Returns a copy of the field.' },
+  set: { on: ['any'], read: false, signature: '(T value)', doc: 'Replaces the field.' },
+  update: { on: ['any'], read: false, signature: '(Function<T, T> fn)', doc: 'Replaces the field with `fn(old)`, in one step on a shared field.' },
+  length: { on: ['List', 'String'], read: true, signature: '() -> Int', doc: 'The length of the list or string.' },
+  push: { on: ['List'], read: false, signature: '(Item item)', doc: 'Adds an item at the end.' },
+  pushFront: { on: ['List'], read: false, signature: '(Item item)', doc: 'Adds an item at the front.' },
+};
+
 export class CSTPrinter {
   // classes seen so far, so type names resolve to them
   private classes = new Map<string, DTypes.Type>();
@@ -101,7 +112,7 @@ export class CSTPrinter {
   }
 
   private visitImportStatement(children: any): ast.ImportStatement {
-    const path = children.StringLiteral[0].image.slice(1, -1);
+    const path = children.StringLiteral ? children.StringLiteral[0].image.slice(1, -1) : `<${children.lib[0].image}>`;
     const namespace = children.Identifier[0].image;
     return { type: 'ImportStatement', path, namespace, module: this.imports.get(namespace), line: this.lineOf(children) };
   }
@@ -121,7 +132,16 @@ export class CSTPrinter {
     return { type: 'ExportDeclaration', declaration, line };
   }
 
-  private visitDeclareStatement(children: any): ast.DeclareStatement {
+  private visitDeclareStatement(children: any): ast.DeclareStatement | ast.TypeDef {
+    if (children.typeDef) {
+      const def = this.visitTypeDef(children.typeDef[0].children);
+      if (def.typeParams) throw new DSError(`A declared type cannot be generic`, def.line);
+      const cppName = children.StringLiteral?.[0].image.slice(1, -1) ?? def.name.split('::').pop()!;
+      // known now, so the functions after it take and return it as a plain value
+      const properties: DTypes.MarkedTypes = Object.fromEntries(def.fields.map(f => [f.name, f.fieldType]));
+      DTypes.declare(def.name, { kind: 'struct', type: { name: def.name, properties }, pureCppClass: true });
+      return { ...def, cppName };
+    }
     const kind = children.Const ? 'const' : 'def';
     const name = children.Identifier[0].image;
     const target = children.StringLiteral?.[0].image.slice(1, -1) ?? name;
@@ -176,8 +196,13 @@ export class CSTPrinter {
     const assign = (v: ast.Expression): ast.Statement => ({ type: 'ExpressionStatement', expression: { type: 'AssignmentExpr', target: self, value: v, line }, line });
     const call = (m: string, arg: ast.Expression): ast.Statement => ({ type: 'ExpressionStatement', expression: { type: 'MethodCall', object: self, method: m, args: [arg], line }, line });
 
+    const isString = DTypes.isPrimitive(value) && value.type === DTypes.Primitive.String;
+    const fits = (o: string) => EXPOSE_OPS[o].on.some(k => k === 'any' || (k === 'List' && DTypes.isList(value)) || (k === 'String' && isString));
+    const allowed = Object.keys(EXPOSE_OPS).filter(o => fits(o) && (field.kind !== 'const' || EXPOSE_OPS[o].read));
     return field.exposes!.map(({ op, method: name }) => {
-      if (field.kind === 'const' && op !== 'get') throw new DSError(`Field '${field.name}' is const, it can only expose 'get'`, line);
+      if (!Object.hasOwn(EXPOSE_OPS, op) || !allowed.includes(op)) {
+        throw new DSError(`'${op}' cannot be exposed on ${field.kind === 'const' ? 'const ' : ''}field '${field.name}', use ${allowed.join(', ')}`, line);
+      }
       switch (op) {
         case 'get': return method(name, [], value, { type: 'ReturnStatement', expression: self, line });
         case 'set': return method(name, [{ name: 'value', type: value }], none, assign(param('value')));
@@ -185,11 +210,8 @@ export class CSTPrinter {
           const fn: DTypes.Type = { kind: 'function', type: { name: 'Function', params: [{ name: 'arg0', type: value }], returnType: value } };
           return method(name, [{ name: 'fn', type: fn }], none, assign({ type: 'FunctionCall', name: 'fn', args: [self], line }));
         }
-        case 'push': case 'pushFront':
-          if (DTypes.isList(value)) return method(name, [{ name: 'item', type: value.type.itemType }], none, call(op, param('item')));
-        // falls through: only lists have push
-        default:
-          throw new DSError(`'${op}' cannot be exposed on '${field.name}', use get, set, update${DTypes.isList(value) ? ', push or pushFront' : ''}`, line);
+        case 'length': return method(name, [], DTypes.resolve('Integer'), { type: 'ReturnStatement', expression: { type: 'MethodCall', object: self, method: 'length', args: [], line }, line });
+        default: return method(name, [{ name: 'item', type: (value as Extract<DTypes.Type, { kind: 'list' }>).type.itemType }], none, call(op, param('item'))); // push, pushFront
       }
     });
   }
@@ -235,12 +257,28 @@ export class CSTPrinter {
     this.typeParams.clear();
   }
 
+  // `class Dog extends Animal`: Animal, a non-generic class from this file
+  private parentOf(name: string, typeParams: unknown, local: boolean, children: any): DTypes.Class | undefined {
+    const word = children.Extends?.[0].image;
+    if (!word) return undefined;
+    const line = this.lineOf(children);
+    if (word !== 'extends') throw new DSError(`Unexpected '${word}' after 'class ${name}', did you mean 'extends'?`, line);
+    const parentName = children.Parent[0].image;
+    const parent = this.classes.get(parentName);
+    if (typeParams || this.generics.has(parentName)) throw new DSError(`Generic classes cannot extend or be extended yet`, line);
+    if (!parent || parent.kind !== 'class' || !parent.type.isUserClass) throw new DSError(`'${parentName}' is not a class declared above '${name}' in this file`, line);
+    if (!!parent.type.local !== local) throw new DSError(`'${name}' and '${parentName}' must both be local or both not`, line);
+    parent.type.hasChildren = true;
+    return parent.type;
+  }
+
   private visitClassDef(children: any): ast.ClassDef {
     const name = children.Identifier[0].image;
     const typeParams = this.getTypeParams(name, children);
     const prefix = children.Local?.[0].image;
     if (prefix && prefix !== 'local') throw new DSError(`Unexpected '${prefix}' before 'class'`, this.lineOf(children));
-    const classType: DTypes.Type = { kind: 'class', type: { name: this.qualify(name), properties: {}, methods: {}, isUserClass: true, typeParams, ...(prefix && { local: true }) } };
+    const parent = this.parentOf(name, typeParams, !!prefix, children);
+    const classType: DTypes.Type = { kind: 'class', type: { name: this.qualify(name), properties: {}, methods: {}, isUserClass: true, typeParams, ...(prefix && { local: true }), ...(parent && { parent }) } };
     if (typeParams) this.declareGeneric(name, classType);
     else this.classes.set(name, classType);
     const fields: ast.Declaration[] = (children.declaration ?? []).map((d: any) => this.visitDeclaration(d.children, true));

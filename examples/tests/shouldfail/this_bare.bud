@@ -1,9 +1,7 @@
-// a bare `this` is not a value
+// `this` alone is the object only inside a method: a field initializer runs before the object exists
 class A:
-    let Int x = 1
-    def f():
-        print(this)
-A().f()
+    let A? me = this
+A()
 
 /*
 @@@FAILS@@@

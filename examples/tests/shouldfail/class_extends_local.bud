@@ -1,0 +1,12 @@
+// a local class cannot extend a shared one, its objects would reach other threads as the parent
+class A:
+    def f -> Int:
+        return 1
+local class B extends A:
+    def g -> Int:
+        return 2
+B()
+
+/*
+@@@FAILS@@@
+*/

@@ -1,6 +1,6 @@
 // A thin Metal layer for Floral: a window, meshes, one height texture, render passes and draws.
 // Everything about the scene (simulation, camera, picking) is decided in main.bud; this only moves data to the GPU.
-// Built next to the program by run.bconfig (Objective-C++, so it cannot be a cppInclude).
+// Built next to the program through cppFlags in ../lib.bud (Objective-C++, so it cannot be a cppInclude).
 #include <cmath> // before Metal: Homebrew clang needs INFINITY declared for Apple's headers
 #include <cstdint>
 #include <cstdio>

@@ -1,6 +1,10 @@
 // Vector math, used by both sides: main.bud runs it on the CPU, shaders.bud on the GPU (see `bud --metal`)
 
-export type Vec = {Float x, Float y, Float z}
+// A plain value in C++, copied like a number: Vec3 in glue/vec.hpp on the CPU, Metal's float3 on the GPU (glue/vec.metal).
+// A normal Floral struct is a shared handle to memory of its own, and vector math makes far too many for that
+cppInclude("glue/vec.hpp")
+cppInclude("glue/vec.metal")
+export declare type Vec = {Float x, Float y, Float z} = "Vec3"
 
 export def vec(Float x, Float y, Float z) -> Vec:
     return Vec{x: x, y: y, z: z}

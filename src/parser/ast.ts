@@ -72,6 +72,7 @@ export interface ReturnStatement extends Base {
 export interface TypeDef extends Base {
   type: 'TypeDef';
   name: string;
+  cppName?: string; // `declare type`: the C++ type it is, a plain value instead of a handle
   typeParams?: DTypes.TypeParam[];
   fields: TypeField[];
 }

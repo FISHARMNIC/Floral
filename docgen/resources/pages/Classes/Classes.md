@@ -21,11 +21,11 @@ let c = Counter("hits")
 c.add(2)
 ```
 
-Inside a method, fields and other methods are used by name, without a prefix, or as `this.name` and `this.name()`. `this.name` always means the field, also where a parameter has the same name (`this.name = name`). `constructor` is optional and runs when the object is created with `Counter(...)`.
+Inside a method, fields and other methods are used by name, without a prefix, or as `this.name` and `this.name()`. `this` alone is the object itself, so a method can `return this` to let calls chain: `Box().add(1).add(2)`. `this.name` always means the field, also where a parameter has the same name (`this.name = name`). `constructor` is optional and runs when the object is created with `Counter(...)`.
 
 ## Visibility
 
-Methods are called from outside with `object.method()`. Methods whose names start with `__` are private. Fields are private too: add a method to read or change them.
+Methods are called from outside with `object.method()`. Methods whose names start with `__` are private: only the class's own code calls them, also on other objects of the class (`child.__redraw()`), and so do its parent and child classes. Fields are private too: add a method to read or change them.
 
 ## References
 
@@ -60,7 +60,7 @@ class Dog:
 rio.updateAge(lambda(Int a) -> Int: a + 1)
 ```
 
-The operations are `get` (returns a copy), `set`, `update` (takes a function from the old value to the new one), and `push` and `pushFront` on lists. On a shared field each runs under the field's lock, and `update` reads and writes in one step, so `updateAge(f)` from two threads never loses a change, unlike `setAge(getAge() + 1)`. Exposing a write on a field that is not shared warns. A const field can only expose `get`.
+The operations are `get` (returns a copy), `set`, `update` (takes a function from the old value to the new one), `length` on lists and strings, and `push` and `pushFront` on lists. On a shared field each runs under the field's lock, and `update` reads and writes in one step, so `updateAge(f)` from two threads never loses a change, unlike `setAge(getAge() + 1)`. Exposing a write on a field that is not shared warns. A const field can only expose `get` and `length`.
 
 ## Local classes
 
@@ -123,6 +123,42 @@ let r = Runner<None>()
 
 Type arguments are always written out, and cannot be shared types. Generic classes compile to C++ templates, so misuse of a value of type `T` inside the class (such as `item + 1` when `T` cannot be added) is reported by the C++ compiler. If the class calls a variadic function, for example `job()`, the number of types given for `...Args` must match the number of arguments in that call.
 
+## Inheritance
+
+A class can extend one other class, declared above it in the same file. It gets the parent's fields and methods, and can replace a method by declaring one with the same name, parameter types and return type.
+
+```
+class Animal:
+    const String name
+
+    def constructor(String name):
+        this.name = name
+
+    def sound -> String:
+        return "..."
+
+    def describe -> String:
+        return "${name} says ${sound()}"
+
+class Dog extends Animal:
+    def constructor(String name):
+        super(name)
+
+    def sound -> String:
+        return "woof"
+
+def show(Animal a):
+    print(a.describe())
+
+show(Dog("rex"))
+```
+
+`show` prints `rex says woof`: a method called on an `Animal` runs the version of the object's own class. A `Dog` can be passed or stored wherever an `Animal` is expected, also in a `List<Animal>` (a literal `[Dog(...), Cat(...)]` is one), but a `List<Dog>` cannot be passed as a `List<Animal>`. An `Animal` cannot go where a `Dog` is expected.
+
+Inside a child, `super.name(...)` calls the parent's version of a method, also one the child overrides: `return "${super.sound()}!"`.
+
+If the parent has a constructor, a child's constructor must call it with `super(...)`. A child without a constructor of its own is created with the parent's arguments. A child cannot reuse a parent's field or method name for a field. A `local class` can only extend, or be extended by, another `local class`.
+
 ## Not supported yet
 
-Inheritance and using a method as a value.
+Using a method as a value. Inheritance from or by generic classes or classes of other modules, and turning an `Animal` back into a `Dog`.

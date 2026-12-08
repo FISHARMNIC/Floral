@@ -156,7 +156,15 @@ print(hypot(3.0, 4.0))
 
 GPU code is a subset: `Float` (32 bit on the GPU), `Int`, `Bool`, structs, functions, `let`/`const`, `if`, `while`, `repeat`, `break`/`continue`, the ternary, `math.*` and `.toFloat()`/`.toInteger()`. Lists, strings, classes, lambdas, optionals, `spawn`/`await` and `shared`/`unsafe` values are refused with an error. Metal also has no recursion.
 
-Two things are still written in Metal: `declare def` names a function from an included `.metal` file (texture reads, say), and `cppInclude("file.metal")` pastes a file in place, which is where the entry points that call the Floral functions go. `examples/longer/water` uses all of this.
+Two things are still written in Metal: `declare def` names a function from an included `.metal` file (texture reads, say), and `cppInclude("file.metal")` pastes a file in place, which is where the entry points that call the Floral functions go. A struct that C++ (or Metal) defines can be named with `declare type`, the same way `declare def` names a function:
+
+```
+declare type Vec = {Float x, Float y, Float z} = "Vec3"   // C++: struct Vec3 { double x, y, z; }; Metal: float3
+```
+
+Floral checks its fields like any struct (`a.x`, `Vec{x: 1.0, y: 2.0, z: 3.0}`), but it is a plain C++ value, copied on assignment like a number: `let b = a` then `b.x = 5.0` leaves `a` alone. An ordinary struct is a shared handle to memory of its own, which is too slow for small math types made millions of times a second. In a module, `Vec` is that module's name for `Vec3`.
+
+Each side takes only its own includes: `--metal` pastes `.metal` files and ignores the rest, and a normal build includes the rest and ignores `.metal` files. So the same file of functions can also be imported and run on the CPU, given a C++ file that defines the same names (`examples/longer/water/cpu_only` does this). `examples/longer/water` uses all of this.
 
 ```
 import "vec" as v

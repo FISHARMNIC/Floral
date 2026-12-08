@@ -1,0 +1,56 @@
+import <sdl> as sdl
+cppInclude("./gui.cpp")
+
+// the mouse this frame, the widget a press started on (0 for none), widget numbering, keys pressed
+export type State = {Int mx, Int my, Bool down, Bool pressed, Int active, Int next, Bool started, Bool running, List<Int> keys}
+export unsafe ui = State{mx: 0, my: 0, down: false, pressed: false, active: 0, next: 0, started: false, running: true, keys: genlist<Int>(0)}
+
+export const background = sdl.Color{red: 30, green: 32, blue: 40}
+export const textColor = sdl.Color{red: 230, green: 232, blue: 240}
+export const accent = sdl.Color{red: 92, green: 130, blue: 220}
+export const panelColor = sdl.Color{red: 44, green: 47, blue: 58}
+export const idle = sdl.Color{red: 64, green: 68, blue: 82}
+export const hover = sdl.Color{red: 82, green: 87, blue: 104}
+
+export declare def cpp_gui_text(Float x, Float y, String s, Int scale, Byte r, Byte g, Byte b)
+export declare def textWidth(String s, Int scale) -> Int = "cpp_gui_text_width"
+
+export const DEF_SCALE = 2
+export const DEF_THEIGHT = 14
+
+export def text(Int x, Int y, String s, Int size, const sdl.Color col):
+    cpp_gui_text(x.toFloat(), y.toFloat(), s, size, col.red, col.green, col.blue)
+
+export def box(Int x, Int y, Int w, Int h, const sdl.Color col):
+    sdl.fillRect(x.toFloat(), y.toFloat(), w.toFloat(), h.toFloat(), col)
+
+// --- the window ---
+declare def canvasBegin(Byte r, Byte g, Byte b) = "cpp_gui_canvas_begin"
+declare def canvasShow = "cpp_gui_canvas_show"
+
+// Opens the window. Widgets draw into a canvas that keeps what they drew until they draw again
+export def window(String title, Int width, Int height):
+    sdl.window(title, width, height, 0, 0, true)
+    canvasBegin(background.red, background.green, background.blue)
+
+export def stop:
+    sdl.stop()
+
+// Shows the canvas, then reads the mouse and keyboard. False once the window is closed. Call it once a frame
+export def frame -> Bool:
+    canvasShow()
+    if(!ui.down):
+        ui.active = 0
+    ui.pressed = false
+    ui.keys.resize(0)
+    while(sdl.pollEvent()):
+        if(sdl.eventIs(sdl.SDL_QUIT)):
+            ui.running = false
+        elif(sdl.eventIs(sdl.SDL_KEYDOWN)):
+            ui.keys.push(sdl.keyCode())
+        elif(sdl.eventIs(sdl.SDL_MOUSEBUTTONDOWN) && sdl.mouseButton() == sdl.SDL_BUTTON_LEFT):
+            ui.pressed = true
+    ui.mx = sdl.mouseX().toInteger()
+    ui.my = sdl.mouseY().toInteger()
+    ui.down = sdl.mouseDown(sdl.SDL_BUTTON_LEFT)
+    return ui.running

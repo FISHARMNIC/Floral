@@ -106,12 +106,18 @@ const walker = new Walker();
 walker.sourceFile = session.inputFileStack.getActive();
 // --check stops after the front end and reports as JSON, for editors
 if (args.check) console.warn = () => {};
+// a type as written in `file`: `widget.Widget` where it imports the module as widget, `Widget` inside the module itself
+function sourceType(file: string, type: string): string {
+    return sourceName(type).replace(/\bDaisy::(?:\w+::)*/g, '')
+        .replace(/\b(bud_\w+?_\d+)::/g, (_, namespace) => { const alias = session.aliases.get(file)?.get(namespace); return alias ? `${alias}.` : ''; });
+}
+
 function report(error?: unknown): never {
     // hints have no message for the Problems panel, the editor shows them inline
-    const diagnostics: object[] = [...session.warnings, ...session.hints.map(h => ({ ...h, severity: 'hint', message: h.kind })),
-        ...session.types.map(t => ({ ...t, type: sourceName(t.type).replace(/\bDaisy::(?:\w+::)*/g, ''), severity: 'type', message: '' }))];
+    const diagnostics: object[] = [...session.warnings.map(w => ({ ...w, message: sourceType(w.file, w.message) })), ...session.hints.map(h => ({ ...h, severity: 'hint', message: h.kind })),
+        ...session.types.map(t => ({ ...t, type: sourceType(t.file, t.type), severity: 'type', message: '' }))];
     if (error instanceof DSError) {
-        diagnostics.push({ file: error.file, line: error.sourceLine, severity: 'error', message: sourceName(error.raw) });
+        diagnostics.push({ file: error.file, line: error.sourceLine, severity: 'error', message: sourceType(error.file, error.raw) });
     } else if (error) {
         diagnostics.push({ file: session.inputFileStack.getActive(), line: session.lineNumberStack.getActive(), severity: 'error', message: `Compiler crashed: ${error}` });
     }
@@ -226,12 +232,23 @@ if (shouldGenerate) {
 (async () => {
     try {
         const binPath = path.join(buildDir, baseName);
+        // flags the program's libraries ask for: cppFlags() as written, cppFlagsFrom() by running the program (no shell)
+        const libFlags = [...walker.cppFlags];
+        for (const [command, ...commandArgs] of walker.cppFlagCommands) {
+            const out = spawnSync(command, commandArgs, { encoding: 'utf8' });
+            if (out.status !== 0) {
+                console.error(`Error: cppFlagsFrom: "${[command, ...commandArgs].join(' ')}" failed${out.error ? ` (${out.error.message})` : ''}\n${out.stderr ?? ''}`);
+                process.exit(1);
+            }
+            libFlags.push(...out.stdout.split(/\s+/).filter(Boolean));
+        }
+        const allFlags = [...libFlags, ...extraCflags.split(/\s+/).filter(Boolean)];
         // arguments are passed as a list, so paths with spaces or quotes are safe
         const clangArgs = [
             '-std=c++20', '-pthread',
             '-O2', // an -O in --cflags comes later, so it wins
             ...(shouldSanitize ? ['-fsanitize=address'] : []),
-            ...extraCflags.split(/\s+/).filter(Boolean),
+            ...allFlags,
             cppFile, UTIL_CPP,
             `-I${PACKAGE_ROOT}`, `-I${PACKAGE_ROOT}/cpp`,
             '-o', binPath,
@@ -247,8 +264,8 @@ if (shouldGenerate) {
             if (fs.statSync(full).isFile()) hash.update(f).update(fs.readFileSync(full));
         }
         for (const { src } of walker.localIncludes) hash.update(fs.readFileSync(src));
-        // source files given in --cflags (an Objective-C++ .mm, say) are compiled too
-        for (const arg of extraCflags.split(/\s+/)) if (/\.(c|cc|cpp|cxx|m|mm)$/.test(arg) && fs.existsSync(arg)) hash.update(fs.readFileSync(arg));
+        // source files given as flags (an Objective-C++ .mm, say) are compiled too
+        for (const arg of allFlags) if (/\.(c|cc|cpp|cxx|m|mm)$/.test(arg) && fs.existsSync(arg)) hash.update(fs.readFileSync(arg));
         const cacheDir = path.join(os.tmpdir(), 'floral-cache');
         const cached = path.join(cacheDir, hash.digest('hex'));
 

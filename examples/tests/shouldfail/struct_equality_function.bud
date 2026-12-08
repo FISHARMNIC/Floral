@@ -1,0 +1,8 @@
+// a struct holding a function cannot be compared
+type H = {Int n, Function<Int> f}
+let a = H {n: 1, f: lambda() -> Int: 1}
+print(a == a)
+
+/*
+@@@FAILS@@@
+*/

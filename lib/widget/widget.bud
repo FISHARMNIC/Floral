@@ -1,0 +1,124 @@
+import "state" as S
+
+export type WidgetInfo = {Int x, Int y, Int width, Int height}
+
+// the window the widgets draw in, see state.bud: open it before making widgets, then `while(widget.frame()):`
+export def window(String title, Int width, Int height):
+    S.window(title, width, height)
+
+export def frame -> Bool:
+    return S.frame()
+
+export def stop:
+    S.stop()
+
+/*
+let widgets = Widget()
+
+// initial render bump, width and height were zeo
+widgets.render(WidgetInfo{window.width, window.height, widgets.getLength()})
+
+window.onInteraction(...render again)
+
+*/
+export class Widget:
+
+    shared List<Widget> children   exposes(length: getLength)
+    shared WidgetInfo currentLooks
+
+    def append(const Widget child):
+        children.push(child)
+        render(currentLooks, true)
+
+    // returns this widget, so `HStack().appendMultiple([...])` can be passed on
+    def appendMultiple(const List<Widget> newChildren) -> Widget:
+        newChildren.forEach(lambda(Widget child): children.push(child))
+        render(currentLooks, true)
+        return this
+
+    // Default render handler, just update the children
+    def __update_self(const WidgetInfo newLooks):
+        children.forEach(lambda(Widget widget): widget.render(newLooks))
+        return
+
+    def __draw():
+        return
+
+    def render(const WidgetInfo newLooks, Bool? force):
+        if(currentLooks.setIfChanged(newLooks) || (force? && force!)):
+            // Do whatever I need to do to conform to my new bounds
+            __update_self(newLooks)
+            __draw()
+        
+    def constructor(const WidgetInfo? looks):
+        if(let look = looks):
+            render(look)
+
+export class HStack extends Widget:
+
+    def __update_self(const WidgetInfo newLooks):
+        // Calculate width of each item in stack
+        let widthPerEntry = newLooks.width / children.length()
+        // For each item in the stack
+        repeat(let i = 0, children.length()):
+            let child = children[i]
+            // Compute its new position
+            let childsNewLooks = WidgetInfo{
+                x: i * widthPerEntry,
+                y: newLooks.y,
+                width: widthPerEntry,
+                height: newLooks.height
+            }
+            // Render it
+            child.render(childsNewLooks)
+
+export class VStack extends Widget:
+
+    def __update_self(const WidgetInfo newLooks):
+        // Calculate height of each item in stack
+        let heightPerEntry = newLooks.height / children.length()
+        // For each item in the stack
+        repeat(let i = 0, children.length()):
+            let child = children[i]
+            // Compute its new position
+            let childsNewLooks = WidgetInfo{
+                x: newLooks.x,
+                y: newLooks.y,
+                width: newLooks.width,
+                height: heightPerEntry
+            }
+            // Render it
+            child.render(childsNewLooks)
+
+export class Centererd extends Widget:
+    def __update_self(const WidgetInfo newLooks):
+        repeat(let i = 0, children.length()):
+            let child = children[i]
+            // Compute its new position
+            let childsNewLooks = WidgetInfo{
+                x: newLooks.x / 2,
+                y: newLooks.y / 2,
+                width: newLooks.width,
+                height: newLooks.height
+            }
+            // Render it
+            child.render(childsNewLooks)
+
+export class Button extends Widget:
+
+    let scale = S.DEF_SCALE
+    let textHeight = S.DEF_THEIGHT
+    let String text
+
+    def constructor(String myText):
+        super()
+        text = myText
+
+    def over() -> Bool:
+        return S.ui.mx >= currentLooks.x && S.ui.mx < currentLooks.x + currentLooks.width && S.ui.my >= currentLooks.y && S.ui.my < currentLooks.y + currentLooks.height
+
+    def __draw():
+        const hoverd = over()
+        const held  = S.ui.pressed && S.ui.active == 0
+        S.box(currentLooks.x, currentLooks.y, currentLooks.width, currentLooks.height, S.accent if held && hoverd else (S.hover if hoverd else S.idle))
+        S.text(currentLooks.x + (currentLooks.width - S.textWidth(text, scale)) / 2, currentLooks.y + (currentLooks.height - textHeight) / 2, text, scale, S.textColor)

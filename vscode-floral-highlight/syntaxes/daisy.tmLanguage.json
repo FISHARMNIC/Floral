@@ -76,6 +76,11 @@
     "strings": {
       "patterns": [
         {
+          "comment": "import <name>: a library from the .bconfig's libs",
+          "name": "string.quoted.other.lt-gt.floral",
+          "match": "(?<=\\bimport\\s)\\s*<\\w+>"
+        },
+        {
           "name": "string.quoted.double.floral",
           "begin": "\"",
           "end": "\"",
@@ -121,7 +126,7 @@
         },
         {
           "name": "storage.type.floral",
-          "match": "\\b(let|def|function|class|type|struct|lam|lambda|declare|exposes)\\b|\\blocal(?=\\s+class\\b)"
+          "match": "\\b(let|def|function|class|type|struct|lam|lambda|declare|exposes)\\b|\\blocal(?=\\s+class\\b)|\\bextends(?=\\s+\\w+\\s*:)"
         },
         {
           "name": "storage.modifier.floral",
@@ -145,8 +150,9 @@
           "match": "(?<=<|<\\s|,\\s|,)[A-Z]\\w*\\b(?=[\\w\\s,<>|\\[\\]]*>)|(?<=->\\s|->)[A-Z]\\w*\\b|\\b[A-Z]\\w*\\b(?=\\??\\s+(?!(?:if|else|as)\\b)[a-z_]\\w*\\s*(?:[=,):};]|$|exposes\\b))"
         },
         {
+          "comment": "a mixed-case capital is a type, also when called: `Widget()` constructs one. ALL_CAPS stays a constant",
           "name": "entity.name.type.floral",
-          "match": "\\b[A-Z]\\w*[a-z]\\w*\\b(?!\\s*\\()"
+          "match": "\\b[A-Z]\\w*[a-z]\\w*\\b"
         }
       ]
     },
@@ -169,7 +175,7 @@
     "functions": {
       "patterns": [
         {
-          "match": "\\bthis\\b",
+          "match": "\\bthis\\b|\\bsuper(?=\\s*[(.])",
           "name": "variable.language.this.floral"
         },
         {
@@ -192,7 +198,7 @@
         },
         {
           "name": "support.function.floral",
-          "match": "(?<!\\.)\\b(print|sleep_ms|waitUntil|timeout|toInteger|toFloat|toString|complex|send|receive|canReceive|pending|genlist|cpp|cppInclude|cppCall|cppFunction)\\b(?=\\s*[(<])"
+          "match": "(?<!\\.)\\b(print|sleep_ms|waitUntil|timeout|toInteger|toFloat|toString|complex|send|receive|canReceive|pending|genlist|cpp|cppInclude|cppFlags|cppFlagsFrom|cppCall|cppFunction)\\b(?=\\s*[(<])"
         },
         {
           "name": "entity.name.function.floral",

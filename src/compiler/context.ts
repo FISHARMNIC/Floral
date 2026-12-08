@@ -28,10 +28,16 @@ class CompileSession {
     hints: CopyHint[] = [];
     // each declared variable's type, for the editor's completions (`bud --check`)
     types: { file: string; line: number; name: string; type: string }[] = [];
+    // file -> a module's C++ namespace -> the alias that file imports it as, so `types` read as the source writes them
+    aliases: Map<string, Map<string, string>> = new Map();
     // template instances not yet written into any file's code
     instances: { namespace: string; code: string }[] = [];
 
+    // the file bud was started on: `import <name>` looks for a .bconfig from its folder up
+    mainFile = '';
+
     reset(initialFile: string): void {
+        this.mainFile = initialFile;
         this.importCache = new Map();
         this.inputFileStack = new Stack(initialFile);
         this.lineNumberStack = new Stack(1);
@@ -39,6 +45,7 @@ class CompileSession {
         this.warnings = [];
         this.hints = [];
         this.types = [];
+        this.aliases = new Map();
         this.instances = [];
     }
 }

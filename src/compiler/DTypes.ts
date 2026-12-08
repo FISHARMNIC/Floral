@@ -100,7 +100,12 @@ export namespace DTypes {
         // set on an instantiation of one
         generic?: Class,
         // how many types the variadic parameter must have, fixed by calls inside the class
-        packArity?: number
+        packArity?: number,
+        // `class Dog extends Animal`: Animal. hasChildren makes its methods virtual
+        parent?: Class,
+        hasChildren?: boolean,
+        // its fields as the walker declared them, so a child class sees them too
+        fieldScope?: { variables: Record<string, Type>, cnames?: Map<string, string> }
     };
 
     export type List = {

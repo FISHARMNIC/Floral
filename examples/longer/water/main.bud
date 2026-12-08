@@ -10,9 +10,9 @@ Everything else is in Floral too: walking, the camera, the wake you leave, and t
 shaders.bud is what the GPU runs for every pixel, a small ray tracer: `bud --metal` turns it into generated/water.metal.
 hall.bud holds the hallway's measurements and vec.bud the vector math; both sides use them.
 sound.bud makes the sound sample by sample: drips, splashes, wading and a long reverb for the tiled hall.
-glue/ holds a thin Metal layer (gpu.mm), SDL input (funcs.cpp) and the shader entry points.
+glue/ holds a thin Metal layer (gpu.mm) and the shader entry points. Input and sound come from lib/sdl.
 
-Requires SDL2 and macOS (Metal), see run.bconfig
+Requires SDL2 and macOS (Metal). run.bconfig makes the shaders first, then runs it
 
 Controls:
     Mouse     = look around
@@ -24,6 +24,7 @@ Controls:
 */
 
 import "lib" as gpu
+import <sdl> as sdl
 import "vec" as v
 import "hall" as h
 import "sound" as sound
@@ -114,7 +115,7 @@ def water_mesh(Int across, Int along) -> List<Float>:
 // --- start ---
 
 gpu.setup(width, height, "Floral poolrooms", file.resolve("generated/water.metal"), 256, 2048)
-gpu.audioOpen(sound.rate)
+sdl.audioOpen(sound.rate)
 // one triangle over the whole screen: every pixel is ray traced
 gpu.mesh(0, [-1.0, -1.0, 0.0, 3.0, -1.0, 0.0, -1.0, 3.0, 0.0])
 gpu.mesh(1, water_mesh(64, 512))
@@ -144,7 +145,7 @@ let pitch = -0.1
 let walked = 0.0
 let paused = false
 let seconds = 0.0
-gpu.captureMouse(true)
+sdl.captureMouse(true)
 
 let running = true
 let frames = 0
@@ -167,21 +168,21 @@ while(running):
     // the head bobs a little with each step
     const eye = v.vec(x, 1.15 + math.sin(walked * 6.0) * 0.025, z)
 
-    while(gpu.pollEvent()):
-        if(gpu.eventIs(gpu.SDL_QUIT)):
+    while(sdl.pollEvent()):
+        if(sdl.eventIs(sdl.SDL_QUIT)):
             running = false
-        elif(gpu.eventIs(gpu.SDL_KEYDOWN)):
-            if(gpu.keyIs(gpu.SDLK_ESCAPE)):
+        elif(sdl.eventIs(sdl.SDL_KEYDOWN)):
+            if(sdl.keyIs(sdl.SDLK_ESCAPE)):
                 running = false
-            elif(gpu.keyIs(gpu.SDLK_SPACE)):
+            elif(sdl.keyIs(sdl.SDLK_SPACE)):
                 paused = !paused
-            elif(gpu.keyIs(gpu.SDLK_p)):
+            elif(sdl.keyIs(sdl.SDLK_p)):
                 gpu.screenshot(file.resolve("water.ppm"))
                 print("saved water.ppm")
-        elif(gpu.eventIs(gpu.SDL_MOUSEMOTION)):
-            yaw = yaw + gpu.mouseDX().toFloat() * 0.0025
-            pitch = math.min(math.max(pitch - gpu.mouseDY().toFloat() * 0.0025, -1.4), 1.4)
-        elif(gpu.eventIs(gpu.SDL_MOUSEBUTTONDOWN) && forward.y < 0.0):
+        elif(sdl.eventIs(sdl.SDL_MOUSEMOTION)):
+            yaw = yaw + sdl.mouseDX().toFloat() * 0.0025
+            pitch = math.min(math.max(pitch - sdl.mouseDY().toFloat() * 0.0025, -1.4), 1.4)
+        elif(sdl.eventIs(sdl.SDL_MOUSEBUTTONDOWN) && forward.y < 0.0):
             // a splash where the middle of the screen meets the water
             const spot = v.add(eye, v.scale(forward, -eye.y / forward.y))
             drop(spot.x, spot.z, 0.15, 0.04)
@@ -190,21 +191,21 @@ while(running):
     // walking: along the floor, whichever way you face
     let step_x = 0.0
     let step_z = 0.0
-    if(gpu.keyHeld(gpu.SDL_SCANCODE_W)):
+    if(sdl.keyHeld(sdl.SDL_SCANCODE_W)):
         step_x = step_x + math.sin(yaw)
         step_z = step_z - math.cos(yaw)
-    if(gpu.keyHeld(gpu.SDL_SCANCODE_S)):
+    if(sdl.keyHeld(sdl.SDL_SCANCODE_S)):
         step_x = step_x - math.sin(yaw)
         step_z = step_z + math.cos(yaw)
-    if(gpu.keyHeld(gpu.SDL_SCANCODE_D)):
+    if(sdl.keyHeld(sdl.SDL_SCANCODE_D)):
         step_x = step_x + math.cos(yaw)
         step_z = step_z + math.sin(yaw)
-    if(gpu.keyHeld(gpu.SDL_SCANCODE_A)):
+    if(sdl.keyHeld(sdl.SDL_SCANCODE_A)):
         step_x = step_x - math.cos(yaw)
         step_z = step_z - math.sin(yaw)
     const length = math.sqrt(step_x * step_x + step_z * step_z)
     if(length > 0.0):
-        const speed_now = (3.2 if gpu.keyHeld(gpu.SDL_SCANCODE_LSHIFT) else 1.6) * dt / length
+        const speed_now = (3.2 if sdl.keyHeld(sdl.SDL_SCANCODE_LSHIFT) else 1.6) * dt / length
         x = math.min(math.max(x + step_x * speed_now, 0.3 - h.half_width), h.half_width - 0.3)
         z = math.min(math.max(z + step_z * speed_now, h.far_z + 0.3), h.near_z - 0.3)
         walked = walked + length * speed_now
@@ -237,10 +238,11 @@ while(running):
 
     // sound: keep about 50 ms queued, so a slow frame doesn't run it dry
     sound.listen(x, z, right.x, right.z)
-    sound.wade(0.0 if length == 0.0 else (1.0 if gpu.keyHeld(gpu.SDL_SCANCODE_LSHIFT) else 0.6), walked)
-    const queued = gpu.audioQueued()
+    sound.wade(0.0 if length == 0.0 else (1.0 if sdl.keyHeld(sdl.SDL_SCANCODE_LSHIFT) else 0.6), walked)
+    const queued = sdl.audioQueued()
     if(queued < 2400):
-        sound.play(2400 - queued)
+        unsafe samples = sound.play(2400 - queued)
+        sdl.audioQueue(samples)
 
     gpu.heights(water, nx, nz)
     // the Uniforms struct in glue/entry.metal, 4 floats each

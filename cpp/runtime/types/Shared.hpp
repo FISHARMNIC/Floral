@@ -193,6 +193,28 @@ template <typename T> struct _SharedData {
         value = deepCopy(fn(value));
     }
 
+    // `x.compareSet(expected, new)`: sets new and returns true only if the value equals expected, in one step
+    bool compareSet(const T &expected, const T &newValue)
+    {
+        Threads::checkAlive();
+        _WriteNotice notice;
+        std::lock_guard<std::recursive_mutex> lock(mtx);
+        if (!(value == expected)) return false;
+        value = deepCopy(newValue);
+        return true;
+    }
+
+    // `x.setIfChanged(new)`: sets new and returns true only if the value differs from it, in one step
+    bool setIfChanged(const T &newValue)
+    {
+        Threads::checkAlive();
+        _WriteNotice notice;
+        std::lock_guard<std::recursive_mutex> lock(mtx);
+        if (value == newValue) return false;
+        value = deepCopy(newValue);
+        return true;
+    }
+
     // Runs fn on the value while holding the lock. Used for builtins such as push
     template <typename F>
     decltype(auto) with(F fn)
@@ -265,6 +287,21 @@ template <typename T> requires _LockFree<T> struct _SharedData<T> {
         _WriteNotice notice;
         T old = value.load();
         while (!value.compare_exchange_weak(old, static_cast<T>(fn(old)))) {}
+    }
+
+    // a Float compares by its bits here, so a NaN can match itself
+    bool compareSet(T expected, const T &newValue)
+    {
+        Threads::checkAlive();
+        _WriteNotice notice;
+        return value.compare_exchange_strong(expected, newValue);
+    }
+
+    bool setIfChanged(const T &newValue)
+    {
+        Threads::checkAlive();
+        _WriteNotice notice;
+        return value.exchange(newValue) != newValue;
     }
 
     // builtins on a number only read it

@@ -1,0 +1,12 @@
+// cppFlags() passes flags to the C++ build; cppFlagsFrom() uses a program's output as flags
+cppFlags("-DFLAG_A=40")
+cppFlagsFrom("echo", "-DFLAG_B=2")
+
+let Int sum = cpp(Int, "FLAG_A + FLAG_B")
+print(sum)
+
+/*
+@@@EXPECTS@@@
+42
+@@@END@@@
+*/

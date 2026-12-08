@@ -9,7 +9,41 @@ const compiler = () => vscode.workspace.getConfiguration('floral').get('compiler
 
 // --- Reading files ---
 
-const modulePath = (from, name) => path.resolve(path.dirname(from), name.endsWith('.bud') ? name : name + '.bud');
+const modulePath = (from, name) => name.startsWith('<') ? libPath(from, name.slice(1, -1)) : path.resolve(path.dirname(from), name.endsWith('.bud') ? name : name + '.bud');
+
+// `import <name>`, found like the compiler does (resolveLib in src/parser/index.ts): name.bud or name/name.bud, first in
+// the "libs" folders of the nearest .bconfig that has them (from the file's folder up), then in bud's own lib/. '' when there is none
+function libPath(from, name) {
+    for (const folder of [...configLibs(from), budLibDir()]) {
+        for (const file of [`${name}.bud`, path.join(name, `${name}.bud`)]) {
+            const found = path.join(folder, file);
+            if (folder && fs.existsSync(found)) return found;
+        }
+    }
+    return '';
+}
+
+function configLibs(from) {
+    for (let dir = path.dirname(from); ; dir = path.dirname(dir)) {
+        let files = [];
+        try { files = fs.readdirSync(dir).filter(f => f.endsWith('.bconfig')).sort(); } catch { }
+        for (const config of files) {
+            let libs;
+            try { libs = JSON.parse(fs.readFileSync(path.join(dir, config), 'utf8')).libs; } catch { return []; }
+            if (libs !== undefined) return [].concat(libs).map(f => path.resolve(dir, String(f)));
+        }
+        if (dir === path.dirname(dir)) return [];
+    }
+}
+
+// lib/ of the installed bud: its command is a link to <package>/dist/cli.js
+function budLibDir() {
+    const bud = compiler();
+    for (const dir of path.isAbsolute(bud) ? [''] : (process.env.PATH || '').split(path.delimiter)) {
+        try { return path.join(path.dirname(fs.realpathSync(path.join(dir, bud))), '..', 'lib'); } catch { }
+    }
+    return '';
+}
 
 function readFile(file) {
     const open = vscode.workspace.textDocuments.find(d => d.uri.fsPath === file);
@@ -64,11 +98,16 @@ function completionItem(symbol) {
 }
 
 const completions = {
-    provideCompletionItems(document, position) {
+    provideCompletionItems(document, position, token, context) {
         const prefix = prefixOf(document, position);
         if (lang.inText(prefix)) return;
         const line = document.lineAt(position).text.slice(0, position.character);
         const { symbols, load } = analyse(document);
+        const exposed = lang.exposeCompletions(document.getText().split(/\r?\n/), position.line, position.character);
+        if (exposed) return exposed.map(completionItem);
+        const fields = lang.structCompletions(symbols, document.getText().split(/\r?\n/), position.line, position.character, load);
+        if (fields) return fields.map(completionItem);
+        if (context?.triggerCharacter === '{') return; // `{` only opens the list for a struct literal
 
         const dotted = line.match(new RegExp(`(${lang.CHAIN}|["'\\])])\\.\\w*$`));
         if (dotted) {
@@ -104,8 +143,8 @@ const hovers = {
 const definitions = {
     provideDefinition(document, position) {
         const toFile = (name, line = 0, column = 0) => new vscode.Location(vscode.Uri.file(modulePath(document.uri.fsPath, name)), new vscode.Position(line, column));
-        const imported = document.lineAt(position).text.match(/^\s*import\s+(["'])(.+?)\1/);
-        if (imported && position.character < imported[0].length) return toFile(imported[2]);
+        const imported = document.lineAt(position).text.match(/^\s*import\s+(?:(["'])(.+?)\1|(<\w+>))/);
+        if (imported && position.character < imported[0].length && modulePath(document.uri.fsPath, imported[2] ?? imported[3])) return toFile(imported[2] ?? imported[3]);
         const at = target(document, position);
         const found = at && find(document, position, at.qualifier, at.name);
         if (!found || found.builtin) return;
@@ -146,7 +185,7 @@ const outline = {
         const roots = [];
         for (const s of lang.parseSymbols(document.getText())) {
             // locals and parameters would drown the outline
-            if (s.kind === 'parameter' || (s.kind === 'variable' && s.container)) continue;
+            if (s.kind === 'parameter' || (s.kind === 'variable' && s.container) || s.inherited) continue;
             const full = new vscode.Range(s.line, 0, s.endLine ?? s.line, document.lineAt(s.endLine ?? s.line).text.length);
             const name = new vscode.Range(s.line, s.column, s.line, s.column + s.name.length);
             const symbol = new vscode.DocumentSymbol(s.name, s.detail, vscode.SymbolKind[KINDS[s.kind]], full, full.contains(name) ? name : full);
@@ -250,7 +289,7 @@ function registerSpawnLens(context) {
                 sites.set(m[1], [...sites.get(m[1]) ?? [], new vscode.Location(document.uri, position)]);
             }
             return lang.parseSymbols(document.getText())
-                .filter(s => (s.kind === 'function' || s.kind === 'method') && sites.has(s.name))
+                .filter(s => (s.kind === 'function' || s.kind === 'method') && !s.inherited && sites.has(s.name))
                 .map(s => {
                     const where = sites.get(s.name);
                     const at = new vscode.Position(s.line, s.column);
@@ -502,7 +541,7 @@ function registerBconfigView(context) {
 function activate(context) {
     const floral = { language: 'floral' };
     context.subscriptions.push(
-        vscode.languages.registerCompletionItemProvider(floral, completions, '.'),
+        vscode.languages.registerCompletionItemProvider(floral, completions, '.', '{'),
         vscode.languages.registerHoverProvider(floral, hovers),
         vscode.languages.registerDefinitionProvider(floral, definitions),
         vscode.languages.registerSignatureHelpProvider(floral, signatures, '(', ','),

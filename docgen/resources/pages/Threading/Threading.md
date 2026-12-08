@@ -260,3 +260,31 @@ def add():
 ```
 
 Keep the block short, and do not `await` inside it. A shared `Int`, `Float`, `Bool` or `Byte` has no lock (it is atomic), so `lock` refuses it: write its update as one statement, like `count = count - 1 if count > 0 else count`. Taking two locks in opposite orders in two threads deadlocks; the compiler does not check this.
+
+## setIfChanged / compareSet
+
+Two methods on a shared variable or field do a check and a set as one step, without a `lock` block. On a shared `Int`, `Float`, `Bool` or `Byte` they take no lock at all. Structs, lists and `T?` compare by their contents, as with `==`.
+
+`x.setIfChanged(new)` sets `x` to `new` if it differs, and returns whether it did:
+
+```
+shared Size size = Size {w: 0, h: 0}
+
+def resize(const Size next):
+    if (size.setIfChanged(next)):
+        relayout(next)   // runs once per change, outside any lock
+```
+
+If two threads resize to the same size at the same moment, only one of them gets `true`.
+
+`x.compareSet(expected, new)` sets `x` to `new` only if it equals `expected`, and returns whether it did. Use it when the new value depends on the old one, and loop until it goes through:
+
+```
+shared Int total = 0
+
+def add():
+    let done = false
+    while(!done):
+        let old = total
+        done = total.compareSet(old, old + 1)
+```

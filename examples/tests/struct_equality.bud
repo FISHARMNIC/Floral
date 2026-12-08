@@ -1,0 +1,31 @@
+// == on structs compares every field: nested structs, lists of structs, T? fields; shared structs too
+type P = {Int x, Int y}
+type Q = {String name, P at, List<P> trail, Int? tag}
+let a = P {x: 1, y: 2}
+let b = P {x: 1, y: 2}
+print(a == b, a != b, a == P {x: 1, y: 3})
+// fields in any order
+print(P {y: 2, x: 1} == a)
+let q1 = Q {name: "q", at: a, trail: [a, b], tag: 3}
+let q2 = Q {name: "q", at: b, trail: [b, a], tag: 3}
+print(q1 == q2)
+q2.trail.push(a)
+print(q1 == q2)
+let q3 = Q {name: "q", at: a, trail: [a, b], tag: None}
+print(q1 == q3)
+let List<P> ps = [a]
+print(ps == [b])
+shared P s = P {x: 1, y: 2}
+print(s == a, a == s)
+
+/*
+@@@EXPECTS@@@
+true false false
+true
+true
+false
+false
+true
+true true
+@@@END@@@
+*/

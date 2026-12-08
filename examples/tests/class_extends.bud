@@ -1,0 +1,128 @@
+// inheritance: fields, methods, overrides through a parent's handle, super(...), spawn, subclass arguments
+
+class Animal:
+    const String name
+    shared Int steps = 0
+
+    def constructor(String name):
+        this.name = name
+
+    def sound -> String:
+        return "..."
+
+    def walk(Int n):
+        steps = steps + n
+
+    def describe -> String:
+        return "${name} says ${sound()} after ${steps} steps"
+
+class Dog extends Animal:
+    shared Int tricks = 0
+
+    def constructor(String name, Int tricks):
+        super(name)
+        this.tricks = tricks
+
+    def sound -> String:
+        return "woof"
+
+    def fetch -> Int:
+        walk(3)
+        return tricks
+
+// no constructor of its own: built with Animal's
+class Cat extends Animal:
+    def sound -> String:
+        return "meow"
+
+class Puppy extends Dog:
+    def constructor(String name):
+        super(name, 1)
+
+    // super.m() runs the parent's version, also an inherited one (fetch is Dog's, walk is Animal's)
+    def sound -> String:
+        return "yip, not ${super.sound()}"
+
+    def fetch -> Int:
+        // spawned: runs Dog's fetch on another thread
+        let h = spawn super.fetch()
+        return (await h) + 10
+
+// private methods work on other objects of the same class or family
+class Node:
+    let Int id = 0
+    let List<Node> kids = []
+
+    def constructor(Int n):
+        id = n
+
+    def __visit -> Int:
+        return id
+
+    def add(Node k):
+        kids.push(k)
+
+    def sum -> Int:
+        return kids.map(lambda(Node k) -> Int: k.__visit()).reduce(lambda(Int a, Int b) -> Int: a + b)
+
+class Leaf extends Node:
+    def first(Node other) -> Int:
+        return other.__visit()
+
+// a list literal of children goes where a List<Animal> is expected; `return this` chains, also in a child class
+class Pack:
+    let List<Animal> members = []
+
+    def addAll(const List<Animal> more) -> Pack:
+        more.forEach(lambda(Animal a): members.push(a))
+        return this
+
+    def size -> Int:
+        return members.length()
+
+class Kennel extends Pack:
+    def self -> Kennel:
+        return this
+
+def speak(Animal a) -> String:
+    return a.describe()
+
+let d = Dog("rex", 2)
+print(d.fetch())
+print(speak(d))
+print(speak(Cat("tom")))
+let Animal a = Puppy("bit")
+a.walk(1)
+print(a.describe())
+
+// a spawned inherited method on the child
+let p = Puppy("pip")
+let h = spawn p.fetch()
+print(await h)
+print(p.describe())
+
+let List<Animal> zoo = []
+zoo.push(d)
+zoo.push(Cat("kit"))
+zoo.forEach(lambda(Animal x): print(x.sound()))
+
+let tree = Node(1)
+tree.add(Node(2))
+tree.add(Leaf(3))
+print(tree.sum(), Leaf(4).first(tree))
+print(Pack().addAll([Dog("a", 1), Cat("b")]).addAll([Cat("c")]).size(), Kennel().self().addAll([Cat("d")]).size())
+
+/*
+@@@EXPECTS@@@
+2
+rex says woof after 3 steps
+tom says meow after 0 steps
+bit says yip, not woof after 1 steps
+11
+pip says yip, not woof after 3 steps
+woof
+meow
+5 1
+3 1
+@@@END@@@
+*/

@@ -1,4 +1,8 @@
 FIX
+* write a whole dart-style gui system with widget trees and v/h-stack/spacer() style 
+* `unsafe List<Byte> px = [1, 2, 3]` fails in the C++ build: the literal stays List<Int> (`_Local<vector<long long>>` cannot bind to `_Local<vector<unsigned char>>`, Spawn.hpp:215). `genlist<Byte>(3)` works. Found writing lib/sdl checks
+* an empty `[]` in a struct literal is not typed from the field: `State{keys: []}` with `List<Int> keys` fails with "An empty list needs a type". `genlist<Int>(0)` works. Found writing lib/gui
+* maybe "import <sdl> as sdl" should be "import lib "sdl" as sdl"
 * audit the safety of auto templated (untyped) function parameters: how each instance gets its parameter types
     -> especially whether they should be shared or not (shared argument stays shared? copied? races across spawn/call), also const, unsafe and restricted
 * ThreadSanitizer finds nothing, even a deliberate race: two spawned `bump()` adding to a plain global Int, built with `--cflags "-fsanitize=thread -O1"`. The tsan runtime is linked. Find out why (runtime locks creating happens-before? spawn order?) before trusting it on the runtime
@@ -102,6 +106,25 @@ FEATURES:
 * DONT use atomic type instead of sharedptr for primitives, but keep sharedptr in all other types for reference counting across threads
     -> wrapped with cancelled exception
 * semi colon insertion is lazy, worst case use clang tidy? or preproc that inserts semic into .bud and walker reads that and just adds semic in generator
+* value types: `value type Vec = {Float x, Float y, Float z}` copies on assignment like a C struct and compiles to a plain
+  C++ struct, not _Local<T> (a shared_ptr). Opt in, so `let b = a` keeps meaning a reference for ordinary structs.
+    Why: every struct value is a heap allocation today, so small math types (vectors) are malloc/free per operation;
+    examples/longer/water/cpu_only ray traces with ../shaders.bud and is very slow because of it (16 threads fight over malloc).
+    Also look at the per-call cost: Threads::call does checkAlive and sets activeSlaveChannel on every call.
+    Then use it in examples/longer/water/vec.bud and compare cpu_only before and after.
+* default parameter values: `def append(const Widget child, Bool noRender = false):`
+    e.g. lib/widget/widget.bud append, which today needs `Bool? noRender` and `noRender.valueOr(false)` in the body
+    -> a parameter with a default can be left out, like a trailing T? today (minParams in DTypes.ts); only trailing ones, or named arguments too
+    -> the default is a plain T, not T?, so the body reads it directly
+    -> decide: is the default evaluated at each call (Python evaluates once, a classic bug with lists) - each call is safer
+    -> `Bool? noRender = false` (optional with a default) is then the same as `Bool noRender = false`: error or warn
+    -> editor: show the default in signature help and hover
+* optional call on a T?: call a Function? (or a method on an object?) only if it has a value, so it fits in a lambda
+    e.g. lib/gui2/widget.bud render: `children.forEach(lambda(Widget child): func?.(child, newTree))` instead of a repeat loop with `if (let f = func):`
+    -> syntax ideas: `func?.(a)` / `func?(a)` (JS style), `obj?.method(a)`, or `func.call(a)`
+    -> result: a `R?` (None when func is empty), probably better than an "empty R" default: it works for every R and chains with valueOr (`f?.(x).valueOr(0)`)
+    -> for Function<None, ...> the result is just None, so it is usable as a statement
+    -> careful: `func?` already means "has a value" (Bool), so `func?(a)` may be ambiguous to parse, `?.` is clearer
 
 OPEN ISSUES FROM AUDIT
 * timeout() does not cancel the cancelled thread's own children, so one waiting on its parent hangs the exit - should cancel cascade?

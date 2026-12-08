@@ -1,5 +1,0 @@
-{
-    "scripts" : {
-        "run" : "bud --run hello.bud"
-    }
-}

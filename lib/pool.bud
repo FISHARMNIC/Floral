@@ -1,4 +1,5 @@
 // A fixed number of worker threads that run the jobs you append, in any order.
+//     import <pool> as Pool
 //     let pool = Pool.Pool<None>(4)
 //     pool.append(job)
 //     pool.destroy()    // waits for every job, then for the workers

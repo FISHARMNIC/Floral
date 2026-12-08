@@ -1,6 +1,6 @@
 import * as fs from 'fs';
 import * as path from 'path';
-import { daisyLangLexer, Class, Less, Type, Import, As, StringLiteral, Identifier } from './lexer';
+import { daisyLangLexer, Class, Less, Greater, Type, Import, As, StringLiteral, Identifier } from './lexer';
 import { cppName } from './cppNames';
 import { parser } from './chevrotainParser';
 import { CSTPrinter } from './cstPrinter';
@@ -8,7 +8,7 @@ import { DSError } from '../compiler/DSError';
 import * as ast from './ast';
 import { addEnds, activeSourceCode, setActiveSourceCode, ProcessedLine } from './indent';
 import { session } from '../compiler/context';
-import type { DTypes } from '../compiler/DTypes';
+import { DTypes } from '../compiler/DTypes';
 
 export class DaisyParser {
   // namespace: the C++ namespace of the module being parsed, empty for the main file
@@ -40,16 +40,24 @@ export class DaisyParser {
 
     const imports = new Map<string, ast.Module | undefined>();
     t.forEach((token, i) => {
-      const [file, as, alias] = t.slice(i + 1, i + 4);
-      if (token.tokenType !== Import || file?.tokenType !== StringLiteral || as?.tokenType !== As || alias?.tokenType !== Identifier) return;
-      const name = file.image.slice(1, -1);
-      const importPath = path.resolve(path.dirname(current), name.endsWith('.bud') ? name : name + '.bud');
+      if (token.tokenType !== Import) return;
+      // import <name> as x: three tokens where "file" is one
+      const lib = t[i + 1]?.tokenType === Less && t[i + 2]?.tokenType === Identifier && t[i + 3]?.tokenType === Greater ? t[i + 2] : undefined;
+      const [file, as, alias] = t.slice(lib ? i + 3 : i + 1, lib ? i + 6 : i + 4);
+      if (!lib && file?.tokenType !== StringLiteral || as?.tokenType !== As || alias?.tokenType !== Identifier) return;
+      let importPath: string;
+      if (lib) importPath = resolveLib(lib.image, toSourceLine(token.startLine));
+      else {
+        const name = file.image.slice(1, -1);
+        importPath = path.resolve(path.dirname(current), name.endsWith('.bud') ? name : name + '.bud');
+      }
       if (!session.importCache.has(importPath)) this.loadModule(importPath, toSourceLine(token.startLine));
       const module = session.importCache.get(importPath);
       if (imports.has(alias.image) && imports.get(alias.image) !== module) {
         throw new DSError(`'${alias.image}' already names another module`, toSourceLine(alias.startLine));
       }
       imports.set(alias.image, module);
+      if (module) (session.aliases.get(current) ?? session.aliases.set(current, new Map()).get(current)!).set(module.cppNamespace, alias.image);
     });
     return imports;
   }
@@ -79,7 +87,7 @@ export class DaisyParser {
       if (stmt.type !== 'ExportDeclaration') continue;
       const d = stmt.declaration;
       if (d.type === 'ClassDef') types.set(d.name, d.classType);
-      if (d.type === 'TypeDef') types.set(d.name.split('::').pop()!, { kind: 'struct', type: { name: d.name, properties: {} } });
+      if (d.type === 'TypeDef') types.set(d.name.split('::').pop()!, d.cppName ? DTypes.resolve(d.name) : { kind: 'struct', type: { name: d.name, properties: {} } });
     }
     session.importCache.set(importPath, { path: importPath, cppNamespace, program, lines, types });
   }
@@ -112,4 +120,35 @@ export class DaisyParser {
 
 function isGeneric(type: DTypes.Type): boolean {
   return type.kind === 'class' && !!type.type.typeParams;
+}
+
+// the libraries installed with bud (lib/ at the package root, next to dist/)
+export const LIB_DIR = path.join(__dirname, '..', '..', 'lib');
+
+// `import <name>`: name.bud or name/name.bud, first in the "libs" folders of the nearest .bconfig that has them
+// (from the main file's folder up; one path or a list, relative to the .bconfig), then in LIB_DIR
+export function resolveLib(name: string, line?: number): string {
+  const folders = [...configLibs(line), LIB_DIR];
+  for (const folder of folders) {
+    for (const file of [`${name}.bud`, path.join(name, `${name}.bud`)]) {
+      const found = path.join(folder, file);
+      if (fs.existsSync(found)) return found;
+    }
+  }
+  throw new DSError(`import <${name}>: no ${name}.bud or ${name}/${name}.bud in ${folders.join(', ')}`, line);
+}
+
+function configLibs(line?: number): string[] {
+  for (let dir = path.dirname(session.mainFile); ; dir = path.dirname(dir)) {
+    for (const config of fs.readdirSync(dir).filter(f => f.endsWith('.bconfig')).sort()) {
+      let libs: unknown;
+      try { libs = JSON.parse(fs.readFileSync(path.join(dir, config), 'utf-8')).libs; }
+      catch (e) { throw new DSError(`${path.join(dir, config)} is not valid JSON`, line); }
+      if (libs === undefined) continue;
+      const folders = ([] as unknown[]).concat(libs);
+      if (!folders.every(f => typeof f === 'string')) throw new DSError(`"libs" in ${path.join(dir, config)} must be a path or a list of paths`, line);
+      return (folders as string[]).map(f => path.resolve(dir, f));
+    }
+    if (dir === path.dirname(dir)) return [];
+  }
 }

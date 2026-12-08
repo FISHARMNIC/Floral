@@ -67,7 +67,16 @@ export function CompareTypes(actual: DTypes.Type, expected: DTypes.Type): boolea
     const matchesDirectly = StringifyType(stripWrapped(actual)) === StringifyType(stripWrapped(expected));
     const matchesCast: boolean = expected.autoCasts != undefined && expected.autoCasts.includes(actual);
 
-    return matchesCast || matchesDirectly;
+    return matchesCast || matchesDirectly || isSubclass(actual, expected);
+}
+
+// a Dog goes where an Animal is expected (not a List<Dog> where a List<Animal> is: C++ cannot convert those)
+function isSubclass(actual: DTypes.Type, expected: DTypes.Type): boolean {
+    if (!DTypes.isUserClass(actual) || !DTypes.isUserClass(expected)) return false;
+    for (let c = (actual as any).type.parent as DTypes.Class | undefined; c; c = c.parent) {
+        if (c.name === (expected as any).type.name) return true;
+    }
+    return false;
 }
 
 // An Integer going where a Float is declared becomes a Float, also inside a list literal
@@ -86,8 +95,11 @@ export function Widen(value: DTypes.TypedValue, expected: DTypes.Type): DTypes.T
         if (CompareTypes(item.type, expected.typeArgs![0])) return { ...TypeString(optional, `${cpp}(${Plain(item).name})`), label: value.label };
     }
     if (DTypes.isList(expected) && value.elements) {
-        const entries = value.elements.map(x => Widen(x, expected.type.itemType));
-        if (entries.some((x, i) => x !== value.elements![i])) return { ...Generator.Expressions.arrayLiteral(entries), label: value.label };
+        const item = expected.type.itemType;
+        const entries = value.elements.map(x => Widen(x, item));
+        // [Button(), Button()] where a List<Widget> goes: build the literal as one, each item is a Widget
+        const asParent = entries.length > 0 && DTypes.isUserClass(item) && entries.every(x => CompareTypes(x.type, item));
+        if (asParent || entries.some((x, i) => x !== value.elements![i])) return { ...Generator.Expressions.arrayLiteral(entries, asParent ? { ...item, wrapType: undefined } : undefined), label: value.label };
     }
     return value;
 }
@@ -218,15 +230,17 @@ export namespace Generator {
             ${Object.entries(struct.properties).map(x => `${DTypes.toCpp(x[1])} ${x[0]};`).join("\n")}
             template <typename F> void _daisyEachField(F _daisyFn) { ${Object.keys(struct.properties).map(x => `_daisyFn(this->${x});`).join(" ")} }
             Daisy::String _daisyToString() const { return Daisy::String("${sourceName(name!)} {")${printed} + "}"; }
+            bool operator==(const ${name}&) const = default; // field by field, see checkOperands
             };\n`
         }
 
         // Objects are always held by shared_ptr, spawned methods keep theirs alive
-        export function createClass(name: string, members: string, ctor?: DTypes.Function, typeParams?: DTypes.TypeParam[]): string {
+        export function createClass(name: string, members: string, ctor?: DTypes.Function, typeParams?: DTypes.TypeParam[], parent?: string): string {
             const self = typeParams ? `${name}<${typeParams.map(p => p.pack ? `${p.name}...` : p.name).join(", ")}>` : name;
+            const base = parent ? `public ${parent}` : `public std::enable_shared_from_this<${self}>`;
             const params = ctor?.params ?? [];
             const construct = ctor ? `__obj->constructor(${["Daisy::Threads::activeSlaveChannel", ...params.map(p => p.name)].join(", ")});\n` : "";
-            return `\nexport ${templateHeader(typeParams)}struct ${name} : public std::enable_shared_from_this<${self}> {
+            return `\nexport ${templateHeader(typeParams)}struct ${name} : ${base} {
 static constexpr const char *_daisyName = "${sourceName(name)}"; // printed for an object without toString
 ${members}
 static std::shared_ptr<${name}> _Daisy_new(${params.map(p => DTypes.toCppTypedValue(p)).join(", ")}) {
@@ -237,9 +251,25 @@ ${construct}return __obj;
 };\n`;
         }
 
+        // `declare type Name = {...} = "cppName"`: Name is cppName, from the module's namespace too
+        export function declareStruct(name: string, cppName: string): string
+        {
+            const local = name.split("::").pop()!;
+            if (local === cppName && !name.includes("::")) return "";
+            return `\nexport using ${local} = ${cppName.startsWith("::") ? "" : "::"}${cppName};\n`;
+        }
+
         export function instanceStruct(struct: Extract<DTypes.Type, { kind: "struct" }>, given: {name: string, value: DTypes.TypedValue}[]): DTypes.TypedValue
         {
-            const structExpr = `((${struct.type.name}){${given.map(x => `.${x.name} = ${x.value.name}`).join(",")}})`;
+            // a declared C++ struct is a plain value: its fields in their declared order
+            if (struct.pureCppClass) {
+                const values = Object.keys(struct.type.properties).map(f => given.find(x => x.name === f)?.value.name ?? "{}");
+                return TypeString({ ...struct, wrapType: undefined }, `${struct.type.name}{${values.join(", ")}}`);
+            }
+            // C++ wants designated initializers in declaration order, Bud takes them in any order
+            const order = Object.keys(struct.type.properties);
+            const sorted = [...given].sort((a, b) => order.indexOf(a.name) - order.indexOf(b.name));
+            const structExpr = `((${struct.type.name}){${sorted.map(x => `.${x.name} = ${x.value.name}`).join(",")}})`;
             const localType: DTypes.Type = { ...struct, wrapType: "local" };
             return TypeString(localType, `Daisy::_Local<${struct.type.name}>(${structExpr})`);
         }
@@ -512,9 +542,10 @@ ${construct}return __obj;
             return TypeString(listType, `Daisy::LocalList<${inner}>(Daisy::List<${inner}>(static_cast<std::size_t>(${size})))`);
         }
 
-        export function arrayLiteral(entries: DTypes.TypedValue[]): DTypes.TypedValue {
+        // as: the item type, when the list is built as a parent class of its items (see Widen)
+        export function arrayLiteral(entries: DTypes.TypedValue[], as?: DTypes.Type): DTypes.TypedValue {
             // the new list holds its own entries, so a const source doesn't make them const
-            const first = entries[0].type;
+            const first = as ?? entries[0].type;
             const itemType = first.const ? { ...first, const: false } : first;
             const inner = DTypes.toCpp(itemType);
             const elems = entries.map(x => RemoveType(x)).join(", ");
@@ -564,9 +595,10 @@ ${construct}return __obj;
             return `DAISY_FUNCTION(${returnType}, ${func.name}, ${params})\n`;
         }
 
-        export function method(func: DTypes.Function): string {
+        // virtual: the class has a parent or children, so an override is found through a parent's handle
+        export function method(func: DTypes.Function, virtual = false): string {
             const params = ["Daisy::Threads::SlaveChannel __DAISY_channel", ...func.params.map(p => DTypes.toCppTypedValue(p))];
-            return `${DTypes.toCpp(func.returnType)} ${func.name}(${params.join(", ")}) {\nDaisy::Threads::activeSlaveChannel = __DAISY_channel;\nDaisy::Threads::checkAlive();\n`;
+            return `${virtual ? "virtual " : ""}${DTypes.toCpp(func.returnType)} ${func.name}(${params.join(", ")}) {\nDaisy::Threads::activeSlaveChannel = __DAISY_channel;\nDaisy::Threads::checkAlive();\n`;
         }
 
         export function end(): string {

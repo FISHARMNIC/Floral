@@ -4,7 +4,7 @@ Reaction-diffusion (Gray-Scott) in Floral
 Two chemicals, U and V, spread over a grid. V turns U into more V, U is fed in and V drains away.
 Slightly different feed and drain rates give coral, fingerprints or dividing cells.
 
-Requires SDL2, see run.bconfig
+Requires SDL2 (sdl2-config on PATH). run.bconfig runs it with -O3
 
 Controls:
     Mouse button = paint V
@@ -14,7 +14,7 @@ Controls:
     Esc          = quit
 */
 
-import "lib" as sdl
+import <sdl> as sdl
 
 const width = 512
 const height = 512
@@ -96,7 +96,7 @@ def draw:
         screen[i * 3] = (shade * shade * 255.0).toByte()
         screen[i * 3 + 1] = (shade * 220.0).toByte()
         screen[i * 3 + 2] = (60.0 + shade * 160.0).toByte()
-    sdl.render(screen, width)
+    sdl.show(screen, width)
 
 // every worker finishes a step before any of them starts the next one
 def run_step(const List<Handler<None>> team, String command):
@@ -115,7 +115,7 @@ let List<Handler<None>> workers
 repeat(let i = 0, num_workers):
     workers.push(spawn worker(i * rows))
 
-sdl.setup(width, height, scale)
+sdl.window("Reaction-diffusion", width * scale, height * scale, width, height, false)
 restart()
 
 let running = true
@@ -142,9 +142,8 @@ while(running):
         elif(key == 114):
             restart()
         key = sdl.key()
-    const at = sdl.brush(width, scale)
-    if(at >= 0):
-        paint(at % width, at / width, 5)
+    if(sdl.mouseHeld()):
+        paint(sdl.mouseX().toInteger() / scale, sdl.mouseY().toInteger() / scale, 5)
     frame(workers)
     // a frame takes about a millisecond, too fast to watch
     sleep_ms(10)

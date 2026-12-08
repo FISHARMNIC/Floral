@@ -36,6 +36,9 @@ template <typename T> class _Local {
     T &get() { return *ptr; }
     const T &get() const { return *ptr; }
 
+    // == in Bud compares values, so a struct's list or struct fields compare by their contents
+    friend bool operator==(const _Local &a, const _Local &b) { return a.ptr == b.ptr || *a.ptr == *b.ptr; }
+
   private:
     void detach()
     {

@@ -1,4 +1,4 @@
-// non-generic version of lib/Pool.bud
+// non-generic version of lib/pool.bud
 
 class Pool:
 

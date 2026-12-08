@@ -43,7 +43,11 @@ export class DaisyLangParser extends CstParser {
 
   importStatement = this.RULE('importStatement', () => {
     this.CONSUME(Import);
-    this.CONSUME(StringLiteral);
+    // "file" next to this one, or <name> from the libs folders in the .bconfig (see DaisyParser.resolveLib)
+    this.OR([
+      { ALT: () => this.CONSUME(StringLiteral) },
+      { ALT: () => { this.CONSUME(Less); this.CONSUME1(Identifier, { LABEL: 'lib' }); this.CONSUME(Greater); } },
+    ]);
     this.CONSUME(As);
     this.CONSUME(Identifier);
   });
@@ -60,10 +64,12 @@ export class DaisyLangParser extends CstParser {
     ]);
   });
 
-  // something defined in C++: `declare const Int X` or `declare def f(Int a) -> Int`, optionally `= "cpp::name"`
+  // something defined in C++: `declare const Int X` or `declare def f(Int a) -> Int`, optionally `= "cpp::name"`,
+  // or `declare type V = {Float x, Float y} = "cpp::V"`: a struct C++ lays out, copied like a number (see walker visitTypeDef)
   declareStatement = this.RULE('declareStatement', () => {
     this.CONSUME(Declare);
     this.OR([
+      { ALT: () => this.SUBRULE(this.typeDef) },
       { ALT: () => {
         this.CONSUME(Const);
         this.SUBRULE(this.type);
@@ -96,6 +102,8 @@ export class DaisyLangParser extends CstParser {
     this.CONSUME(Class);
     this.CONSUME(Identifier);
     this.OPTION2(() => this.SUBRULE(this.typeParamList));
+    // `extends Parent`: not a keyword, so names `extends` still work
+    this.OPTION5(() => { this.CONSUME3(Identifier, { LABEL: 'Extends' }); this.CONSUME4(Identifier, { LABEL: 'Parent' }); });
     this.CONSUME(Colon);
     this.MANY(() => {
       this.OR([

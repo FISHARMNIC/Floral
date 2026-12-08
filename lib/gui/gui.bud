@@ -1,0 +1,135 @@
+// A small immediate-mode GUI on <sdl>: call the widgets every frame, they draw themselves and say what the user did.
+//     import <gui> as gui
+//     gui.window("Demo", 400, 300)
+//     let volume = 0.5
+//     while(gui.frame()):
+//         gui.label(20, 20, "Volume")
+//         volume = gui.slider(20, 50, 200, volume, 0.0, 1.0)
+//         if(gui.button(20, 90, 120, 32, "Reset")):
+//             volume = 0.5
+//     gui.stop()
+// Positions and sizes are window pixels. Widgets are told apart by the order they are called in each frame,
+// so keep that order the same while the mouse is held on one. Use from the main thread only.
+import <sdl> as sdl
+cppInclude("./gui.cpp")
+
+export const background = sdl.Color{red: 30, green: 32, blue: 40}
+export const textColor = sdl.Color{red: 230, green: 232, blue: 240}
+export const accent = sdl.Color{red: 92, green: 130, blue: 220}
+const panelColor = sdl.Color{red: 44, green: 47, blue: 58}
+const idle = sdl.Color{red: 64, green: 68, blue: 82}
+const hover = sdl.Color{red: 82, green: 87, blue: 104}
+
+// text is 7 font pixels high and 6 wide a character, `scale` window pixels each. Widgets use scale 2
+const scale = 2
+const textHeight = 14
+
+// the mouse this frame, the widget a press started on (0 for none), widget numbering, keys pressed
+type State = {Int mx, Int my, Bool down, Bool pressed, Int active, Int next, Bool started, Bool running, List<Int> keys}
+unsafe ui = State{mx: 0, my: 0, down: false, pressed: false, active: 0, next: 0, started: false, running: true, keys: genlist<Int>(0)}
+
+export def window(String title, Int width, Int height):
+    sdl.window(title, width, height, 0, 0, true)
+
+export def stop:
+    sdl.stop()
+
+// Shows what the last frame drew, reads the mouse and keyboard and clears the window. False once the window is closed.
+// Call it once a frame, before the widgets
+export def frame -> Bool:
+    if(ui.started):
+        sdl.present()
+    ui.started = true
+    if(!ui.down):
+        ui.active = 0
+    ui.pressed = false
+    ui.next = 0
+    ui.keys.resize(0)
+    while(sdl.pollEvent()):
+        if(sdl.eventIs(sdl.SDL_QUIT)):
+            ui.running = false
+        elif(sdl.eventIs(sdl.SDL_KEYDOWN)):
+            ui.keys.push(sdl.keyCode())
+        elif(sdl.eventIs(sdl.SDL_MOUSEBUTTONDOWN) && sdl.mouseButton() == sdl.SDL_BUTTON_LEFT):
+            ui.pressed = true
+    ui.mx = sdl.mouseX().toInteger()
+    ui.my = sdl.mouseY().toInteger()
+    // a click quicker than a frame still counts as held for this one
+    ui.down = sdl.mouseDown(sdl.SDL_BUTTON_LEFT)
+    sdl.clear(background)
+    return ui.running
+
+// whether a key (sdl.SDLK_...) was pressed this frame
+export def keyPressed(Int key) -> Bool:
+    repeat(let i = 0, ui.keys.length()):
+        if(ui.keys[i] == key):
+            return true
+    return false
+
+// drawing
+declare def cpp_gui_text(Float x, Float y, String s, Int scale, Byte r, Byte g, Byte b)
+export declare def textWidth(String s, Int scale) -> Int = "cpp_gui_text_width"
+
+export def text(Int x, Int y, String s, Int size, const sdl.Color col):
+    cpp_gui_text(x.toFloat(), y.toFloat(), s, size, col.red, col.green, col.blue)
+
+export def box(Int x, Int y, Int w, Int h, const sdl.Color col):
+    sdl.fillRect(x.toFloat(), y.toFloat(), w.toFloat(), h.toFloat(), col)
+
+// widgets
+export def label(Int x, Int y, String s):
+    text(x, y, s, scale, textColor)
+
+export def panel(Int x, Int y, Int w, Int h):
+    box(x, y, w, h, panelColor)
+
+def nextId -> Int:
+    ui.next = ui.next + 1
+    return ui.next
+
+def over(Int x, Int y, Int w, Int h) -> Bool:
+    return ui.mx >= x && ui.mx < x + w && ui.my >= y && ui.my < y + h
+
+// whether the press being held started on this widget
+def grab(Int id, Bool inside) -> Bool:
+    if(inside && ui.pressed && ui.active == 0):
+        ui.active = id
+    return ui.active == id
+
+// true in the frame the mouse is let go over it, after being pressed on it
+export def button(Int x, Int y, Int w, Int h, String s) -> Bool:
+    const inside = over(x, y, w, h)
+    const held = grab(nextId(), inside)
+    box(x, y, w, h, accent if held && inside else (hover if inside else idle))
+    text(x + (w - textWidth(s, scale)) / 2, y + (h - textHeight) / 2, s, scale, textColor)
+    return held && inside && !ui.down
+
+// gives `on`, flipped in the frame it is clicked
+export def checkbox(Int x, Int y, String s, Bool on) -> Bool:
+    const size = 18
+    const inside = over(x, y, size + 8 + textWidth(s, scale), size)
+    const held = grab(nextId(), inside)
+    box(x, y, size, size, hover if inside else idle)
+    if(on):
+        box(x + 4, y + 4, size - 8, size - 8, accent)
+    text(x + size + 8, y + (size - textHeight) / 2, s, scale, textColor)
+    return !on if held && inside && !ui.down else on
+
+// gives `value`, or where the slider was dragged to, from `low` (left) to `high` (right)
+export def slider(Int x, Int y, Int w, Float value, Float low, Float high) -> Float:
+    const h = 18
+    const inside = over(x, y, w, h)
+    let v = value
+    if(grab(nextId(), inside)):
+        v = low + (high - low) * math.min(math.max((ui.mx - x).toFloat() / w.toFloat(), 0.0), 1.0)
+    const along = 0.0 if high == low else math.min(math.max((v - low) / (high - low), 0.0), 1.0)
+    const filled = (along * w.toFloat()).toInteger()
+    box(x, y + h / 2 - 3, w, 6, idle)
+    box(x, y + h / 2 - 3, filled, 6, accent)
+    box(x + filled - 5, y, 10, h, textColor if inside || ui.active == ui.next else hover)
+    return v
+
+// a bar `fraction` full, 0.0 to 1.0
+export def progress(Int x, Int y, Int w, Int h, Float fraction):
+    box(x, y, w, h, idle)
+    box(x, y, (math.min(math.max(fraction, 0.0), 1.0) * w.toFloat()).toInteger(), h, accent)

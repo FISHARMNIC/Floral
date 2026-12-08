@@ -75,7 +75,8 @@ const METHOD_DOCS = {
     Timer: { start: 'Starts the stopwatch.', finish: 'Milliseconds since `start`.' },
     Signal: { wait: 'Blocks until `notify`.', notify: 'Wakes all waiting threads.' },
 };
-const METHODS = Object.fromEntries(Object.entries(require('./methods.json')).map(([type, signatures]) =>
+const { exposes: EXPOSES, ...signatureGroups } = require('./methods.json');
+const METHODS = Object.fromEntries(Object.entries(signatureGroups).map(([type, signatures]) =>
     [type, table(signatures.map(sig => `${sig}|${METHOD_DOCS[type]?.[sig.match(/^\w+/)[0]] ?? ''}`))]));
 
 const THREAD = {
@@ -84,7 +85,7 @@ const THREAD = {
     'thread.children': table(['pending() -> Int|Spawned threads still running.']),
 };
 
-const KEYWORDS = 'let const shared unsafe def function return if elif else while repeat break continue try catch spawn await lambda type class import export as declare end true false this exposes lock'.split(' ');
+const KEYWORDS = 'let const shared unsafe def function return if elif else while repeat break continue try catch spawn await lambda type class import export as declare end true false this exposes lock extends super'.split(' ');
 const TYPES = 'Int Integer Float String Bool Byte Complex None List Handler Future Signal Timer Function TimeoutResponse Optional'.split(' ');
 
 // Blanks comments and string contents, keeping every column; `${...}` stays code
@@ -179,8 +180,9 @@ function parseSymbols(text) {
             return symbol;
         };
 
-        const imported = raw[i].match(/^\s*import\s+(["'])(.+?)\1\s+as\s+([A-Za-z_]\w*)/);
-        if (imported && /^\s*import\b/.test(line)) { add(imported[3], 'import', { path: imported[2] }); return; }
+        // path: "file" relative to this one, or <name> from the .bconfig's libs (modulePath in extension.js)
+        const imported = raw[i].match(/^\s*import\s+(?:(["'])(.+?)\1|(<\w+>))\s+as\s+([A-Za-z_]\w*)/);
+        if (imported && /^\s*import\b/.test(line)) { add(imported[4], 'import', { path: imported[2] ?? imported[3] }); return; }
 
         const def = line.match(DEF);
         if (def) {
@@ -212,6 +214,7 @@ function parseSymbols(text) {
                 }
                 blocks.push(symbol);
             } else if (kind === 'class') {
+                symbol.parent = line.match(/\bclass\s+\w+\s+extends\s+(\w+)/)?.[1];
                 blocks.push(symbol);
             } else {
                 const body = code.slice(i, code.length).join(' ').match(/^[^{]*\{([^}]*)\}/)?.[1];
@@ -231,14 +234,14 @@ function parseSymbols(text) {
             const value = variable[3] === undefined ? undefined : raw[i].slice(raw[i].indexOf('=') + 1).split(/\s+exposes\s*\(/)[0];
             add(name, owner?.kind === 'class' ? 'field' : 'variable', {
                 type: type || inferType(value),
+                shared: /^\s*(?:export\s+)?(?:\w+\s+)*?shared\b/.test(declaration),
                 exported: /^\s*export\b/.test(line),
             });
-            const plain = type?.replace(/\?$/, '');
-            const item = plain?.match(/^List<(.*)>$/)?.[1];
-            const shapes = { get: [[], type], set: [[`${type} value`]], update: [[`Function<${type}, ${type}> fn`]], push: [[`${item} item`]], pushFront: [[`${item} item`]] };
             for (const [, op, method] of (owner?.kind === 'class' && type && exposes || '').matchAll(/(\w+)\s*:\s*(\w+)/g)) {
-                const [params, returns] = shapes[op] ?? [[]];
-                add(method, 'method', { params, returns, container: owner });
+                const signature = exposedSignature(op, type);
+                if (!signature) continue;
+                const [, params, returns] = signature.match(/^\((.*)\)(?:\s*->\s*(.+))?$/);
+                add(method, 'method', { params: splitArgs(params), returns, doc: EXPOSES[op].doc, container: owner });
             }
         }
         for (const [, name] of line.matchAll(/\brepeat\s*\(\s*let\s+(\w+)/g)) add(name, 'variable', { type: 'Int' });
@@ -254,11 +257,63 @@ function parseSymbols(text) {
         for (const [, name] of line.matchAll(/\bcatch\s*\(\s*(\w+)/g)) add(name, 'variable', { type: 'String' });
     });
 
+    // `class Dog extends Animal`: Dog's body sees Animal's fields and methods, and so does `dog.`
+    // (classes in file order, so a grandparent's are already copied into the parent)
+    for (const cls of symbols.filter(s => s.kind === 'class' && s.parent)) {
+        const parent = symbols.find(s => s.kind === 'class' && s.name === cls.parent && s.line < cls.line);
+        const own = new Set(symbols.filter(s => s.container === cls).map(s => s.name));
+        const inherited = symbols.filter(s => parent && s.container === parent && (s.kind === 'field' || s.kind === 'method') && s.name !== 'constructor' && !own.has(s.name));
+        symbols.push(...inherited.map(s => ({ ...s, scope: [cls.line, cls.endLine], container: cls, inherited: true })));
+    }
+
     // `export name` on its own exports an earlier declaration
     for (const [, name] of code.join('\n').matchAll(/^export[ \t]+(\w+)[ \t]*;?[ \t]*$/gm)) {
         for (const s of symbols) if (s.name === name && !s.container) s.exported = true;
     }
     return symbols;
+}
+
+// `(T value)` from the compiler's table, with the field's type filled in
+function exposedSignature(op, type) {
+    if (!Object.hasOwn(EXPOSES, op)) return;
+    const item = type?.replace(/\?$/, '').match(/^List<(.*)>$/)?.[1] ?? 'T';
+    return EXPOSES[op].signature.replace(/\bItem\b/g, item).replace(/\bT\b/g, type);
+}
+
+// Inside `exposes(`, where an operation name goes: the operations the field's type allows, as the compiler's table says
+function exposeCompletions(lines, lineNo, character) {
+    let start = lineNo, text = lines[lineNo].slice(0, character);
+    while (!/\bexposes\s*\(/.test(text) && start > 0 && lineNo - start < 20) text = lines[--start] + '\n' + text;
+    const at = text.search(/\bexposes\s*\(/);
+    if (at < 0) return;
+    const inside = text.slice(at).replace(/^exposes\s*\(/, '');
+    if (inside.includes(')') || !/(?:^|,)\s*\w*$/.test(inside)) return;
+    const declaration = text.slice(0, at);
+    const variable = declaration.match(VARIABLE);
+    const type = variable?.[1] || inferType(variable?.[3]);
+    const base = baseType(type);
+    const isConst = /^\s*(?:export\s+)?const\b/.test(declaration);
+    const used = new Set([...inside.matchAll(/(\w+)\s*:/g)].map(m => m[1]));
+    return Object.entries(EXPOSES)
+        .filter(([op, e]) => !used.has(op) && (!isConst || e.read) && (!type || e.on.some(k => k === 'any' || k === base)))
+        .map(([op, e]) => ({ name: op, kind: 'method', detail: `${op}: name  →  name${exposedSignature(op, type ?? 'T')}`, doc: e.doc }));
+}
+
+// Inside `Name{` or `m.Name<T>{`, where a field name goes: the struct's fields not given yet
+function structCompletions(symbols, lines, lineNo, character, load) {
+    const text = mask(lines.slice(Math.max(0, lineNo - 30), lineNo).concat(lines[lineNo].slice(0, character)).join('\n'));
+    let depth = 0, open = -1;
+    for (let i = text.length - 1; i >= 0 && open < 0; i--) {
+        if (text[i] === '}') depth++;
+        else if (text[i] === '{' && depth-- === 0) open = i;
+    }
+    const name = open >= 0 && text.slice(0, open).match(/((?:\w+\.)?[A-Z]\w*)\s*(?:<[^{}]*>)?\s*$/)?.[1];
+    if (!name) return;
+    const inside = text.slice(open + 1).replace(/\{[^{}]*\}/g, '{}'); // nested literals hide their fields
+    const segments = inside.split(',');
+    if (!/^\s*\w*$/.test(segments.at(-1)) || /\([^)]*$/.test(inside)) return; // after `field:`, or inside a call
+    const used = new Set(segments.map(seg => seg.match(/^\s*(\w+)\s*:/)?.[1]));
+    return typeMembers(name, symbols, visible(symbols, lineNo), load)?.filter(f => f.kind === 'field' && !used.has(f.name));
 }
 
 // Declarations visible on a line, innermost and latest first
@@ -287,6 +342,9 @@ function memberType(member, container) {
 
 // What a value of `type` has after a `.`
 function typeMembers(type, symbols, scope, load) {
+    // `x.` on a T? (`x!.` has already dropped the ?)
+    const value = type?.replace(/^(?:(?:shared|const|unsafe)\s+|\$)+/, '').trim().match(/^(.*)\?$/)?.[1];
+    if (value) return [{ name: 'valueOr', kind: 'method', detail: `valueOr(${value} fallback) -> ${value}`, doc: 'The value, or `fallback` when it is None.', builtin: true, type: value }];
     let base = baseType(type);
     let pool = symbols;
     const [alias, inner] = base?.includes('.') ? base.split('.') : [];
@@ -308,12 +366,16 @@ function members(symbols, line, qualifier, load) {
     const scope = visible(symbols, line);
     const segments = qualifier.match(/[A-Za-z_]\w*(?:\([^()]*\)|\[[^\[\]]*\])*!?/g) ?? [];
     // `[i]` takes the item type, a call the result: both already are the type below
-    const indexed = (segment, type) => (segment.match(/\[/g) ?? []).reduce(t => firstArg(t), type);
+    // `!` unwraps a T?
+    const indexed = (segment, type) => (segment.match(/\[/g) ?? []).reduce(t => firstArg(t), segment.endsWith('!') ? type?.replace(/\?$/, '') : type);
     const name = segment => segment.match(/^\w+/)[0];
 
     let list, type;
     const root = scope.find(s => s.name === name(segments[0]));
-    if (!root && Object.hasOwn(OBJECTS, name(segments[0]))) list = builtinMembers(OBJECTS[name(segments[0])]);
+    // `super.` inside `class Dog extends Animal`: Animal's methods
+    const child = !root && name(segments[0]) === 'super' && symbols.find(s => s.kind === 'class' && s.parent && line >= s.line && line <= s.endLine);
+    if (child) type = child.parent;
+    else if (!root && Object.hasOwn(OBJECTS, name(segments[0]))) list = builtinMembers(OBJECTS[name(segments[0])]);
     else if (root?.kind === 'import') list = load(root.path).filter(s => s.exported && !s.container);
     else type = indexed(segments[0], root?.kind === 'function' ? root.returns : root?.type);
 
@@ -324,6 +386,13 @@ function members(symbols, line, qualifier, load) {
         list = undefined;
     }
     const result = list ?? typeMembers(type, symbols, scope, load);
+    // `x.` on a shared variable, field or parameter: its one-step writes, then the value's own methods
+    const plain = type?.replace(/^(?:(?:shared|const|unsafe)\s+|\$)+/, '').trim();
+    const shared = segments.length === 1 && (root?.shared || /^shared\s/.test(root?.type ?? '')) && plain && [
+        { name: 'setIfChanged', kind: 'method', detail: `setIfChanged(${plain} new) -> Bool`, doc: 'Sets the value and returns true only if it differs from `new`, in one step.', builtin: true, type: 'Bool' },
+        { name: 'compareSet', kind: 'method', detail: `compareSet(${plain} expected, ${plain} new) -> Bool`, doc: 'Sets `new` and returns true only if the value equals `expected`, in one step.', builtin: true, type: 'Bool' },
+    ];
+    if (shared) return [...shared, ...(result ?? [])];
     if (result) return result;
 
     // type unknown: offer every method rather than nothing
@@ -387,4 +456,4 @@ function docComment(text, line) {
 // The compiler's grammar dumps are unreadable in a hover
 const shortMessage = message => message.replace(/Expecting:? one of these possible Token sequences:.*but found:/, 'unexpected');
 
-module.exports = { CHAIN, FUNCTIONS, OBJECTS, KEYWORDS, TYPES, mask, inText, parseSymbols, visible, members, lookup, callAt, parameters, docComment, shortMessage };
+module.exports = { structCompletions, exposeCompletions, CHAIN, FUNCTIONS, OBJECTS, KEYWORDS, TYPES, mask, inText, parseSymbols, visible, members, lookup, callAt, parameters, docComment, shortMessage };

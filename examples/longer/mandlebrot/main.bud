@@ -17,9 +17,12 @@ Navigation:
         Automatic iterations
 
 Runs pretty smooth on my macbook air - no lag
+
+used to pass --cflags \"-ffast-math -fcx-limited-range -O3 -march=native -mtune=native -funroll-loops -fvectorize -flto\"
+But doesn't really do much if at all
 */
 
-import "lib" as sdl
+import <sdl> as sdl
 
 // start options
 shared iters = 50
@@ -40,7 +43,14 @@ const worker_height = out_height / num_workers
 // buffer
 let List<Byte> pixels
 pixels.resize(out_width * out_height * 3)
-unsafe fullImage = sdl.ImageFrame{pixels: pixels, width: out_width, height: out_height}
+type ImageFrame = {List<Byte> pixels, Int width, Int height}
+
+def drawPixel(unsafe ImageFrame image, Int x, Int y, const sdl.Color col):
+    image.pixels[(y * image.width + x) * 3 + 0] = col.red
+    image.pixels[(y * image.width + x) * 3 + 1] = col.green
+    image.pixels[(y * image.width + x) * 3 + 2] = col.blue
+
+unsafe fullImage = ImageFrame{pixels: pixels, width: out_width, height: out_height}
 
 // see if single point is in fractal
 def compute_point(Float x, Float y) -> Int:
@@ -68,7 +78,7 @@ def computer(Int start_y, Int height, Float start_im, Float sx, Float sy):
         let compute_x = start_re
         while(draw_x < out_width):
             const res = compute_point(compute_x, compute_y)
-            sdl.drawPixel(fullImage, draw_x, draw_y, sdl.Color{red: ((res % 32) * 8).toByte(), green: ((res % 64) * 4).toByte(), blue: ((res % 128) * 2).toByte()})
+            drawPixel(fullImage, draw_x, draw_y, sdl.Color{red: ((res % 32) * 8).toByte(), green: ((res % 64) * 4).toByte(), blue: ((res % 128) * 2).toByte()})
             compute_x = compute_x + sx
             draw_x = draw_x + 1
         compute_y = compute_y + sy
@@ -86,16 +96,17 @@ def draw():
         workers.push(spawn computer(worker_height * i, worker_height, start_im, sx, sy))
     await workers
     repeat(let i = 0, 10):
-        sdl.drawPixel(fullImage, center_x + i - 5, center_y, sdl.Color{red: 0, green: 0, blue: 0})
-        sdl.drawPixel(fullImage, center_x, center_y + i - 5, sdl.Color{red: 0, green: 0, blue: 0})
-    sdl.render(fullImage)
+        drawPixel(fullImage, center_x + i - 5, center_y, sdl.Color{red: 0, green: 0, blue: 0})
+        drawPixel(fullImage, center_x, center_y + i - 5, sdl.Color{red: 0, green: 0, blue: 0})
+    sdl.show(fullImage.pixels, fullImage.width)
     // it only redraws on input, so this is how fast one frame renders
     const ms = math.maxInt(frame.finish(), 1)
     print("Z = (${start_re} + ${start_im}i), View Size = ${zoom}, Iterations = ${iters}, ${1000 / ms} FPS (${ms}ms)")
 
     
 // main
-sdl.setup(fullImage)
+sdl.hint("SDL_MOUSE_TOUCH_EVENTS", "1")
+sdl.window("Mandelbrot", out_width, out_height, out_width, out_height, false)
 draw()
 let running = true
 let disablePinch = 0
@@ -107,8 +118,8 @@ def kill():
 while(running):
     while(sdl.pollEvent()):
         if(sdl.eventIs(sdl.SDL_MOUSEWHEEL)):
-            const x = sdl.mouseScrollX()
-            const y = sdl.mouseScrollY()
+            const x = sdl.wheelX()
+            const y = sdl.wheelY()
             const step = 0.05 * zoom
             start_re = start_re + (step * x)
             start_im = start_im - (step * y)
@@ -142,7 +153,7 @@ while(running):
                 iters = iters + 3
             draw()
         elif(sdl.eventIs(sdl.SDL_MULTIGESTURE) && disablePinch == 0):
-            const pinch = sdl.mousePinch() * 100
+            const pinch = sdl.pinch() * 100
             const step = 0.2 * zoom
             if(pinch > 1.0):
                 zoom = zoom * 0.8

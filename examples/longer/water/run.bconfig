@@ -2,11 +2,7 @@
     "scripts": {
         "water": [
             "bud shaders.bud --metal -o generated/water.metal &&",
-            "bud --run main.bud --cflags \"",
-            "-O3 -march=native -ffast-math",
-            "$PWD/glue/gpu.mm -fobjc-arc -framework Metal -framework QuartzCore -framework Foundation",
-            "-I/opt/homebrew/Cellar/sdl2/2.32.10/include/SDL2 -L/opt/homebrew/Cellar/sdl2/2.32.10/lib -lSDL2",
-            "\""
+            "bud --run main.bud --cflags \"-O3 -march=native -ffast-math\""
         ]
     }
 }

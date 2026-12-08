@@ -35,6 +35,9 @@ struct Optional {
 
     T valueOr(const T &fallback) const { return ptr ? *ptr : fallback; }
 
+    // a struct's T? fields: equal when both are None or both hold equal values
+    friend bool operator==(const Optional &a, const Optional &b) { return a.ptr == b.ptr || (a.ptr && b.ptr && *a.ptr == *b.ptr); }
+
   private:
     // as _Local::detach: one copy per original, and copying T detaches the handles inside it
     void detach()

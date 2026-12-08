@@ -1,4 +1,5 @@
 import { cppName, sourceName } from '../parser/cppNames';
+import { EXPOSE_OPS } from '../parser/cstPrinter';
 import * as ast from "../parser/ast";
 import * as path from "path";
 import { DTypes } from "./DTypes";
@@ -190,6 +191,30 @@ function checkOperands(left: DTypes.Type, op: string, right: DTypes.Type) {
     if (!allowed) throw new DSError(`Operator '${op}' cannot be used with '${StringifyType(left)}' and '${StringifyType(right)}'`);
 }
 
+// clang's error for these names the generated operator==, so say it in Bud terms
+function checkComparable(left: DTypes.Type, op: string) {
+    if ((op === '==' || op === '!=') && !DTypes.isFunction(left) && holdsFunction(left)) throw new DSError(`'${StringifyType(left)}' holds a function, which cannot be compared, so '${op}' cannot be used on it`);
+}
+
+// the nearest class every one of `types` is or extends, if they are all objects of one family
+function sharedParent(types: DTypes.Type[]): DTypes.Type | undefined {
+    if (!types.every(t => DTypes.isUserClass(t))) return undefined;
+    for (let c: DTypes.Class | undefined = (types[0] as any).type; c; c = c.parent) {
+        const candidate: DTypes.Type = { kind: "class", type: c };
+        if (types.every(t => CompareTypes(t, candidate))) return candidate;
+    }
+}
+
+// == on a struct or list compares every field and item, and functions have no ==
+function holdsFunction(t: DTypes.Type, seen = new Set<string>()): boolean {
+    if (DTypes.isFunction(t)) return true;
+    if (DTypes.isList(t)) return holdsFunction(t.type.itemType, seen);
+    if (DTypes.isOptional(t)) return holdsFunction(t.typeArgs![0], seen);
+    if (!DTypes.isStruct(t) || seen.has(t.type.name)) return false;
+    seen.add(t.type.name);
+    return Object.values(t.type.properties).some(p => holdsFunction(p, seen));
+}
+
 // A function with untyped parameters: its body is checked and emitted once per combination of argument types
 type Template = {
     node: ast.FunctionDef;
@@ -242,6 +267,9 @@ export class Walker {
     // the module's C++ namespace, empty for the main file
     namespace = '';
     localIncludes: { src: string; basename: string }[] = [];
+    // compiler flags from cppFlags(), and programs from cppFlagsFrom() whose output is more flags (run by build.ts, only when building)
+    cppFlags: string[] = [];
+    cppFlagCommands: string[][] = [];
     exports: ExportedItem[] = [];
     sourceFile?: string;
 
@@ -644,10 +672,17 @@ export class Walker {
         const cls = (node.classType as Extract<DTypes.Type, { kind: "class" }>).type;
         DTypes.declare(cls.name, node.classType);
 
+        const parent = cls.parent;
+        // shared_from_this gives the root class, a child's own methods need it as itself
+        const receiver = parent ? `std::static_pointer_cast<${cls.name}>(this->shared_from_this())` : "this->shared_from_this()";
         const signatures = node.methods.map((method): DTypes.Function => ({
-            name: method.name, params: this.functionParams(method), returnType: method.returnType, receiver: "this->shared_from_this()", ...(cls.local && { local: true })
+            name: method.name, params: this.functionParams(method), returnType: method.returnType, receiver, ...(cls.local && { local: true })
         }));
-        const ctor = signatures.find(x => x.name === "constructor");
+        const ownCtor = signatures.find(x => x.name === "constructor");
+        // without its own constructor a child is built with its parent's
+        // `methods.constructor` alone would find Object's
+        const parentCtor = parent && Object.hasOwn(parent.methods, "constructor") ? parent.methods["constructor"] as DTypes.Function : undefined;
+        const ctor = ownCtor ?? parentCtor;
         if (ctor && DTypes.toCpp(ctor.returnType) !== "void") throw new DSError(`The constructor of '${node.name}' cannot declare a return type`);
 
         // `Name(...)` constructs an object, also from inside the class itself. Generic classes go through findFunction
@@ -655,17 +690,34 @@ export class Walker {
         this.currentClass = cls;
         this.constructorConsts = new Set();
         this.scope.enter(ScopeType.Class);
+        const classScope = this.scope.findParentScope(ScopeType.Class)!;
+        if (parent) {
+            Object.assign(classScope.variables, parent.fieldScope!.variables);
+            if (parent.fieldScope!.cnames) classScope.cnames = new Map(parent.fieldScope!.cnames);
+            for (const [name, method] of Object.entries(parent.methods)) {
+                if (name === "constructor") continue;
+                cls.methods[name] = { ...method, receiver };
+                this.scope.function_mark(name, cls.methods[name]);
+            }
+            // `super(...)` runs the parent's constructor
+            if (parentCtor) this.scope.function_mark("super", { ...parentCtor, name: `${parent.name}::constructor`, receiver: "this", displayName: "super" });
+        }
 
         let members = "";
         // fields come first: their initializers cannot call methods, the object does not exist yet
         for (const field of node.fields) {
             members += this.visitField(field);
+            if (parent && Object.hasOwn(parent.methods, field.name)) throw new DSError(`'${field.name}' is already declared in class '${sourceName(parent.name)}'`);
         }
 
-        const used = new Set<string>([node.name, ...node.fields.map(f => f.name)]);
+        const used = new Set<string>([node.name, ...Object.keys(classScope.variables)]);
         for (const sig of signatures) {
             if (used.has(sig.name)) throw new DSError(`'${sig.name}' is already declared in class '${node.name}'`);
             used.add(sig.name);
+            const overridden = sig.name !== "constructor" && parent && Object.hasOwn(parent.methods, sig.name) ? parent.methods[sig.name] : undefined;
+            if (overridden && StringifyType({ kind: "function", type: overridden }) !== StringifyType({ kind: "function", type: sig })) {
+                throw new DSError(`'${sig.name}' in class '${node.name}' must take and return the same types as in '${sourceName(parent!.name)}'`);
+            }
             cls.methods[sig.name] = sig;
             this.scope.function_mark(sig.name, sig);
         }
@@ -675,15 +727,19 @@ export class Walker {
                 throw new DSError(`const field '${name}' has no value, give it one or set it in the constructor`);
             }
         }
+        if (parentCtor && ownCtor && !/"type":"FunctionCall","name":"super"/.test(ctorBody)) {
+            throw new DSError(`The constructor of '${node.name}' must call super(...), the constructor of '${sourceName(parent!.name)}'`);
+        }
         node.methods.forEach((method, i) => {
             this.inExposed = !!method.exposed;
-            members += this.functionCode(signatures[i], method, Generator.Functions.method(signatures[i]));
+            members += this.functionCode(signatures[i], method, Generator.Functions.method(signatures[i], (!!parent || !!cls.hasChildren) && method.name !== "constructor"));
             this.inExposed = false;
         });
 
+        cls.fieldScope = { variables: { ...classScope.variables }, cnames: classScope.cnames };
         this.scope.exit();
         this.currentClass = undefined;
-        return TypeString(NONE, Generator.Types.createClass(node.name, members, ctor, cls.typeParams), true);
+        return TypeString(NONE, Generator.Types.createClass(node.name, members, ctor, cls.typeParams, parent?.name), true);
     }
 
     // A field is declared like a local, but a C++ member needs its type spelled out
@@ -697,7 +753,7 @@ export class Walker {
         // the constructor assigns it once, Daisy keeps it const everywhere else
         if (setByConstructor) code = code.replace(/^const /, "");
         // A `let` field races through any exposed write (an exposed get only through a method's write, which warns already)
-        const writes = node.exposes?.some(e => e.op !== 'get');
+        const writes = node.exposes?.some(e => !EXPOSE_OPS[e.op]?.read);
         const fieldLocal = !this.currentClass?.local && localClassIn(this.scope.variable_find(node.name));
         if (fieldLocal) throw new DSError(`Field '${node.name}' holds ${fieldLocal}, so class '${sourceName(this.currentClass!.name)}' must be local too`);
         if (node.exposes && node.kind === 'let' && writes && !this.currentClass?.local && node.varType?.wrapType !== 'shared') {
@@ -708,12 +764,73 @@ export class Walker {
         return code.replace(/^(const )?auto /, `$1${cppType} `);
     }
 
+    private callObjectMethod(method: DTypes.Function, name: string, args: DTypes.TypedValue[]): DTypes.TypedValue {
+        args = orderArgs(args, method, name);
+        const required = DTypes.minParams(method);
+        if (args.length < required || args.length > method.params.length) {
+            throw new DSError(`Method '${name}' expects ${required === method.params.length ? required : `${required}-${method.params.length}`} arguments, got ${args.length}`);
+        }
+        const given = method.params.map((_, i) => !!args[i]);
+        args = fillOptional(args, method.params);
+        CheckArgumentTypes(args, method.params, name);
+        this.argHints(method, given, false);
+        return markLocalResult(Generator.Functions.call(method, args), method, args);
+    }
+
+    // `x.compareSet(expected, new) -> Bool` and `x.setIfChanged(new) -> Bool` on a shared x: one step, lock-free on a shared number
+    private compareSet(object: DTypes.TypedValue, method: string, args: DTypes.TypedValue[]): DTypes.TypedValue {
+        if (object.type.wrapType !== "shared") throw new DSError(`'${method}' works on shared values only, '${StringifyType(object.type)}' is not shared`);
+        if (object.locked) throw new DSError(`'${method}' is not needed inside 'lock(...)': compare and assign directly`);
+        const wanted = method === "compareSet" ? 2 : 1;
+        if (args.length !== wanted) throw new DSError(`'${method}' takes ${wanted === 2 ? "2 arguments (expected, new)" : "1 argument (new)"}, got ${args.length}`);
+        const { wrapType, ...valueType } = object.type;
+        checkComparable(valueType, "==");
+        const values = args.map((a, i) => {
+            const v = Widen(a, valueType);
+            if (!CompareTypes(v.type, valueType)) throw new DSError(`Argument ${i + 1} of '${method}': expected ${StringifyType(valueType)}, got ${StringifyType(a.type)}`);
+            return Unwrap(v);
+        });
+        return TypeString(DTypes.resolve("Bool"), `${object.name}->${method}(${values.join(", ")})`);
+    }
+
+    // private methods are callable on any object of the class being compiled, its parents or its children
+    private inClassFamily(cls: DTypes.Class): boolean {
+        const descends = (c: DTypes.Class | undefined, from: DTypes.Class) => { for (; c; c = c.parent) if (c.name === from.name) return true; return false; };
+        const current = this.currentClass;
+        return !!current && (descends(current, cls) || descends(cls, current));
+    }
+
+    // `return this`: the object's own handle, as the class (not its root parent)
+    private selfValue(): DTypes.TypedValue {
+        const cls = this.currentClass;
+        if (!cls || !this.scope.findParentScope(ScopeType.Function)) throw new DSError(`'this' alone can only be used inside a method, as the object itself`);
+        if (cls.typeParams) throw new DSError(`'this' alone cannot be used in a generic class yet, use this.name`);
+        this.fieldUses++; // a lambda using it must capture the object
+        const handle = cls.parent ? `std::static_pointer_cast<${cls.name}>(this->shared_from_this())` : "this->shared_from_this()";
+        return TypeString({ kind: "class", type: cls }, handle);
+    }
+
+    // a variable named super wins
+    private isSuper(node: ast.Expression): boolean {
+        return node.type === 'Identifier' && node.name === 'super' && !node.self && !this.scope.variable_exists('super');
+    }
+
+    // `super.m(...)`: the parent's m, also when this class overrides it.
+    // Called on the object's shared_ptr, so `spawn super.m()` keeps the object alive
+    private superMethod(name: string): DTypes.Function {
+        const parent = this.currentClass?.parent;
+        if (!parent) throw new DSError(`'super' can only be used in a class that extends another`);
+        if (name === "constructor") throw new DSError(`Call the parent's constructor with super(...)`);
+        if (!Object.hasOwn(parent.methods, name)) throw new DSError(`Class '${sourceName(parent.name)}' has no method '${name}'`);
+        return { ...parent.methods[name], name: `${parent.name}::${name}`, receiver: `std::static_pointer_cast<${this.currentClass!.name}>(this->shared_from_this())` };
+    }
+
     // A method called from outside the class, on `object`
     private classMethod(object: DTypes.TypedValue, name: string): DTypes.Function {
         const cls = (object.type as Extract<DTypes.Type, { kind: "class" }>).type;
         const method = Object.hasOwn(cls.methods, name) ? cls.methods[name] : undefined;
         if (!method) throw new DSError(`Method '${name}' not found on class '${cls.name}'`);
-        if (name.startsWith("__")) throw new DSError(`Method '${name}' of class '${cls.name}' is private`);
+        if (name.startsWith("__") && !this.inClassFamily(cls)) throw new DSError(`Method '${name}' of class '${cls.name}' is private`);
         if (name === "constructor") throw new DSError(`The constructor cannot be called directly, use ${cls.name}(...)`);
         return { ...DTypes.bindMethod(object.type, method), receiver: object.name };
     }
@@ -782,11 +899,12 @@ export class Walker {
             props[x.name] = x.fieldType;
         });
 
-        const newType: DTypes.Type = { kind: "struct", type: { name: node.name, properties: props } };
+        // `declare type`: C++ defines it, and it is a plain value, copied on assignment like a number
+        const newType: DTypes.Type = { kind: "struct", type: { name: node.name, properties: props }, ...(node.cppName && { pureCppClass: true }) };
 
         // a generic type is only ever named with arguments, which the parser resolves
         if (!node.typeParams) DTypes.declare(node.name, newType);
-        this.globalCode += Generator.Types.createStruct(newType.type, node.typeParams);
+        this.globalCode += node.cppName ? Generator.Types.declareStruct(node.name, node.cppName) : Generator.Types.createStruct(newType.type, node.typeParams);
 
         return noneValue();
     }
@@ -1089,8 +1207,8 @@ export class Walker {
             this.noteRead(name, node.name, type);
             return { name, type };
         }
-        // `this` is still an ordinary name, as in `def f(Int this)`; alone and undeclared it is a mistake
-        if (node.name === cppName("this") && !this.scope.variable_exists(node.name)) throw new DSError(`'this' must be followed by a field or method, like this.name`);
+        // `this` is still an ordinary name, as in `def f(Int this)`; alone and undeclared it is the object, inside a method
+        if (node.name === cppName("this") && !this.scope.variable_exists(node.name)) return this.selfValue();
         const type = this.scope.variable_find(node.name);
         if (this.scope.variable_isField(node.name)) this.fieldUses++;
         const deferred = this.scope.findParentScope(ScopeType.Function) || this.scope.findParentScope(ScopeType.Lambda);
@@ -1123,7 +1241,11 @@ export class Walker {
         if (isThreadField(node.object, 'parent')) return this.callFunction(this.parentMethod(node.method), this.visitArgs(node.args));
         if (isThreadField(node.object, 'children')) return this.callFunction(childrenMethod(node.method), this.visitArgs(node.args));
 
+        if (this.isSuper(node.object)) {
+            return this.callObjectMethod(this.superMethod(node.method), node.method, this.visitArgs(node.args));
+        }
         const object = this.visit(node.object);
+        if ((node.method === "compareSet" || node.method === "setIfChanged") && !DTypes.isUserClass(object.type)) return this.compareSet(object, node.method, this.visitArgs(node.args));
         // these callbacks run before the call returns, so their lambda may capture by reference
         const immediate = DTypes.isList(object.type) && ["map", "filter", "forEach", "reduce", "sort"].includes(node.method);
         let args = this.visitArgs(node.args, immediate);
@@ -1136,19 +1258,7 @@ export class Walker {
             if (DTypes.isFuture(args[0].type)) CompareTypes(args[0].type, object.type.type.itemType); // throws for a List<String>
         }
 
-        if (DTypes.isUserClass(object.type)) {
-            const method = this.classMethod(object, node.method);
-            args = orderArgs(args, method, node.method);
-            const required = DTypes.minParams(method);
-            if (args.length < required || args.length > method.params.length) {
-                throw new DSError(`Method '${node.method}' expects ${required === method.params.length ? required : `${required}-${method.params.length}`} arguments, got ${args.length}`);
-            }
-            const given = method.params.map((_, i) => !!args[i]);
-            args = fillOptional(args, method.params);
-            CheckArgumentTypes(args, method.params, node.method);
-            this.argHints(method, given, false);
-            return markLocalResult(Generator.Functions.call(method, args), method, args);
-        }
+        if (DTypes.isUserClass(object.type)) return this.callObjectMethod(this.classMethod(object, node.method), node.method, args);
 
         if (!DTypes.isClass(object.type)) {
             if (DTypes.isPrimitive(object.type) || DTypes.isList(object.type)) {
@@ -1267,8 +1377,22 @@ export class Walker {
             }
             // relative to the file that includes it, like `import`, not to where bud was started
             const src = path.resolve(path.dirname(session.inputFileStack.getActive()), unescapeString((node.args[0] as ast.StringLiteral).value));
+            // a .metal file is GPU code, for `bud --metal` only (see generator/metal.ts)
+            if (src.endsWith('.metal')) return noneValue();
             this.localIncludes.push({ src, basename: path.basename(src) });
             this.includeCode += `#include "${src}"\n`;
+            return noneValue();
+        }
+        else if (node.name == 'cppFlags' || node.name == 'cppFlagsFrom') {
+            if (!node.args.length || node.args.some(a => a.type != 'StringLiteral')) {
+                throw new DSError(`${node.name}() expects string literal arguments`);
+            }
+            const args = node.args.map(a => unescapeString((a as ast.StringLiteral).value));
+            // ./ and ../ are files next to this .bud, like cppInclude (a .mm or .cpp to build in, say)
+            const dir = path.dirname(session.inputFileStack.getActive());
+            const resolved = args.map(a => /^\.\.?\//.test(a) ? path.resolve(dir, a) : a);
+            if (node.name == 'cppFlags') this.cppFlags.push(...resolved);
+            else this.cppFlagCommands.push(resolved);
             return noneValue();
         }
         else if (node.name == 'cpp') {
@@ -1283,10 +1407,10 @@ export class Walker {
             const s = unescapeString((node.args[0] as ast.StringLiteral).value) + "\n";
             if (this.scope.inGlobalScope()) {
                 this.includeCode += s;
-            } else {
-                this.executableCode += s;
+                return noneValue();
             }
-            return noneValue();
+            // in a function or block: the code goes where the call is
+            return TypeString(NONE, s);
         }
         else if (node.name == 'cppCall') {
             if (node.args.length < 2) {
@@ -1504,6 +1628,7 @@ export class Walker {
         const right = operand(node.right);
         checkOptionalOperands(left.type, node.op, right.type);
         if (this.checking) checkOperands(left.type, node.op, right.type);
+        checkComparable(left.type, node.op);
         return Generator.Expressions.binaryOp(left, node.op, right);
     }
 
@@ -1528,6 +1653,10 @@ export class Walker {
 
         if (node.type === 'MethodCall' && isThreadField(node.object, 'parent')) {
             return { func: this.parentMethod(node.method), args: this.visitArgs(node.args) };
+        }
+
+        if (node.type === 'MethodCall' && this.isSuper(node.object)) {
+            return { func: this.superMethod(node.method), args: this.visitArgs(node.args) };
         }
 
         if (node.type === 'MethodCall') {
@@ -1701,18 +1830,21 @@ export class Walker {
         const target = itemType ?? entries.find(x => DTypes.isFloat(x.type))?.type;
         if (target) entries = entries.map(x => Widen(x, target));
 
+        // objects are built as the declared class, or the nearest parent all of them share: [Dog(), Cat()] is a List<Animal>
+        let asClass: DTypes.Type | undefined = itemType && DTypes.isUserClass(itemType) ? { ...itemType, wrapType: undefined } : undefined;
         if (itemType) {
             const bad = entries.find(x => !CompareTypes(x.type, itemType));
             if (bad) throw new DSError(`expected ${StringifyType(itemType)}, found ${StringifyType(bad.type)} in list literal`);
         } else {
-            const referenceType = entries[0].type;
+            asClass = sharedParent(entries.map(x => x.type));
+            const referenceType = asClass ?? entries[0].type;
             const foundDifferent = entries.findIndex(x => !CompareTypes(x.type, referenceType));
             if (foundDifferent != -1) {
                 throw new DSError(`Entry number [${foundDifferent}] is of type "${StringifyType(entries[foundDifferent].type)}" but expected a "${StringifyType(referenceType)}"`);
             }
         }
 
-        return Generator.Expressions.arrayLiteral(entries);
+        return Generator.Expressions.arrayLiteral(entries, asClass);
     }
 
     visitGenList(node: ast.GenList): DTypes.TypedValue {
@@ -1849,6 +1981,8 @@ export class Walker {
             this.executableCode += `${ns}::_daisyInit();\n`;
             this.includeCode += walker.includeCode;
             this.localIncludes.push(...walker.localIncludes);
+            this.cppFlags.push(...walker.cppFlags);
+            this.cppFlagCommands.push(...walker.cppFlagCommands);
         }
 
         const methods: DTypes.MarkedFunctions = {};

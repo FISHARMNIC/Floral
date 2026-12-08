@@ -1,6 +1,6 @@
 // generic classes, including a variadic type parameter
 
-// lib/Pool.bud taking jobs with tryPopFront and destroy() waiting for the workers
+// lib/pool.bud taking jobs with tryPopFront and destroy() waiting for the workers
 class Pool<ReturnType,...ArgumentType>:
 
     shared List<Function<ReturnType,...ArgumentType>> jobQueue = []

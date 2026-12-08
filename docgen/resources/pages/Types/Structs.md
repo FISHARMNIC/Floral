@@ -37,6 +37,15 @@ alice.age = 31
 print(alice)   // Person {name: "Alice", age: 31}
 ```
 
+## Comparing
+
+`==` and `!=` compare every field: nested structs, lists and `T?` fields by their contents, class objects by whether they are the same object. A shared struct is read under its lock. A struct holding a `Function` cannot be compared. `<` and the other orderings do not work on structs.
+
+```
+let a = Person {name: "Alice", age: 31}
+print(a == alice)   // true, the same fields
+```
+
 ## Shared structs
 
 Declare with `shared` to make the whole struct shared across threads.

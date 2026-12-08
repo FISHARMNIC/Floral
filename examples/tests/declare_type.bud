@@ -1,0 +1,23 @@
+// declare type: a struct C++ defines, used with its fields like a Floral struct but copied like a number:
+// changing b leaves a alone, and the literal's fields go in declared order whatever order they are written in
+cpp("struct Pair2 { double x, y; };")
+declare type Pair = {Float x, Float y} = "Pair2"
+
+def add(const Pair a, const Pair b) -> Pair:
+    return Pair{y: a.y + b.y, x: a.x + b.x}
+
+let a = Pair{x: 1.0, y: 2.0}
+let b = a
+b.x = 5.0
+const c = add(a, b)
+print(a.x)
+print(c.x)
+print(c.y)
+
+/*
+@@@EXPECTS@@@
+1
+6
+4
+@@@END@@@
+*/

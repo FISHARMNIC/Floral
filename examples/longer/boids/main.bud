@@ -1,7 +1,7 @@
 /*
 Boids (flocking) in Floral!
 
-Requires SDL2. Run with the script in run.bconfig, you may have to change the SDL2 paths
+Requires SDL2 (sdl2-config on PATH). run.bconfig runs it with -O3
 
 Controls:
     Hold left click  = attract the flock
@@ -12,7 +12,7 @@ Controls:
     Esc              = quit
 */
 
-import "lib" as sdl
+import <sdl> as sdl
 
 const num_boids = 4000
 const num_workers = 8
@@ -172,7 +172,7 @@ def worker(unsafe List<Flock> flocks, unsafe Grid g, Int from, Int to):
 
 // draw each boid as a short tail, colored by where it is heading
 def draw(unsafe Flock f):
-    sdl.clear()
+    sdl.clear(sdl.Color{red: 12, green: 14, blue: 24})
     repeat(let i = 0, num_boids):
         const x = f.x[i]
         const y = f.y[i]
@@ -184,7 +184,7 @@ def draw(unsafe Flock f):
 
 // main
 scatter(flocks[0])
-sdl.setup("Floral Boids", width, height)
+sdl.window("Floral Boids", width, height, 0, 0, true)
 
 let List<Handler<None>> workers = []
 repeat(let w = 0, num_workers):

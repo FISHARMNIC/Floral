@@ -4,16 +4,19 @@
 // glue/ holds the little Metal there is no Floral for: texture reads and the entry points that call in here.
 import "vec" as v
 import "hall" as h
+// textures and Hit: prelude.metal on the GPU, prelude.hpp when this runs on the CPU (cpu_only/)
 cppInclude("glue/prelude.metal")
+cppInclude("glue/prelude.hpp")
 
 // red channel of a texture at (u, w), with filtering
-declare def sampleRed(cppType("metal::texture2d<float>") texture, Float u, Float w) -> Float = "sample_red"
+declare def sampleRed(cppType("Texture") texture, Float u, Float w) -> Float = "sample_red"
 
 // filled in from the uniforms by the entry points
-type Scene = {v.Vec eye, v.Vec forward, v.Vec right, v.Vec up, Float tan_x, Float tan_y, v.Vec sun, Float time, Float cell}
+export type Scene = {v.Vec eye, v.Vec forward, v.Vec right, v.Vec up, Float tan_x, Float tan_y, v.Vec sun, Float time, Float cell}
 
-// where a ray leaves the hall: how far, and which surface (see the numbers below)
-type Hit = {Float t, Int surface}
+// where a ray leaves the hall: how far, and which surface (see the numbers below). A plain C++ value, defined in
+// glue/prelude.hpp and prelude.metal: exitHall makes one per ray, too many for a heap allocation each
+declare type Hit = {Float t, Int surface} = "Hit"
 
 const Int FLOOR = 0
 const Int LEFT = 1
@@ -84,10 +87,10 @@ def isAlcove(Int surface, const v.Vec p) -> Bool:
 
 // --- water ---
 
-def heightAt(cppType("metal::texture2d<float>") heights, Float x, Float z) -> Float:
+def heightAt(cppType("Texture") heights, Float x, Float z) -> Float:
     return sampleRed(heights, (x + h.half_width) / (2.0 * h.half_width), (z - h.far_z) / (h.near_z - h.far_z))
 
-def waterNormal(cppType("metal::texture2d<float>") heights, Float x, Float z, Float cell) -> v.Vec:
+def waterNormal(cppType("Texture") heights, Float x, Float z, Float cell) -> v.Vec:
     const left = heightAt(heights, x - cell, z)
     const right = heightAt(heights, x + cell, z)
     const back = heightAt(heights, x, z - cell)
@@ -248,11 +251,11 @@ def flatRay(const Scene scene) -> v.Vec:
 def surfaceSpot(const v.Vec p, const v.Vec fr) -> v.Vec:
     return v.vec(p.x - fr.x * (p.y / fr.y), 0.0, p.z - fr.z * (p.y / fr.y))
 
-def causticAt(cppType("metal::texture2d<float>") caustics, const v.Vec spot) -> Float:
+def causticAt(cppType("Texture") caustics, const v.Vec spot) -> Float:
     return sampleRed(caustics, (spot.x + h.half_width) / (2.0 * h.half_width), (spot.z - h.far_z) / (h.near_z - h.far_z))
 
 // a point under the water: tiles lit by the caustics, where a window lets the sun into the water above them
-def underwaterColor(const v.Vec p, Int surface, const Scene scene, cppType("metal::texture2d<float>") caustics) -> v.Vec:
+def underwaterColor(const v.Vec p, Int surface, const Scene scene, cppType("Texture") caustics) -> v.Vec:
     const n = normalOf(surface, p)
     const fr = flatRay(scene)
     const spot = surfaceSpot(p, fr)
@@ -271,7 +274,7 @@ def throughWater(const v.Vec color, Float distance) -> v.Vec:
 
 // --- the water surface ---
 
-def waterColor(const v.Vec p, const v.Vec d, const Scene scene, cppType("metal::texture2d<float>") heights, cppType("metal::texture2d<float>") caustics) -> v.Vec:
+def waterColor(const v.Vec p, const v.Vec d, const Scene scene, cppType("Texture") heights, cppType("Texture") caustics) -> v.Vec:
     const n = waterNormal(heights, p.x, p.z, scene.cell)
     const facing = 1.0 - math.max(-v.dot(n, d), 0.0)
     const fresnel = 0.04 + 0.96 * facing * facing * facing * facing * facing
@@ -312,7 +315,7 @@ def sunbeams(const v.Vec eye, const v.Vec d, Float distance, Float px, Float py,
     return lit * reach / steps.toFloat() * 0.09
 
 // sx, sy: the pixel's place on the screen, -1 to 1; px, py: the same in pixels
-def pixel(Float sx, Float sy, Float px, Float py, const Scene scene, cppType("metal::texture2d<float>") heights, cppType("metal::texture2d<float>") caustics) -> v.Vec:
+export def pixel(Float sx, Float sy, Float px, Float py, const Scene scene, cppType("Texture") heights, cppType("Texture") caustics) -> v.Vec:
     const d = v.normalize(v.add(scene.forward, v.add(v.scale(scene.right, sx * scene.tan_x), v.scale(scene.up, sy * scene.tan_y))))
     const hit = exitHall(scene.eye, d)
     let distance = hit.t
@@ -329,7 +332,7 @@ def pixel(Float sx, Float sy, Float px, Float py, const Scene scene, cppType("me
 
 // --- caustics: each vertex of the water grid is drawn where its sunlight lands, as a surface spot like the ones above ---
 
-def causticSpot(const v.Vec p, const Scene scene, cppType("metal::texture2d<float>") heights) -> v.Vec:
+def causticSpot(const v.Vec p, const Scene scene, cppType("Texture") heights) -> v.Vec:
     const ray = v.refract(v.scale(scene.sun, -1.0), waterNormal(heights, p.x, p.z, scene.cell), ior)
     const o = v.vec(p.x, heightAt(heights, p.x, p.z), p.z)
     return surfaceSpot(v.add(o, v.scale(ray, exitHall(o, ray).t)), flatRay(scene))

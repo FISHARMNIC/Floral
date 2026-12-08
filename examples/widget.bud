@@ -1,0 +1,25 @@
+import <widget> as widget
+
+let WINDOW_WIDTH  = 400
+let WINDOW_HEIGHT = 300
+
+// before any widget: they draw as soon as they get a size
+widget.window("Widgets", WINDOW_WIDTH, WINDOW_HEIGHT)
+
+let view = widget.Widget(widget.WidgetInfo{
+    width: WINDOW_WIDTH,
+    height: WINDOW_HEIGHT,
+    x: 0,
+    y: 0
+})
+
+view.append(
+    widget.HStack().appendMultiple([
+        widget.Button("hi"),
+        widget.Button("hello")
+    ])
+)
+
+while(widget.frame()):
+    sleep_ms(16)
+widget.stop()

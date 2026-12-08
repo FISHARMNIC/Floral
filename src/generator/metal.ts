@@ -1,7 +1,8 @@
 // `bud --metal`: turns a file of GPU functions into Metal Shading Language, for shaders written in Floral.
 // The file is type checked like any other first; this only prints it again in Metal's C++ dialect.
 // GPU code has no lists, strings, threads or shared values: what is allowed is listed in `statement` and `expression`.
-// Floats are 32 bit on the GPU (Metal has no double). `cppInclude` pastes a .metal file in place, for the entry points.
+// Floats are 32 bit on the GPU (Metal has no double). `cppInclude` pastes a .metal file in place, for the entry points;
+// other files are left to the normal C++ build, which in turn skips .metal ones, so one file can run on either side.
 
 import fs from 'fs';
 import path from 'path';
@@ -26,11 +27,25 @@ export class MetalEmitter {
     program(program: ast.Program, namespace = '', file = this.file): string {
         const aliases = new Map<string, string>(); // import alias -> C++ namespace
         const saved = this.file;
+        const savedHoisted = this.hoisted;
         this.file = file;
+        // a module's includes go before its namespace, like the C++ build's, so what they define is global
+        this.hoisted = namespace ? [] : null;
+        const savedOwn = this.own;
+        // a module's own functions are called by their full name: a Vec that is Metal's float3 would otherwise also
+        // find Metal's dot, length, normalize... (argument dependent lookup) and the call would be ambiguous
+        this.own = namespace ? new Map(program.statements.map(s => s.type === 'ExportDeclaration' ? s.declaration : s)
+            .filter((s): s is ast.FunctionDef => s.type === 'FunctionDef').map(f => [f.name, `${namespace}::${f.name}`])) : new Map();
         const out = program.statements.map(s => this.topLevel(s, aliases)).join('');
+        const includes = this.hoisted?.join('') ?? '';
         this.file = saved;
-        return namespace ? `namespace ${namespace} {\n${out}}\n` : out;
+        this.hoisted = savedHoisted;
+        this.own = savedOwn;
+        return namespace ? `${includes}namespace ${namespace} {\n${out}}\n` : out;
     }
+
+    private hoisted: string[] | null = null;
+    private own = new Map<string, string>();
 
     private fail(node: { line?: number }, message: string): never {
         throw new DSError(message, node.line);
@@ -54,6 +69,7 @@ export class MetalEmitter {
             case 'TypeDef': {
                 if (s.typeParams?.length) this.fail(s, 'GPU code cannot use generic types');
                 this.fields.set(s.name, s.fields.map(f => f.name));
+                if (s.cppName) return s.cppName === local(s.name) && !s.name.includes('::') ? '' : `using ${local(s.name)} = ${s.cppName};\n`;
                 return `struct ${local(s.name)} {\n${s.fields.map(f => `    ${this.type(f.fieldType, s)} ${f.name};\n`).join('')}};\n`;
             }
             case 'DeclareStatement':
@@ -66,11 +82,17 @@ export class MetalEmitter {
                 if (s.kind !== 'const' || !s.value) this.fail(s, 'GPU code can only have `const` values outside functions');
                 return `constant ${s.varType ? this.type(s.varType, s) : 'auto'} ${s.name} = ${this.expression(s.value)};\n`;
             case 'ExpressionStatement':
+                // build flags are for the C++ side only
+                if (s.expression.type === 'FunctionCall' && ['cppFlags', 'cppFlagsFrom'].includes(s.expression.name)) return '';
                 if (s.expression.type === 'FunctionCall' && s.expression.name === 'cppInclude') {
                     const arg = s.expression.args[0] as ast.StringLiteral;
                     const src = path.resolve(path.dirname(this.file), arg.value);
+                    // each side takes its own: .metal files here, the rest in the normal C++ build
+                    if (!src.endsWith('.metal')) return '';
                     if (!fs.existsSync(src)) this.fail(s, `cppInclude: no file "${src}"`);
-                    return `// ${path.basename(src)}\n${fs.readFileSync(src, 'utf8')}\n`;
+                    const text = `// ${path.basename(src)}\n${fs.readFileSync(src, 'utf8')}\n`;
+                    if (this.hoisted) { this.hoisted.push(text); return ''; }
+                    return text;
                 }
         }
         this.fail(s, `GPU code can only have functions, types, \`const\` values, imports, \`declare\` and \`cppInclude\` outside functions`);
@@ -150,7 +172,7 @@ export class MetalEmitter {
             case 'AssignmentExpr': return `${this.expression(e.target)} = ${this.expression(e.value)}`;
             case 'FunctionCall':
                 if (e.instance) this.fail(e, 'GPU code cannot use generic types');
-                return `${this.declared.get(e.name) ?? e.name}(${this.args(e.args)})`;
+                return `${this.declared.get(e.name) ?? this.own.get(e.name) ?? e.name}(${this.args(e.args)})`;
             case 'MethodCall': {
                 const object = e.object.type === 'Identifier' ? e.object.name : undefined;
                 if (object === 'math') {

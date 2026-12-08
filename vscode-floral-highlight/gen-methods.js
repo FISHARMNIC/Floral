@@ -40,4 +40,6 @@ function signature(group, f) {
 
 const out = Object.fromEntries(Object.entries(groups).map(([group, methods]) => [group,
     Object.values(methods).filter(f => !f.name.startsWith('_') && !HIDDEN.includes(f.name)).map(f => signature(group, f))]));
+// the operations `exposes(...)` takes, with the types each fits and its signature (T: the field's type, Item: a list's item)
+out.exposes = require(path.join(dist, 'parser', 'cstPrinter.js')).EXPOSE_OPS;
 fs.writeFileSync(path.join(__dirname, 'methods.json'), JSON.stringify(out, null, 2) + '\n');

@@ -13,7 +13,7 @@ each one round of messages to every worker:
 No two threads ever write the same memory at the same time, so the lists are `unsafe` and need no lock.
 Every bounce off a wall also updates one shared Int from all threads at once (lock-free).
 
-Requires SDL2, see run.bconfig
+Requires SDL2 (sdl2-config on PATH). run.bconfig runs it with -O3
 
 Controls:
     Mouse button = pull particles toward the mouse
@@ -23,7 +23,7 @@ Controls:
     Esc          = quit
 */
 
-import "lib" as sdl
+import <sdl> as sdl
 
 const width = 640
 const height = 480
@@ -303,7 +303,7 @@ let List<Handler<None>> team
 repeat(let i = 0, num_workers):
     team.push(spawn worker(i))
 
-sdl.setup(width, height)
+sdl.window("Particles", width, height, width, height, true)
 restart()
 
 let running = true
@@ -325,14 +325,14 @@ while(running):
         key = sdl.key()
     mouse_x = sdl.mouseX()
     mouse_y = sdl.mouseY()
-    pulling = sdl.mouseDown()
+    pulling = sdl.mouseHeld()
 
     sort_into_grid()
     phase(team, "collide")
     phase(team, "move")
     phase(team, "gather")
     phase(team, "draw")
-    sdl.render(screen, width)
+    sdl.show(screen, width)
 
     frames = frames + 1
     if(frames == 120):
