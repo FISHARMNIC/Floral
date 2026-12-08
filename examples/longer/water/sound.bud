@@ -1,0 +1,178 @@
+// The sound, made here sample by sample: drips, wading, the room's hum, and a long reverb for a big tiled hall.
+// main.bud says where you are and what happens; play() makes the next stretch of samples and queues them.
+// Everything runs on the main thread: a frame needs about 800 samples, a small job next to the water.
+
+import "lib" as gpu
+
+export const rate = 48000
+const two_pi = 6.283185307
+// everything at once is turned up or down by this
+const volume = 0.4
+
+// --- the reverb (Freeverb's design): 8 feedback delays per ear ring on and add up, then 4 allpass delays smear them ---
+// The lengths share no common steps, so the echoes never line up; the right ear's are a little longer, which makes it wide
+
+const comb_sizes = [1215, 1293, 1390, 1476, 1548, 1623, 1695, 1760]
+const allpass_sizes = [605, 480, 371, 245]
+const spread = 25
+const comb_stride = 1800
+const allpass_stride = 700
+// how long the hall rings (closer to 1 is longer) and how fast the highs die out in it (hard tile keeps them)
+const feedback = 0.93
+const damping = 0.12
+
+unsafe comb_buffer = genlist<Float>(16 * comb_stride)
+unsafe comb_at = genlist<Int>(16)
+unsafe comb_low = genlist<Float>(16)
+unsafe allpass_buffer = genlist<Float>(8 * allpass_stride)
+unsafe allpass_at = genlist<Int>(8)
+
+// one ear's reverb for one sample: ear 0 is left, 1 right
+def reverb(Float input, Int ear) -> Float:
+    let out = 0.0
+    repeat(let c = 0, 8):
+        const k = ear * 8 + c
+        const i = k * comb_stride + comb_at[k]
+        const echo = comb_buffer[i]
+        comb_low[k] = echo * (1.0 - damping) + comb_low[k] * damping
+        comb_buffer[i] = input + comb_low[k] * feedback
+        comb_at[k] = (comb_at[k] + 1) % (comb_sizes[c] + ear * spread)
+        out = out + echo
+    repeat(let a = 0, 4):
+        const k = ear * 4 + a
+        const i = k * allpass_stride + allpass_at[k]
+        const delayed = allpass_buffer[i]
+        allpass_buffer[i] = out + delayed * 0.5
+        allpass_at[k] = (allpass_at[k] + 1) % (allpass_sizes[a] + ear * spread)
+        out = delayed - out
+    return out
+
+// --- bubbles: a drop hitting water traps a bubble that rings as a short tone, rising in pitch as it fades ---
+
+const voices = 32
+unsafe age = genlist<Float>(voices)    // seconds since it started; negative while it waits to start
+unsafe pitch = genlist<Float>(voices)  // Hz at the start
+unsafe rise = genlist<Float>(voices)   // how fast the pitch climbs
+unsafe decay = genlist<Float>(voices)  // seconds to fade to a third; 0 marks a free voice
+unsafe phase = genlist<Float>(voices)
+unsafe left = genlist<Float>(voices)   // gain in each ear
+unsafe right = genlist<Float>(voices)
+unsafe wet = genlist<Float>(voices)    // how much goes to the reverb
+
+
+// everything else the sound remembers between samples: where you are and which way is your right, along the floor;
+// the fading rush of water from a splash; the step you are on; the filters' last values
+type State = {Float ear_x, Float ear_z, Float right_x, Float right_z, Float rush, Float rush_low, Float rush_lower, Float steps, Float rumble, Float lap_low, Float seconds}
+unsafe state = State{ear_x: 0.0, ear_z: 0.0, right_x: 1.0, right_z: 0.0, rush: 0.0, rush_low: 0.0, rush_lower: 0.0, steps: 0.0, rumble: 0.0, lap_low: 0.0, seconds: 0.0}
+
+export def listen(Float x, Float z, Float rx, Float rz):
+    state.ear_x = x
+    state.ear_z = z
+    state.right_x = rx
+    state.right_z = rz
+
+def between(Float low, Float high) -> Float:
+    return low + math.random() * (high - low)
+
+// a bubble at (x, z) on the water, `delay` seconds from now
+def bubble(Float x, Float z, Float start_pitch, Float climb, Float fade, Float gain, Float delay):
+    repeat(let i = 0, voices):
+        if(decay[i] <= 0.0):
+            const dx = x - state.ear_x
+            const dz = z - state.ear_z
+            const distance = math.sqrt(dx * dx + dz * dz)
+            // -1 is all left, 1 all right; equal power between them
+            const pan = math.min(math.max((dx * state.right_x + dz * state.right_z) / math.max(distance, 0.3), -1.0), 1.0)
+            const angle = (pan + 1.0) * math.pi() / 4.0
+            // far ones are quieter, but not in the reverb: far away, you mostly hear the hall
+            const dry = gain / (1.0 + distance * 0.7)
+            age[i] = -delay
+            pitch[i] = start_pitch
+            rise[i] = climb
+            decay[i] = fade
+            phase[i] = 0.0
+            left[i] = math.cos(angle) * dry
+            right[i] = math.sin(angle) * dry
+            wet[i] = gain * 0.6
+            return
+
+// a drop from the ceiling
+export def drip(Float x, Float z):
+    bubble(x, z, between(300.0, 700.0), between(4.0, 12.0), between(0.03, 0.07), 0.15, 0.0)
+
+// a hand slapping the water: a rush of water and a handful of bubbles of all sizes
+export def splash(Float x, Float z):
+    state.rush = 0.35
+    bubble(x, z, between(70.0, 110.0), between(-5.0, -3.0), between(0.1, 0.15), 0.5, 0.0)
+    repeat(let i = 0, 4):
+        bubble(x + between(-0.15, 0.15), z + between(-0.15, 0.15), between(90.0, 260.0), between(2.0, 6.0), between(0.06, 0.12), 0.15, between(0.02, 0.2))
+
+// --- wading, and the hall's own sound ---
+
+// A leg pushing through the water: no hiss, just the water's weight. Two slow low gloops that fall in pitch as the
+// water swells around the leg and closes back in, and a bubble or two after. `strength` is 0 to 1
+def splosh(Float strength):
+    bubble(state.ear_x, state.ear_z, between(65.0, 95.0), between(-3.0, -2.0), between(0.12, 0.18), 0.6 * strength, 0.0)
+    bubble(state.ear_x, state.ear_z, between(100.0, 140.0), between(-4.0, -2.5), between(0.08, 0.12), 0.35 * strength, between(0.06, 0.12))
+    repeat(let i = 0, 2):
+        bubble(state.ear_x + between(-0.3, 0.3), state.ear_z + between(-0.3, 0.3), between(110.0, 220.0), between(2.0, 5.0), between(0.05, 0.09), 0.08 * strength, between(0.15, 0.4))
+
+// how hard you are wading, 0 to 1, and how far you have walked: a splosh every stride
+const stride = 0.9
+export def wade(Float strength, Float walked):
+    const steps = math.floor(walked / stride)
+    if(steps != state.steps && strength > 0.0):
+        splosh(strength)
+    state.steps = steps
+
+// makes `frames` more stereo samples and queues them
+export def play(Int frames):
+    unsafe List<Float> out = []
+    const step = 1.0 / rate.toFloat()
+    repeat(let s = 0, frames):
+        let l = 0.0
+        let r = 0.0
+        let send = 0.0
+        state.seconds = state.seconds + step
+
+        repeat(let i = 0, voices):
+            if(decay[i] > 0.0):
+                age[i] = age[i] + step
+                const t = age[i]
+                if(t >= 0.0):
+                    // the pitch moves only so far: at most half again higher, or down to a fifth (a falling gloop).
+                    // Uncapped, a bubble kept climbing while it faded and ended as a squeak
+                    phase[i] = phase[i] + two_pi * pitch[i] * math.min(math.max(1.0 + rise[i] * t, 0.2), 1.5) * step
+                    if(phase[i] > two_pi):
+                        phase[i] = phase[i] - two_pi
+                    // a 0.5 ms start, so it doesn't click
+                    const tone = math.sin(phase[i]) * math.exp(-t / decay[i]) * math.min(t * 2000.0, 1.0)
+                    l = l + tone * left[i]
+                    r = r + tone * right[i]
+                    send = send + tone * wet[i]
+                    if(t > decay[i] * 5.0):
+                        decay[i] = 0.0
+
+        // the rush of a splash: noise filtered twice down to its lowest part (water, not hiss), fading in ~100 ms
+        const noise = math.random() * 2.0 - 1.0
+        state.rush_low = state.rush_low + (noise * state.rush - state.rush_low) * 0.025
+        state.rush_lower = state.rush_lower + (state.rush_low - state.rush_lower) * 0.025
+        state.rush = state.rush * 0.9998
+        l = l + state.rush_lower
+        r = r + state.rush_lower
+        send = send + state.rush_lower
+
+        // the hall: a low rumble, and water lapping slowly at the walls, mostly heard through the reverb
+        state.rumble = (state.rumble + noise * 0.02) * 0.99
+        state.lap_low = state.lap_low + (noise - state.lap_low) * 0.03
+        const lap = state.lap_low * (0.6 + 0.4 * math.sin(state.seconds * 1.1)) * 0.05
+        l = l + state.rumble * 0.08
+        r = r + state.rumble * 0.08
+        send = send + lap
+
+        const into_reverb = send * 0.02
+        l = l + reverb(into_reverb, 0)
+        r = r + reverb(into_reverb, 1)
+        out.push(math.min(math.max(l * volume, -1.0), 1.0))
+        out.push(math.min(math.max(r * volume, -1.0), 1.0))
+    gpu.audioQueue(out)

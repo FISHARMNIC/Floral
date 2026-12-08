@@ -1,0 +1,68 @@
+cppInclude("./glue/funcs.cpp")
+
+// window and input (SDL)
+export declare const Int SDL_QUIT
+export declare const Int SDL_KEYDOWN
+export declare const Int SDL_MOUSEBUTTONDOWN
+export declare const Int SDL_MOUSEBUTTONUP
+export declare const Int SDL_MOUSEMOTION
+export declare const Int SDL_MOUSEWHEEL
+export declare const Int SDLK_ESCAPE
+export declare const Int SDLK_SPACE
+export declare const Int SDLK_g
+export declare const Int SDLK_p
+export declare const Int SDL_SCANCODE_W
+export declare const Int SDL_SCANCODE_A
+export declare const Int SDL_SCANCODE_S
+export declare const Int SDL_SCANCODE_D
+export declare const Int SDL_SCANCODE_LSHIFT
+
+export declare def pollEvent -> Bool = "cpp_sdl_poll"
+export declare def eventIs(Int kind) -> Bool = "cpp_sdl_event_is"
+export declare def keyIs(Int key) -> Bool = "cpp_sdl_key_is"
+export declare def mouseX -> Int = "cpp_sdl_mouse_x"
+export declare def mouseY -> Int = "cpp_sdl_mouse_y"
+export declare def wheelY -> Int = "cpp_sdl_wheel_y"
+export declare def mouseDX -> Int = "cpp_sdl_mouse_dx"
+export declare def mouseDY -> Int = "cpp_sdl_mouse_dy"
+export declare def keyHeld(Int scancode) -> Bool = "cpp_sdl_key_held"
+export declare def captureMouse(Bool on) = "cpp_sdl_capture_mouse"
+
+// GPU (Metal, glue/gpu.mm)
+// render targets for beginPass()
+export const CAUSTICS = 0
+export const SCREEN = 1
+
+// the caustics texture is causticWidth by causticHeight
+export declare def setup(Int width, Int height, String title, String shaders, Int causticWidth, Int causticHeight) = "cpp_gpu_setup"
+// a pipeline: shader functions from the .metal file, the target it draws into, additive blending, back face culling
+export declare def pipeline(Int id, String vertexFn, String fragmentFn, Int target, Bool additive, Bool cull) = "cpp_gpu_pipeline"
+export declare def beginPass(Int target) = "cpp_gpu_begin"
+export declare def draw(Int mesh, Int pipeline) = "cpp_gpu_draw"
+export declare def endPass = "cpp_gpu_end"
+export declare def present = "cpp_gpu_present"
+export declare def screenshot(String path) = "cpp_gpu_screenshot"
+export declare def stop = "cpp_gpu_stop"
+
+declare def cpp_gpu_mesh(Int id, cppType("const double*") xyz, Int count)
+declare def cpp_gpu_heights(cppType("const double*") heights, Int width, Int height)
+declare def cpp_gpu_uniforms(cppType("const double*") values, Int count)
+
+// a triangle list, x y z per vertex
+export def mesh(Int id, const List<Float> xyz):
+    cpp_gpu_mesh(id, xyz._dataptr(), xyz.length())
+
+// a grid `width` across, row by row
+export def heights(unsafe List<Float> grid, Int width, Int height):
+    cpp_gpu_heights(grid._dataptr(), width, height)
+
+export def uniforms(const List<Float> values):
+    cpp_gpu_uniforms(values._dataptr(), values.length())
+
+// sound (SDL, glue/funcs.cpp): stereo, samples interleaved left, right
+export declare def audioOpen(Int rate) = "cpp_audio_open"
+export declare def audioQueued -> Int = "cpp_audio_queued"
+declare def cpp_audio_queue(cppType("const double*") samples, Int count)
+
+export def audioQueue(unsafe List<Float> samples):
+    cpp_audio_queue(samples._dataptr(), samples.length())

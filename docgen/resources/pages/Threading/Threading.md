@@ -184,7 +184,7 @@ else:
     print(result.res)
 ```
 
-If the timeout fires, the child thread is signalled to stop. It is stopped at its next runtime operation, such as printing or using a shared variable, unless it reads `thread.cancelled`. Any call to `await` inside that thread will throw. You cannot await a handler after its timeout has expired.
+If the timeout fires, the child thread is signalled to stop. It is stopped at its next runtime operation, such as printing, using a shared variable or a pass through a loop (checked every 1024 passes), unless it reads `thread.cancelled`. A `sleep_ms` in it wakes right away. Any call to `await` inside that thread will throw. You cannot await a handler after its timeout has expired.
 
 ```
 let h = spawn worker()
@@ -214,7 +214,7 @@ timeout(spawn worker(), 50)
 waitUntil(stopped)
 ```
 
-A cancelled thread is still stopped by `await` (including `await thread.children`), and by `waitUntil`, a signal `wait` or `thread.parent.receive` if they would have to wait. A thread that reads `thread.cancelled` but ignores it keeps running, and the program waits for it before exiting.
+A cancelled thread is still stopped by `await` (including `await thread.children`), and by `waitUntil`, a signal `wait` or `thread.parent.receive` if they would have to wait. Its `sleep_ms` returns early instead of stopping it, so a `while(!thread.cancelled):` loop that sleeps leaves at once. A thread that reads `thread.cancelled` but ignores it keeps running, and the program waits for it before exiting.
 
 ## Shared variables
 

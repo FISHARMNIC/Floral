@@ -77,6 +77,8 @@ def computer(Int start_y, Int height, Float start_im, Float sx, Float sy):
 // tell all workers to compute regions
 // @todo use message passing a keep workers alive
 def draw():
+    let frame = Timer()
+    frame.start()
     const sx = zoom/out_width
     const sy = zoom/out_height
     let List<Handler<None>> workers
@@ -87,7 +89,9 @@ def draw():
         sdl.drawPixel(fullImage, center_x + i - 5, center_y, sdl.Color{red: 0, green: 0, blue: 0})
         sdl.drawPixel(fullImage, center_x, center_y + i - 5, sdl.Color{red: 0, green: 0, blue: 0})
     sdl.render(fullImage)
-    print("Z = (${start_re} + ${start_im}i), View Size = ${zoom}, Iterations = ${iters}")
+    // it only redraws on input, so this is how fast one frame renders
+    const ms = math.maxInt(frame.finish(), 1)
+    print("Z = (${start_re} + ${start_im}i), View Size = ${zoom}, Iterations = ${iters}, ${1000 / ms} FPS (${ms}ms)")
 
     
 // main

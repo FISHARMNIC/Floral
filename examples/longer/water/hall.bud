@@ -1,0 +1,31 @@
+// The hallway's measurements, used by both sides: main.bud (walking, the water grid) and shaders.bud (ray tracing)
+// It runs along z: the near end wall is at near_z, the far one at far_z. The water level is y = 0.
+
+export const Float half_width = 2.0
+export const Float floor_y = -0.6     // the pool floor, under the water
+export const Float wall_top = 2.6     // where the walls meet the vault
+export const Float near_z = 2.0
+export const Float far_z = -30.0
+// the ceiling is part of a cylinder along z, a shallow vault
+export const Float vault_radius = 4.0
+
+// windows in the right wall, alcoves in the left: arched openings every `spacing` along z
+export const Float spacing = 4.0
+export const Float first_opening = -2.0
+export const Int openings = 7
+export const Float opening_half_width = 0.7
+export const Float opening_bottom = 0.25
+export const Float opening_spring = 1.3 // where the straight sides turn into the arch
+// how thick the right wall is: the windows are set this deep into it
+export const Float window_depth = 0.6
+// and the alcoves this deep into the left one
+export const Float alcove_depth = 0.9
+
+// how far a point at (z, y) on a side wall is from the edge of the nearest opening: negative inside it
+export def openingDistance(Float z, Float y, Float shift) -> Float:
+    const k = math.min(math.max(math.floor((first_opening + shift - z) / spacing + 0.5), 0.0), (openings - 1).toFloat())
+    const u = z - (first_opening + shift - k * spacing)
+    if(y < opening_spring):
+        return math.max(math.abs(u) - opening_half_width, opening_bottom - y)
+    const dy = y - opening_spring
+    return math.sqrt(u * u + dy * dy) - opening_half_width

@@ -1,6 +1,8 @@
 #pragma once
 
 #include <chrono>
+#include <condition_variable>
+#include <mutex>
 #include <cstdint>
 #include <thread>
 
@@ -9,9 +11,17 @@
 namespace Daisy {
 namespace Timing {
 
+// A cancel wakes it: it then throws like other waits, or just returns once the thread reads thread.cancelled
 inline void sleep_ms(uint64_t milliseconds)
 {
-    std::this_thread::sleep_for(std::chrono::milliseconds(milliseconds));
+    Threads::checkAlive();
+    std::mutex mtx;
+    std::condition_variable cv;
+    Threads::_CancelWake wake(mtx, cv);
+    auto &killed = Threads::activeSlaveChannel.channel->killchild;
+    std::unique_lock<std::mutex> lock(mtx);
+    cv.wait_for(lock, std::chrono::milliseconds(milliseconds), [&] { return killed->load(); });
+    Threads::checkAlive();
 }
 
 template <typename T> struct TimeoutResponse {

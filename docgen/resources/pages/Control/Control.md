@@ -149,3 +149,22 @@ cppFunction(Float, "std::hypot", Float, Float)
 let cppType("std::tm") when
 print(hypot(3.0, 4.0))
 ```
+
+## GPU code (Metal)
+
+`bud shaders.bud --metal -o shaders.metal` turns a file of functions into Metal Shading Language, so shaders can be written in Floral. The file is type checked like any other, and can import modules that the CPU side also uses (vector math, say).
+
+GPU code is a subset: `Float` (32 bit on the GPU), `Int`, `Bool`, structs, functions, `let`/`const`, `if`, `while`, `repeat`, `break`/`continue`, the ternary, `math.*` and `.toFloat()`/`.toInteger()`. Lists, strings, classes, lambdas, optionals, `spawn`/`await` and `shared`/`unsafe` values are refused with an error. Metal also has no recursion.
+
+Two things are still written in Metal: `declare def` names a function from an included `.metal` file (texture reads, say), and `cppInclude("file.metal")` pastes a file in place, which is where the entry points that call the Floral functions go. `examples/longer/water` uses all of this.
+
+```
+import "vec" as v
+cppInclude("prelude.metal")   // defines sample_red
+declare def sampleRed(cppType("metal::texture2d<float>") t, Float u, Float w) -> Float = "sample_red"
+
+def brightness(const v.Vec n, const v.Vec light) -> Float:
+    return 0.3 + 0.7 * math.max(v.dot(n, light), 0.0)
+
+cppInclude("entry.metal")     // fragment functions that call brightness()
+```

@@ -1,0 +1,49 @@
+// @@@METAL@@@ GPU code printed as Metal: types, a declared function, control flow, math and struct literals in field order
+declare def sampleRed(cppType("metal::texture2d<float>") t, Float u) -> Float = "sample_red"
+
+type Ray = {Float start, Float dir, Bool hit}
+
+const Float ior = 1.0 / 1.333
+
+def shade(const Ray r, Int steps, cppType("metal::texture2d<float>") t) -> Float:
+    let total = 0.0
+    repeat(let i = 0, steps):
+        if(r.hit):
+            total = total + sampleRed(t, r.start) ** 2.0
+        elif(i > 3):
+            break
+        else:
+            total = total - math.sqrt(i.toFloat())
+    return total * ior if total > 0.0 else -math.pi()
+
+def make(Float d) -> Ray:
+    return Ray{hit: true, dir: d, start: 0.5}
+
+/*
+@@@EXPECTS@@@
+struct Ray {
+    float start;
+    float dir;
+    bool hit;
+};
+constant float ior = 1.0f / 1.333f;
+float shade(Ray r, int steps, metal::texture2d<float> t) {
+auto total = 0.0f;
+for (int i = 0; i < steps; i++) {
+if (r.hit) {
+total = total + metal::pow(sample_red(t, r.start), 2.0f);
+}
+else if (i > 3) {
+break;
+}
+else {
+total = total - metal::sqrt(float(i));
+}
+}
+return (total > 0.0f ? total * ior : -(M_PI_F));
+}
+Ray make(float d) {
+return Ray{0.5f, d, true};
+}
+@@@END@@@
+*/

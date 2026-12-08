@@ -1,0 +1,350 @@
+// What the GPU runs for every pixel, in Floral: `bud --metal` turns this file into generated/water.metal (run.bconfig does it first).
+// Every pixel is ray traced: a ray from the eye finds the water or a wall, then the water sends one ray down (refraction)
+// and one up (reflection), and every lit point sends one toward the sun to see if a window lets it through.
+// glue/ holds the little Metal there is no Floral for: texture reads and the entry points that call in here.
+import "vec" as v
+import "hall" as h
+cppInclude("glue/prelude.metal")
+
+// red channel of a texture at (u, w), with filtering
+declare def sampleRed(cppType("metal::texture2d<float>") texture, Float u, Float w) -> Float = "sample_red"
+
+// filled in from the uniforms by the entry points
+type Scene = {v.Vec eye, v.Vec forward, v.Vec right, v.Vec up, Float tan_x, Float tan_y, v.Vec sun, Float time, Float cell}
+
+// where a ray leaves the hall: how far, and which surface (see the numbers below)
+type Hit = {Float t, Int surface}
+
+const Int FLOOR = 0
+const Int LEFT = 1
+const Int RIGHT = 2
+const Int CEILING = 3
+const Int FAR = 4
+const Int NEAR = 5
+
+const Float ior = 1.0 / 1.333
+const Float far_away = 1000000.0
+
+// --- geometry ---
+
+def vaultCenter() -> Float:
+    return h.wall_top - math.sqrt(h.vault_radius * h.vault_radius - h.half_width * h.half_width)
+
+def exitHall(const v.Vec o, const v.Vec d) -> Hit:
+    let t = far_away
+    let surface = FLOOR
+    if(d.y < 0.0):
+        t = (h.floor_y - o.y) / d.y
+    if(d.x < 0.0 && (-h.half_width - o.x) / d.x < t):
+        t = (-h.half_width - o.x) / d.x
+        surface = LEFT
+    if(d.x > 0.0 && (h.half_width - o.x) / d.x < t):
+        t = (h.half_width - o.x) / d.x
+        surface = RIGHT
+    if(d.z < 0.0 && (h.far_z - o.z) / d.z < t):
+        t = (h.far_z - o.z) / d.z
+        surface = FAR
+    if(d.z > 0.0 && (h.near_z - o.z) / d.z < t):
+        t = (h.near_z - o.z) / d.z
+        surface = NEAR
+    // the vault: the circle x² + (y - c)² = r² across the hall, left from inside
+    const a = d.x * d.x + d.y * d.y
+    if(a > 0.000001):
+        const oy = o.y - vaultCenter()
+        const b = o.x * d.x + oy * d.y
+        const disc = b * b - a * (o.x * o.x + oy * oy - h.vault_radius * h.vault_radius)
+        if(disc > 0.0):
+            const tc = (-b + math.sqrt(disc)) / a
+            if(tc < t):
+                t = tc
+                surface = CEILING
+    return Hit{t: t, surface: surface}
+
+def normalOf(Int surface, const v.Vec p) -> v.Vec:
+    if(surface == FLOOR):
+        return v.vec(0.0, 1.0, 0.0)
+    if(surface == LEFT):
+        return v.vec(1.0, 0.0, 0.0)
+    if(surface == RIGHT):
+        return v.vec(-1.0, 0.0, 0.0)
+    if(surface == FAR):
+        return v.vec(0.0, 0.0, 1.0)
+    if(surface == NEAR):
+        return v.vec(0.0, 0.0, -1.0)
+    return v.normalize(v.vec(-p.x, vaultCenter() - p.y, 0.0))
+
+// the alcoves sit halfway between the windows, across the hall
+const Float alcove_shift = -h.spacing * 0.5
+
+def isWindow(Int surface, const v.Vec p) -> Bool:
+    return surface == RIGHT && h.openingDistance(p.z, p.y, 0.0) < 0.0
+
+def isAlcove(Int surface, const v.Vec p) -> Bool:
+    return surface == LEFT && h.openingDistance(p.z, p.y, alcove_shift) < 0.0
+
+// --- water ---
+
+def heightAt(cppType("metal::texture2d<float>") heights, Float x, Float z) -> Float:
+    return sampleRed(heights, (x + h.half_width) / (2.0 * h.half_width), (z - h.far_z) / (h.near_z - h.far_z))
+
+def waterNormal(cppType("metal::texture2d<float>") heights, Float x, Float z, Float cell) -> v.Vec:
+    const left = heightAt(heights, x - cell, z)
+    const right = heightAt(heights, x + cell, z)
+    const back = heightAt(heights, x, z - cell)
+    const front = heightAt(heights, x, z + cell)
+    return v.normalize(v.vec(left - right, 2.0 * cell, back - front))
+
+// --- light ---
+
+def sunlight() -> v.Vec:
+    return v.vec(3.2, 2.7, 2.1)
+
+def ambient() -> v.Vec:
+    return v.vec(0.4, 0.37, 0.32)
+
+// how far the ray from p toward the sun passes inside a window's edge, where it crosses the wall plane at x
+def windowGap(const v.Vec p, const Scene scene, Float x, Float shift) -> Float:
+    const q = v.add(p, v.scale(scene.sun, (x - p.x) / scene.sun.x))
+    if(q.z < h.far_z || q.z > h.near_z):
+        return 1.0
+    return h.openingDistance(q.z, q.y, shift)
+
+// how much of the sun reaches p through the windows: 1 in full sun, 0 in shade, soft at the edges.
+// The windows are set into a thick wall, so the light has to pass both the inner and the outer face
+// how far inside the edges of the openings the ray from p toward the sun passes: negative in the sun
+def sunGap(const v.Vec p, const Scene scene) -> Float:
+    if(scene.sun.x <= 0.0):
+        return 1.0
+    let gap = windowGap(p, scene, h.half_width + h.window_depth, 0.0)
+    if(p.x < h.half_width):
+        gap = math.max(gap, windowGap(p, scene, h.half_width, 0.0))
+    // inside an alcove the light also has to come out through its mouth (with a margin: points on the wall itself
+    // land a rounding error either side of it, which speckled sunlit walls with shadow)
+    if(p.x < -h.half_width - 0.001):
+        gap = math.max(gap, windowGap(p, scene, -h.half_width, alcove_shift))
+    return gap
+
+def sunThroughWindows(const v.Vec p, const Scene scene) -> Float:
+    return v.smoothstep(0.03, -0.03, sunGap(p, scene))
+
+// darker in corners, where two surfaces meet
+def occlusion(Int surface, const v.Vec p) -> Float:
+    let gap = h.half_width - math.abs(p.x)
+    if(surface == LEFT || surface == RIGHT):
+        gap = math.min(math.abs(p.y), h.wall_top + 0.5 - p.y)
+    if(surface == FAR || surface == NEAR):
+        gap = math.min(gap, math.abs(p.y))
+    return 0.55 + 0.45 * v.smoothstep(0.0, 0.7, gap)
+
+def tiles(const v.Vec p, const v.Vec n) -> v.Vec:
+    let a = p.x
+    let b = p.z
+    if(math.abs(n.x) > 0.5):
+        a = p.z
+        b = p.y
+    elif(math.abs(n.z) > 0.5):
+        b = p.y
+    const fa = v.fract(a * 6.0)
+    const fb = v.fract(b * 6.0)
+    const grout = v.smoothstep(0.0, 0.04, fa) * v.smoothstep(0.0, 0.04, fb) * (1.0 - v.smoothstep(0.96, 1.0, fa)) * (1.0 - v.smoothstep(0.96, 1.0, fb))
+    return v.mix(v.vec(0.55, 0.5, 0.42), v.vec(0.95, 0.89, 0.76), grout)
+
+// what you see through a window: bright, washed out daylight
+def outside(const v.Vec d) -> v.Vec:
+    return v.mix(v.vec(3.0, 2.8, 2.4), v.vec(1.6, 2.0, 2.6), v.saturate(d.y * 1.5))
+
+// a number from 0 to 1, different for each tile
+def tileHash(Float a, Float b) -> Float:
+    return v.fract(math.sin(math.floor(a * 6.0) * 127.1 + math.floor(b * 6.0) * 311.7) * 43758.5453)
+
+// The glaze: each tile is a slightly tilted mirror with rounded edges, so reflections break up tile by tile.
+// It reflects the hall once: windows glint in it, the rest is the tiles' own warm tone, and the sun gives a sharp highlight
+def glaze(const v.Vec q, const v.Vec n, const v.Vec d, Float sun, const Scene scene) -> v.Vec:
+    // fades out with distance: far tiles are a few pixels wide, where it would only shimmer, and the haze hides it anyway
+    const fade = v.saturate((12.0 - v.length(v.sub(q, scene.eye))) / 6.0)
+    if(fade <= 0.0):
+        return v.vec(0.0, 0.0, 0.0)
+    // the tile's two directions along the surface, the same ones tiles() uses
+    let ta = v.vec(1.0, 0.0, 0.0)
+    let tb = v.vec(0.0, 0.0, 1.0)
+    let a = q.x
+    let b = q.z
+    if(math.abs(n.x) > 0.5):
+        ta = v.vec(0.0, 0.0, 1.0)
+        tb = v.vec(0.0, 1.0, 0.0)
+        a = q.z
+        b = q.y
+    elif(math.abs(n.z) > 0.5):
+        tb = v.vec(0.0, 1.0, 0.0)
+        b = q.y
+    const fa = v.fract(a * 6.0)
+    const fb = v.fract(b * 6.0)
+    // a tilt of its own, and edges that round off toward the grout
+    const tilt_a = (tileHash(a, b) - 0.5) * 0.06 + (v.smoothstep(0.8, 0.97, fa) - v.smoothstep(0.2, 0.03, fa)) * 0.35
+    const tilt_b = (tileHash(b + 7.0, a) - 0.5) * 0.06 + (v.smoothstep(0.8, 0.97, fb) - v.smoothstep(0.2, 0.03, fb)) * 0.35
+    const bent = v.normalize(v.add(n, v.add(v.scale(ta, tilt_a), v.scale(tb, tilt_b))))
+    const r = v.reflect(d, bent)
+    const facing = 1.0 - math.max(-v.dot(d, bent), 0.0)
+    // grout isn't glazed
+    const glossy = v.smoothstep(0.0, 0.05, fa) * v.smoothstep(0.0, 0.05, fb) * (1.0 - v.smoothstep(0.95, 1.0, fa)) * (1.0 - v.smoothstep(0.95, 1.0, fb))
+    const fresnel = (0.05 + 0.95 * facing * facing * facing * facing * facing) * glossy
+    let seen = v.vec(0.42, 0.39, 0.33)
+    if(math.abs(q.x) < h.half_width + 0.001):
+        const hit = exitHall(v.add(q, v.scale(bent, 0.001)), r)
+        if(isWindow(hit.surface, v.add(q, v.scale(r, hit.t)))):
+            seen = outside(r)
+    const highlight = math.pow(math.max(v.dot(r, scene.sun), 0.0), 400.0) * sun * 40.0
+    return v.scale(v.add(seen, v.scale(sunlight(), highlight)), fresnel * fade)
+
+// a point p on the sides of an opening's recess, facing into the opening
+def revealNormal(const v.Vec p, Float shift) -> v.Vec:
+    const e = 0.002
+    const dz = h.openingDistance(p.z + e, p.y, shift) - h.openingDistance(p.z - e, p.y, shift)
+    const dy = h.openingDistance(p.z, p.y + e, shift) - h.openingDistance(p.z, p.y - e, shift)
+    return v.normalize(v.vec(0.0, -dy, -dz))
+
+// glazed tiles lit by the room and the sun, `glow` times the usual ambient light, seen along d
+def litTiles(const v.Vec q, const v.Vec n, const v.Vec d, Float glow, const Scene scene) -> v.Vec:
+    const in_sun = sunThroughWindows(q, scene)
+    const sun = in_sun * math.max(0.0, v.dot(n, scene.sun))
+    const diffuse = v.mul(tiles(q, n), v.add(v.scale(ambient(), glow), v.scale(sunlight(), sun)))
+    return v.add(diffuse, glaze(q, n, d, in_sun, scene))
+
+// a ray entering an opening at p, set `depth` into the wall: it reaches the far end of the recess (daylight
+// for a window, the tiled back of an alcove) or lands on the recess's sides
+def recessColor(const v.Vec p, const v.Vec d, const Scene scene, Float shift, Float depth, Bool window) -> v.Vec:
+    const through = depth / math.abs(d.x)
+    const back = v.add(p, v.scale(d, through))
+    if(h.openingDistance(back.z, back.y, shift) < 0.0):
+        if(window):
+            return outside(d)
+        return litTiles(back, v.vec(1.0, 0.0, 0.0), d, 0.7, scene)
+    // where it leaves the opening, found by halving the distance a few times
+    let inside = 0.0
+    let outside_at = through
+    repeat(let i = 0, 10):
+        const middle = (inside + outside_at) * 0.5
+        if(h.openingDistance(p.z + d.z * middle, p.y + d.y * middle, shift) < 0.0):
+            inside = middle
+        else:
+            outside_at = middle
+    const q = v.add(p, v.scale(d, inside))
+    // a window's recess also sees the bright sky
+    return litTiles(q, revealNormal(q, shift), d, 1.8 if window else 0.85, scene)
+
+// a point above the water: tiles in sun and shade, or a window or alcove set into the wall
+def roomColor(const v.Vec p, Int surface, const v.Vec d, const Scene scene) -> v.Vec:
+    if(isWindow(surface, p)):
+        return recessColor(p, d, scene, 0.0, h.window_depth, true)
+    if(isAlcove(surface, p)):
+        return recessColor(p, d, scene, alcove_shift, h.alcove_depth, false)
+    return litTiles(p, normalOf(surface, p), d, occlusion(surface, p), scene)
+
+// Sunlight under still water travels along flatRay. Caustics are stored by the spot on the surface the light
+// came in through, so any point under water finds its brightness, and whether a window let that light in, the same way
+def flatRay(const Scene scene) -> v.Vec:
+    return v.refract(v.scale(scene.sun, -1.0), v.vec(0.0, 1.0, 0.0), ior)
+
+def surfaceSpot(const v.Vec p, const v.Vec fr) -> v.Vec:
+    return v.vec(p.x - fr.x * (p.y / fr.y), 0.0, p.z - fr.z * (p.y / fr.y))
+
+def causticAt(cppType("metal::texture2d<float>") caustics, const v.Vec spot) -> Float:
+    return sampleRed(caustics, (spot.x + h.half_width) / (2.0 * h.half_width), (spot.z - h.far_z) / (h.near_z - h.far_z))
+
+// a point under the water: tiles lit by the caustics, where a window lets the sun into the water above them
+def underwaterColor(const v.Vec p, Int surface, const Scene scene, cppType("metal::texture2d<float>") caustics) -> v.Vec:
+    const n = normalOf(surface, p)
+    const fr = flatRay(scene)
+    const spot = surfaceSpot(p, fr)
+    const caustic = causticAt(caustics, spot)
+    const sun = sunThroughWindows(spot, scene) * math.max(0.0, -v.dot(fr, n))
+    // rises faster than the light does, so where the waves focus it the lines come out bright; never quite 0, so
+    // where a wave sends the light elsewhere the patch dims instead of going black
+    const focused = 0.25 + 1.2 * caustic + 7.0 * caustic * caustic
+    const light = v.add(v.scale(ambient(), 0.8 * occlusion(surface, p)), v.scale(sunlight(), sun * focused))
+    return v.mul(tiles(p, n), light)
+
+// water takes red out first, then green: the longer the path, the deeper the teal
+def throughWater(const v.Vec color, Float distance) -> v.Vec:
+    const keep = v.vec(math.exp(-distance * 1.4), math.exp(-distance * 0.22), math.exp(-distance * 0.34))
+    return v.add(v.mul(color, keep), v.scale(v.vec(0.02, 0.16, 0.14), 1.0 - math.exp(-distance * 0.8)))
+
+// --- the water surface ---
+
+def waterColor(const v.Vec p, const v.Vec d, const Scene scene, cppType("metal::texture2d<float>") heights, cppType("metal::texture2d<float>") caustics) -> v.Vec:
+    const n = waterNormal(heights, p.x, p.z, scene.cell)
+    const facing = 1.0 - math.max(-v.dot(n, d), 0.0)
+    const fresnel = 0.04 + 0.96 * facing * facing * facing * facing * facing
+    // down: through the water to the floor or a wall
+    const down = v.refract(d, n, ior)
+    const below = exitHall(p, down)
+    const under = throughWater(underwaterColor(v.add(p, v.scale(down, below.t)), below.surface, scene, caustics), below.t)
+    // up: the room mirrored
+    const up = v.reflect(d, n)
+    const above = exitHall(p, up)
+    const mirrored = roomColor(v.add(p, v.scale(up, above.t)), above.surface, up, scene)
+    return v.mix(under, mirrored, fresnel)
+
+// --- one pixel ---
+
+def filmic(Float x) -> Float:
+    const y = v.saturate((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14))
+    return math.pow(y, 1.0 / 2.2)
+
+// filmic curve: bright windows roll off to white instead of clipping, then gamma for the screen
+def tonemap(const v.Vec c) -> v.Vec:
+    return v.vec(filmic(c.x), filmic(c.y), filmic(c.z))
+
+// a number from 0 to 1 that changes from pixel to pixel, so neighbors sample at different places
+// (interleaved gradient noise: an even pattern over the pixel grid, much less grainy than random)
+def jitter(Float px, Float py) -> Float:
+    return v.fract(52.9829189 * v.fract(0.06711056 * px + 0.00583715 * py))
+
+// the beams of light in the air: steps along the ray, counting the steps a window lets the sun reach
+// The beams get a soft edge: light in hazy air is blurred, and a sharp one turns to grain where a step lands on either side
+def sunbeams(const v.Vec eye, const v.Vec d, Float distance, Float px, Float py, const Scene scene) -> Float:
+    const reach = math.min(distance, 14.0)
+    const steps = 24
+    const offset = jitter(px, py)
+    let lit = 0.0
+    repeat(let i = 0, steps):
+        lit = lit + v.smoothstep(0.2, -0.2, sunGap(v.add(eye, v.scale(d, reach * (i.toFloat() + offset) / steps.toFloat())), scene))
+    return lit * reach / steps.toFloat() * 0.09
+
+// sx, sy: the pixel's place on the screen, -1 to 1; px, py: the same in pixels
+def pixel(Float sx, Float sy, Float px, Float py, const Scene scene, cppType("metal::texture2d<float>") heights, cppType("metal::texture2d<float>") caustics) -> v.Vec:
+    const d = v.normalize(v.add(scene.forward, v.add(v.scale(scene.right, sx * scene.tan_x), v.scale(scene.up, sy * scene.tan_y))))
+    const hit = exitHall(scene.eye, d)
+    let distance = hit.t
+    let color = v.vec(0.0, 0.0, 0.0)
+    const to_water = -scene.eye.y / d.y if d.y < 0.0 else far_away
+    if(to_water < hit.t):
+        distance = to_water
+        color = waterColor(v.add(scene.eye, v.scale(d, to_water)), d, scene, heights, caustics)
+    else:
+        color = roomColor(v.add(scene.eye, v.scale(d, hit.t)), hit.surface, d, scene)
+    // warm haze down the length of the hall
+    color = v.mix(color, v.vec(0.62, 0.6, 0.5), 1.0 - math.exp(-distance * 0.035))
+    return tonemap(v.add(color, v.scale(v.vec(1.0, 0.92, 0.75), sunbeams(scene.eye, d, distance, px, py, scene))))
+
+// --- caustics: each vertex of the water grid is drawn where its sunlight lands, as a surface spot like the ones above ---
+
+def causticSpot(const v.Vec p, const Scene scene, cppType("metal::texture2d<float>") heights) -> v.Vec:
+    const ray = v.refract(v.scale(scene.sun, -1.0), waterNormal(heights, p.x, p.z, scene.cell), ior)
+    const o = v.vec(p.x, heightAt(heights, p.x, p.z), p.z)
+    return surfaceSpot(v.add(o, v.scale(ray, exitHall(o, ray).t)), flatRay(scene))
+
+// where a spot goes in the caustics texture, as screen coordinates for drawing into it
+def causticClip(const v.Vec spot) -> v.Vec:
+    const u = (spot.x + h.half_width) / (2.0 * h.half_width)
+    const w = (spot.z - h.far_z) / (h.near_z - h.far_z)
+    return v.vec(u * 2.0 - 1.0, 1.0 - w * 2.0, 0.0)
+
+// A pixel of a water triangle squeezed into a smaller area gets brighter. The arguments are how the flat and the
+// bent spots change across one pixel; overlapping triangles add up, which is where the bright lines come from
+def causticBrightness(const v.Vec flat_dx, const v.Vec flat_dy, const v.Vec spot_dx, const v.Vec spot_dy) -> Float:
+    const before = math.abs(flat_dx.x * flat_dy.z - flat_dx.z * flat_dy.x)
+    const after = math.abs(spot_dx.x * spot_dy.z - spot_dx.z * spot_dy.x)
+    return 0.2 * before / math.max(after, 0.000000001)
+
+cppInclude("glue/entry.metal")

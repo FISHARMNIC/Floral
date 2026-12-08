@@ -399,6 +399,12 @@ async function currentFile() {
     return document.uri.fsPath;
 }
 
+// a .bconfig's scripts: each is one command, or a list of lines that are joined with spaces
+function readScripts(file) {
+    const scripts = JSON.parse(fs.readFileSync(file, 'utf8')).scripts ?? {};
+    return Object.fromEntries(Object.entries(scripts).map(([name, script]) => [name, Array.isArray(script) ? script.join(' ') : script]));
+}
+
 // a .bconfig script, run in the config's folder
 function runScript(label, script, configFile) {
     // not the user's login shell: that rebuilds PATH and can lose the compiler this window sees
@@ -412,7 +418,7 @@ function scriptFor(file) {
     const name = path.basename(file);
     for (const config of fs.readdirSync(dir).filter(f => f.endsWith('.bconfig')).sort()) {
         try {
-            const scripts = JSON.parse(fs.readFileSync(path.join(dir, config), 'utf8')).scripts ?? {};
+            const scripts = readScripts(path.join(dir, config));
             const found = Object.entries(scripts).find(([, script]) => /--run\b/.test(script) && new RegExp(`(^|[\\s/'"])${name.replace(/\./g, '\\.')}($|[\\s'"])`).test(script));
             if (found) return { label: found[0], script: found[1], configFile: path.join(dir, config) };
         } catch { } // an invalid .bconfig shows up in the scripts view
@@ -468,7 +474,7 @@ function registerBconfigView(context) {
             const items = [];
             for (const uri of await vscode.workspace.findFiles('**/*.bconfig', '**/node_modules/**')) {
                 try {
-                    const scripts = JSON.parse(fs.readFileSync(uri.fsPath, 'utf8')).scripts ?? {};
+                    const scripts = readScripts(uri.fsPath);
                     if (Object.keys(scripts).length === 0) continue;
                     items.push(item(vscode.workspace.asRelativePath(uri), { scripts, configFile: uri.fsPath, iconPath: new vscode.ThemeIcon('json') }, vscode.TreeItemCollapsibleState.Expanded));
                 } catch {

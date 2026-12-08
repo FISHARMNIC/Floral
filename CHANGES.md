@@ -15,6 +15,18 @@ This branch is a code audit of Floral (the language that compiles to C++20). It 
 
 ## Unreleased
 
+### `timeout` stops loops that do only local work (2026-12-07)
+
+- **A cancelled thread whose loop touched only local values ran to the end.** Cancellation was checked only at runtime operations (function entry, print, shared values, waits), and list or string methods on local values are none of those. Every `while`, `while(let ...)` and `repeat` now checks every 1024 passes (`Generator.Statements.loop` in `src/generator/generator.ts`), using a counter in a local variable: checking each pass through the `thread_local` channel cost 16% on the particles benchmark. Also fixes `while(true): x = x + 1` in a thread crashing with SIGTRAP: a C++ loop with no side effects is undefined behavior, and the check is one.
+- **`sleep_ms` wakes on cancel** (`cpp/runtime/threading/Timing.hpp`): it waits on a condition variable registered with `_CancelWake`, then stops the thread, or just returns once the thread has read `thread.cancelled`, so its cleanup still runs.
+- Test: `examples/tests/timeout_local_loop.bud`. Docs: Threading.
+- **Build cache: source files passed in `--cflags` are hashed** (`src/build.ts`). Changing an Objective-C++ `.mm` given there reused the old binary.
+- **A `.bconfig` script can be a list of lines**, joined with spaces (`readScripts` in `vscode-floral-highlight/extension.js`), so long commands stay readable. `--metal -o` creates the output folder.
+- **`bud --metal`: shaders written in Floral** (`src/generator/metal.ts`, flag in `src/build.ts`). A file of GPU functions is type checked as usual, then printed as Metal Shading Language: structs, functions, control flow, `math.*`, imported modules as namespaces (their constants too, `h.width`), `declare def` by its Metal name, `cppInclude` pasted in place. Lists, strings, classes, lambdas, optionals, threads and shared values are refused. Tests: `examples/tests/metal_emit.bud` and `shouldfail/metal_list.bud`, through a new `@@@METAL@@@` mode in `src/test.ts`. Docs: Control.
+- **New example `examples/longer/water`: poolrooms**, a first-person walk through a long tiled hallway of shallow water, with sunlight through arched windows, nearly all in Floral. `main.bud` holds the wave simulation (16 workers on a 128 x 1024 grid), walking (WASD and mouse look), the wake you push, and drips; the waves take 90 steps a second whatever the frame rate. `shaders.bud` is a small ray tracer: vaulted hall, windows and alcoves recessed into thick walls (the sun has to pass both faces of a window, and the mouth of an alcove), glazed tiles (each a slightly tilted mirror with rounded edges, reflecting the windows), refraction and reflection off the water, caustics, sun let through by the windows, and beams marched through the air; `--metal` turns it into `generated/water.metal`. `hall.bud` (the hall's measurements) and `vec.bud` (vector math) are used by both. Left in `glue/`: `gpu.mm` (window, meshes, a height texture, passes, draws, built through `--cflags`), `funcs.cpp` (SDL input, relative mouse, held keys) and the shader entry points. `sound.bud` makes all the sound in Floral, sample by sample, queued through SDL each frame: drips as ringing bubbles placed left/right and by distance, splashes, a splosh at every stride (low falling gloops and a bubble or two), a low hum, and a Freeverb-style reverb ringing about 3 s like a big tiled room. About 110 FPS on an M-series Mac. macOS only.
+- **No "mark it 'const'" warning for `cppType` parameters**: C++ types are passed by reference, so they are never copied (`isPlainParam` in `src/compiler/walker.ts`). `const` in front of `cppType(...)` is still dropped by the parser.
+- **`filter()` on a shared list, with a method chained on it, failed to compile in C++** (`done.filter(...).length()`). `filter` gave back the list's own type, shared flag included, so the chained call was generated as a shared access on what is a local list. It now gives `List<item type>`, like `map` (`src/compiler/DTypes.ts`). Test: `examples/tests/shared_filter_chain.bud`.
+
 ### String padding, `Timer()`, editor methods from the compiler, examples tidied (2026-12-07)
 
 - **`padStart(length, fill?)` and `padEnd(length, fill?)` on strings**, like JS: `fill` defaults to a space and is repeated, then cut, to fit (`strpadstart`/`strpadend` in `cpp/runtime/util.cpp`). Lengths count bytes, like `length()`. Test: `examples/tests/string_methods.bud`. Docs: Strings.
@@ -333,6 +345,8 @@ Each has a test in `examples/tests/`.
 - `examples/longer/mandlebrot/lib.bud` uses `declare`.
 
 ## Open issues
+- **`list + list` passes the type checker but fails in C++** (there is no list concatenation). It should be an error, or concatenate.
+- **A global named like a C library function (`clock`, `time`, `index`, `signal`...) fails to compile in C++**: it clashes with the function from the C headers. Adding the names to `RESERVED` in `src/parser/cppNames.ts` breaks methods of the same name (`math.random()`, `file.read()`, `wait()` on signals), so only global variables should be renamed.
 - **`restricted` can still be written through an alias** (`let b = r` inside a function, then `b[0] = 1`).
 - **An `unsafe` list item passed to an `unsafe` parameter dangles** if the outer list is resized during the call.
 

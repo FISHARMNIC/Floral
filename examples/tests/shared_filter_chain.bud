@@ -1,0 +1,11 @@
+// a method chained on filter() of a shared list: the result is a new local list, not a shared one
+shared List<Int> nums = [1, 2, 3, 4, 5]
+print(nums.filter(lambda(Int n) -> Bool: n % 2 == 1).length())
+print(nums.filter(lambda(Int n) -> Bool: n > 2).join(","))
+
+/*
+@@@EXPECTS@@@
+3
+3,4,5
+@@@END@@@
+*/

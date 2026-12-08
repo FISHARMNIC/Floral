@@ -1,0 +1,4 @@
+// @@@METAL@@@ @@@FAILS@@@ GPU code has no lists
+def total(Int n) -> Int:
+    let xs = [1, 2, 3]
+    return xs[0] + n

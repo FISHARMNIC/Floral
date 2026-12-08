@@ -130,8 +130,9 @@ function isLockFree(t: DTypes.Type): boolean {
 }
 
 // a list or struct parameter without 'shared', 'const' or 'unsafe' is copied on every call
+// C++ types (`cppType`) are passed by reference, so they are never copied
 function isPlainParam(t: DTypes.Type): boolean {
-    return (DTypes.isStruct(t) || DTypes.isList(t)) && !t.typeParam && t.wrapType !== "shared" && !t.const && !t.unsafe;
+    return (DTypes.isStruct(t) || DTypes.isList(t)) && !t.typeParam && t.wrapType !== "shared" && !t.const && !t.unsafe && !t.pureCppClass;
 }
 
 function checkConstReceiver(object: DTypes.TypedValue, method: DTypes.Function) {
@@ -905,7 +906,7 @@ export class Walker {
         if (node.binding) {
             // the optional is read again before every pass; `continue` comes back to that read
             const bound = this.optionalBinding('while', node.condition, node.binding, node.body, ScopeType.While);
-            return TypeString(NONE, `while (true) {\n${bound.init};\nif (!${bound.holder}.hasValue()) break;\n${bound.body}}\n`);
+            return TypeString(NONE, Generator.Statements.loop("while (true)", `${bound.init};\nif (!${bound.holder}.hasValue()) break;\n${bound.body}`));
         }
         const readsFrom = this.reads.length;
         const condition = this.visit(node.condition);
@@ -923,7 +924,7 @@ export class Walker {
         const body = node.body.map(stmt => this.visit(stmt).name).join("");
         this.scope.exit();
         const c = node.counter;
-        return TypeString(NONE, `for (Daisy::Integer ${c} = ${start}; ${c} < ${Unwrap(times)}; ${c}++) {\n${body}}\n`);
+        return TypeString(NONE, Generator.Statements.loop(`for (Daisy::Integer ${c} = ${start}; ${c} < ${Unwrap(times)}; ${c}++)`, body));
     }
 
     visitIfStatement(node: ast.IfStatement): DTypes.TypedValue {

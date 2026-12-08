@@ -1,0 +1,42 @@
+// timeout stops a thread whose loop does only local work, and wakes one from sleep_ms
+// (before, each ran to the end: the program hung on exit, and `while(true)` crashed)
+def listSpin -> Int:
+    let List<Int> items = []
+    let n = 0
+    while(true):
+        items.push(n)
+        items.resize(0)
+        n = n + 1
+    return n
+
+def repeatSpin -> Int:
+    let x = 0
+    repeat(let i = 0, 2000000000):
+        repeat(let j = 0, 2000000000):
+            x = x + 1
+    return x
+
+def forever:
+    let x = 0
+    while(true):
+        x = x + 1
+
+def nap:
+    sleep_ms(1000000)
+
+// a thread that read thread.cancelled is woken but not stopped, so it still cleans up
+def politeNap:
+    while(!thread.cancelled):
+        sleep_ms(1000000)
+    print("polite thread cleaned up")
+
+print(timeout(spawn listSpin(), 20).fail, timeout(spawn repeatSpin(), 20).fail, timeout(spawn forever(), 20).fail)
+print(timeout(spawn nap(), 20).fail, timeout(spawn politeNap(), 20).fail)
+
+/*
+@@@EXPECTS@@@
+true true true
+true true
+polite thread cleaned up
+@@@END@@@
+*/

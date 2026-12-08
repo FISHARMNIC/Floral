@@ -6,6 +6,7 @@ import { spawnSync } from "child_process";
 // or an @@@PRINT@@@ block (must compile and run). @@@WARNS@@@ checks stderr. A file with @@@FAILS@@@
 // passes only if it fails to compile or exits non-zero. Each file is run with
 // a time limit so a deadlock fails the test instead of hanging the suite.
+// A file with @@@METAL@@@ is GPU code: `bud --metal` must print its @@@EXPECTS@@@ block (or fail, with @@@FAILS@@@).
 
 const examplesDir = path.join(__dirname, "..", "examples");
 const dirs = [examplesDir, path.join(examplesDir, "libs"), path.join(examplesDir, "tests"), path.join(examplesDir, "tests", "shouldfail"), path.join(examplesDir, "tests", "memory"), path.join(examplesDir, "tests", "hints")];
@@ -22,6 +23,7 @@ const EXPECTS_END = "@@@END@@@";
 const PRINT_MARK = "@@@PRINT@@@";
 const FAILS_MARK = "@@@FAILS@@@";
 const HINTS_MARK = "@@@HINTS@@@";
+const METAL_MARK = "@@@METAL@@@";
 const WARNS_MARK = /@@@WARNS@@@ (.+)/g;
 
 const color = {
@@ -48,6 +50,7 @@ for (const file of files) {
     const shouldFail = contents.includes(FAILS_MARK);
 
     if (contents.includes(HINTS_MARK)) { checkHints(file, rel, contents); continue; }
+    if (contents.includes(METAL_MARK)) { checkMetal(file, rel, contents, shouldFail); continue; }
 
     if (start === -1 && !shouldPrint && !shouldFail) {
         console.log(color.yellow(`[  SKIP  ] ${rel}`));
@@ -118,6 +121,21 @@ function checkHints(file: string, rel: string, contents: string) {
     for (const h of hints) if (!marked.has(h.line)) wrong.push(`line ${h.line}: unexpected hint ${h.kind}`);
     if (wrong.length) return fail(rel, "copy hints differ from what the program does", wrong.join("\n"));
     console.log(color.green(`[  PASS  ] ${rel} (${marked.size} hints)`));
+    counters.passed++;
+}
+
+function checkMetal(file: string, rel: string, contents: string, shouldFail: boolean) {
+    const res = spawnSync(process.execPath, [path.join(__dirname, "cli.js"), file, "--metal"], { encoding: "utf8", timeout: TIMEOUT_MS });
+    if (shouldFail) {
+        if (res.status === 0) return fail(rel, "expected `--metal` to refuse it", res.stdout);
+    } else {
+        if (res.status !== 0) return fail(rel, "`--metal` failed", res.stderr);
+        // the first two lines are the generated-file banner and the include
+        const got = res.stdout.split("\n").slice(3).join("\n").trim();
+        const expected = contents.slice(contents.indexOf(EXPECTS_START) + EXPECTS_START.length, contents.indexOf(EXPECTS_END)).trim();
+        if (got !== expected) return fail(rel, "Metal output differs", `--- expected\n${expected}\n--- got\n${got}`);
+    }
+    console.log(color.green(`[  PASS  ] ${rel}`));
     counters.passed++;
 }
 

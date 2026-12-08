@@ -470,7 +470,8 @@ export namespace DTypes {
                     { name: "fn", type: { kind: "function", type: { name: "callback", params: [{ name: "item", type: { kind: "any" } }], returnType: { kind: "any" } } } }],
                 returnType: { kind: "any" },
                 isPseudomethod: true,
-                inferReturnType: (self, _lambdaRet) => self  // preserves list type
+                // a new list of the same items: not shared or const like the one filtered
+                inferReturnType: (self, _lambdaRet) => isList(self) ? resolveGeneric("List", self.type.itemType) : self
             },
             "reduce": {
                 name: "reduce",

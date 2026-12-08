@@ -319,8 +319,16 @@ ${construct}return __obj;
             return TypeString(value.type, `${target} = ${raw};\n`);
         }
 
+        // A loop checks for a cancel, so timeout() stops a thread whose loop does only local work. That also
+        // makes `while(true): x = x + 1` legal C++ (a loop with no side effects is undefined behavior).
+        // shortcut: checks every 1024 passes, as checking each pass cost 16% on tight loops; a pass that runs
+        // for long without calls waits up to 1023 passes to stop. Use a cheaper flag read if that matters
+        export function loop(header: string, body: string): string {
+            return `{\nunsigned __daisyPasses = 0;\n${header} {\nif (!(++__daisyPasses & 1023)) Daisy::Threads::checkAlive();\n${body}}\n}\n`;
+        }
+
         export function while_(condition: DTypes.TypedValue, body: string): DTypes.TypedValue {
-            const code = `while (${Unwrap(condition)}) {\n${body}}\n`;
+            const code = loop(`while (${Unwrap(condition)})`, body);
             return TypeString({ kind: "primitive", type: DTypes.Primitive.None }, code);
         }
 

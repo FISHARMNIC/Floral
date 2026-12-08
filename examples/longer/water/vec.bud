@@ -1,0 +1,63 @@
+// Vector math, used by both sides: main.bud runs it on the CPU, shaders.bud on the GPU (see `bud --metal`)
+
+export type Vec = {Float x, Float y, Float z}
+
+export def vec(Float x, Float y, Float z) -> Vec:
+    return Vec{x: x, y: y, z: z}
+
+export def add(const Vec a, const Vec b) -> Vec:
+    return vec(a.x + b.x, a.y + b.y, a.z + b.z)
+
+export def sub(const Vec a, const Vec b) -> Vec:
+    return vec(a.x - b.x, a.y - b.y, a.z - b.z)
+
+export def scale(const Vec a, Float s) -> Vec:
+    return vec(a.x * s, a.y * s, a.z * s)
+
+// component by component
+export def mul(const Vec a, const Vec b) -> Vec:
+    return vec(a.x * b.x, a.y * b.y, a.z * b.z)
+
+export def dot(const Vec a, const Vec b) -> Float:
+    return a.x * b.x + a.y * b.y + a.z * b.z
+
+export def cross(const Vec a, const Vec b) -> Vec:
+    return vec(a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x)
+
+export def length(const Vec a) -> Float:
+    return math.sqrt(dot(a, a))
+
+export def normalize(const Vec a) -> Vec:
+    return scale(a, 1.0 / length(a))
+
+export def mix(const Vec a, const Vec b, Float t) -> Vec:
+    return add(scale(a, 1.0 - t), scale(b, t))
+
+// the direction of a ray bounced off a surface with normal n
+export def reflect(const Vec d, const Vec n) -> Vec:
+    return sub(d, scale(n, 2.0 * dot(d, n)))
+
+// the direction of a ray bent going into a surface with normal n; eta is the ratio of the two refractive indices
+export def refract(const Vec d, const Vec n, Float eta) -> Vec:
+    const c = dot(n, d)
+    const k = 1.0 - eta * eta * (1.0 - c * c)
+    if(k < 0.0):
+        return vec(0.0, 0.0, 0.0)
+    return sub(scale(d, eta), scale(n, eta * c + math.sqrt(k)))
+
+export def clamp(Float x, Float low, Float high) -> Float:
+    return math.min(math.max(x, low), high)
+
+export def saturate(Float x) -> Float:
+    return clamp(x, 0.0, 1.0)
+
+export def fract(Float x) -> Float:
+    return x - math.floor(x)
+
+export def sign(Float x) -> Float:
+    return 1.0 if x > 0.0 else (-1.0 if x < 0.0 else 0.0)
+
+// 0 below edge0, 1 above edge1, a smooth step between
+export def smoothstep(Float edge0, Float edge1, Float x) -> Float:
+    const t = saturate((x - edge0) / (edge1 - edge0))
+    return t * t * (3.0 - 2.0 * t)
