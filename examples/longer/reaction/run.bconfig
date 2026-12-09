@@ -1,0 +1,5 @@
+{
+    "scripts": {
+        "reaction": "bud --run main.bud --cflags \"-ffast-math -fcx-limited-range -O3 -march=native -mtune=native -funroll-loops -fvectorize -flto\""
+    }
+}

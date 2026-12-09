@@ -1,0 +1,18 @@
+// forEach ignores what the callback returns, so a lambda may return a value or a spawned thread
+def twice(Int x) -> Int:
+    return x * 2
+
+def say(Int x):
+    print("spawned", x)
+
+[1, 2, 3].forEach(lambda(Int x): twice(x))
+[4].forEach(lambda(Int x): spawn say(x))
+await thread.children
+print("done")
+
+/*
+@@@EXPECTS@@@
+spawned 4
+done
+@@@END@@@
+*/

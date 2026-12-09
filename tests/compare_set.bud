@@ -1,0 +1,65 @@
+// x.compareSet(expected, new) -> Bool on shared values: sets and returns true only if x == expected, in one step
+// x.setIfChanged(new) -> Bool: sets and returns true only if x != new, in one step
+
+// lock-free Int: 8 threads add with a compare-and-swap loop, none of the 8000 adds is lost
+shared Int total = 0
+def add(Int times):
+    repeat(let i = 0, times):
+        let done = false
+        while(!done):
+            let old = total
+            done = total.compareSet(old, old + 1)
+
+let List<Handler<None>> hs = []
+repeat(let i = 0, 8):
+    hs.push(spawn add(1000))
+hs.forEach(lambda(Handler<None> h): await h)
+print(total)
+
+shared Float f = 1.5
+print(f.compareSet(2, 3.0), f.compareSet(1.5, 2), f)
+
+type P = {Int x, Int y}
+shared P p = P {x: 1, y: 2}
+print(p.compareSet(P {x: 1, y: 2}, P {x: 5, y: 6}), p.compareSet(P {x: 1, y: 2}, P {x: 0, y: 0}), p)
+
+shared List<Int> xs = [1, 2]
+print(xs.compareSet([1, 2], [3]), xs)
+
+shared Int n = 3
+shared List<Int> ys = [1]
+print(n.setIfChanged(3), n.setIfChanged(4), n, ys.setIfChanged([1]), ys.setIfChanged([2]), ys)
+
+shared Int? maybe = None
+print(maybe.compareSet(None, 4), maybe.compareSet(None, 5), maybe.valueOr(0))
+
+// only one of several threads wins the change, like a widget re-rendering for a new size
+class Widget:
+    shared P size = P {x: 0, y: 0}
+    shared Int renders = 0
+
+    def resize(const P next):
+        if (size.setIfChanged(next)):
+            renders = renders + 1
+
+    def count -> Int:
+        return renders
+
+let w = Widget()
+let List<Handler<None>> rs = []
+repeat(let i = 0, 8):
+    rs.push(spawn w.resize(P {x: 640, y: 480}))
+rs.forEach(lambda(Handler<None> h): await h)
+print(w.count())
+
+/*
+@@@EXPECTS@@@
+8000
+false true 2
+true false P {x: 5, y: 6}
+true [3]
+false true 4 false true [2]
+true false 4
+1
+@@@END@@@
+*/

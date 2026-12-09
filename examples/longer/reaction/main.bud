@@ -1,0 +1,154 @@
+/*
+Reaction-diffusion (Gray-Scott) in Floral
+
+Two chemicals, U and V, spread over a grid. V turns U into more V, U is fed in and V drains away.
+Slightly different feed and drain rates give coral, fingerprints or dividing cells.
+
+Requires SDL2 (sdl2-config on PATH). run.bconfig runs it with -O3
+
+Controls:
+    Mouse button = paint V
+    1 - 4        = coral, fingerprints, dividing cells, loops
+    r            = restart
+    c            = clear
+    Esc          = quit
+*/
+
+import <sdl> as sdl
+
+const width = 512
+const height = 512
+const scale = 1
+
+const num_workers = 8
+const rows = height / num_workers
+// must be even: the newest grid is then back in u and v when a frame is drawn
+const steps_per_frame = 12
+
+// only top level code changes these, workers read them
+shared feed = 0.0545
+shared kill = 0.062
+
+// two copies of each grid. A step reads one pair and writes the other, each worker only its own rows
+unsafe u = genlist<Float>(width * height)
+unsafe v = genlist<Float>(width * height)
+unsafe u2 = genlist<Float>(width * height)
+unsafe v2 = genlist<Float>(width * height)
+unsafe screen = genlist<Byte>(width * height * 3)
+
+def step(unsafe List<Float> from_u, unsafe List<Float> from_v, unsafe List<Float> to_u, unsafe List<Float> to_v, Int first, Int last):
+    // read the shared values once, not for every cell
+    let f = feed
+    let k = kill
+    repeat(let y = first, last):
+        const row = y * width
+        const above = ((y + height - 1) % height) * width
+        const below = ((y + 1) % height) * width
+        repeat(let x = 0, width):
+            const left = (x + width - 1) % width
+            const right = (x + 1) % width
+            const i = row + x
+            const a = from_u[i]
+            const b = from_v[i]
+            // how different a cell is from its neighbors
+            const spread_a = 0.2 * (from_u[row + left] + from_u[row + right] + from_u[above + x] + from_u[below + x]) + 0.05 * (from_u[above + left] + from_u[above + right] + from_u[below + left] + from_u[below + right]) - a
+            const spread_b = 0.2 * (from_v[row + left] + from_v[row + right] + from_v[above + x] + from_v[below + x]) + 0.05 * (from_v[above + left] + from_v[above + right] + from_v[below + left] + from_v[below + right]) - b
+            const reaction = a * b * b
+            to_u[i] = a + spread_a - reaction + f * (1.0 - a)
+            to_v[i] = b + 0.5 * spread_b + reaction - (k + f) * b
+
+// lives as long as the program: one step for every message, then reports back
+def worker(Int first):
+    while(true):
+        const command = await thread.parent.receive()
+        if(command == "quit"):
+            break
+        if(command == "forward"):
+            step(u, v, u2, v2, first, first + rows)
+        else:
+            step(u2, v2, u, v, first, first + rows)
+        thread.parent.send("done")
+
+def paint(Int cx, Int cy, Int radius):
+    repeat(let dy = 0 - radius, radius + 1):
+        repeat(let dx = 0 - radius, radius + 1):
+            if(dx * dx + dy * dy <= radius * radius):
+                const x = (cx + dx + width) % width
+                const y = (cy + dy + height) % height
+                u[y * width + x] = 0.5
+                v[y * width + x] = 0.5
+
+def clear:
+    repeat(let i = 0, width * height):
+        u[i] = 1.0
+        v[i] = 0.0
+
+def restart:
+    clear()
+    repeat(let i = 0, 12):
+        paint((i * 83 + 40) % width, (i * 47 + 30) % height, 4)
+
+def draw:
+    repeat(let i = 0, width * height):
+        let shade = v[i] * 3.0
+        if(shade > 1.0):
+            shade = 1.0
+        screen[i * 3] = (shade * shade * 255.0).toByte()
+        screen[i * 3 + 1] = (shade * 220.0).toByte()
+        screen[i * 3 + 2] = (60.0 + shade * 160.0).toByte()
+    sdl.show(screen, width)
+
+// every worker finishes a step before any of them starts the next one
+def run_step(const List<Handler<None>> team, String command):
+    repeat(let i = 0, num_workers):
+        team[i].send(command)
+    repeat(let i = 0, num_workers):
+        await team[i].receive()
+
+def frame(const List<Handler<None>> team):
+    repeat(let s = 0, steps_per_frame / 2):
+        run_step(team, "forward")
+        run_step(team, "back")
+    draw()
+
+let List<Handler<None>> workers
+repeat(let i = 0, num_workers):
+    workers.push(spawn worker(i * rows))
+
+sdl.window("Reaction-diffusion", width * scale, height * scale, width, height, false)
+restart()
+
+let running = true
+while(running):
+    let key = sdl.key()
+    while(key != 0):
+        if(key == 0 - 1):
+            running = false
+            break
+        if(key == 49):
+            feed = 0.0545
+            kill = 0.062
+        elif(key == 50):
+            feed = 0.029
+            kill = 0.057
+        elif(key == 51):
+            feed = 0.0367
+            kill = 0.0649
+        elif(key == 52):
+            feed = 0.058
+            kill = 0.063
+        elif(key == 99):
+            clear()
+        elif(key == 114):
+            restart()
+        key = sdl.key()
+    if(sdl.mouseHeld()):
+        paint(sdl.mouseX().toInteger() / scale, sdl.mouseY().toInteger() / scale, 5)
+    frame(workers)
+    // a frame takes about a millisecond, too fast to watch
+    sleep_ms(10)
+
+repeat(let i = 0, num_workers):
+    workers[i].send("quit")
+await workers
+sdl.stop()

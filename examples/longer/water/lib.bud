@@ -1,0 +1,34 @@
+cppInclude("./glue/gpu.hpp")
+// the Metal side is Objective-C++, so it is built next to the program instead of included
+cppFlags("./glue/gpu.mm", "-fobjc-arc", "-framework", "Metal", "-framework", "QuartzCore", "-framework", "Foundation")
+
+// GPU (Metal, glue/gpu.mm)
+// render targets for beginPass()
+export const CAUSTICS = 0
+export const SCREEN = 1
+
+// the caustics texture is causticWidth by causticHeight
+export declare def setup(Int width, Int height, String title, String shaders, Int causticWidth, Int causticHeight) = "cpp_gpu_setup"
+// a pipeline: shader functions from the .metal file, the target it draws into, additive blending, back face culling
+export declare def pipeline(Int id, String vertexFn, String fragmentFn, Int target, Bool additive, Bool cull) = "cpp_gpu_pipeline"
+export declare def beginPass(Int target) = "cpp_gpu_begin"
+export declare def draw(Int mesh, Int pipeline) = "cpp_gpu_draw"
+export declare def endPass = "cpp_gpu_end"
+export declare def present = "cpp_gpu_present"
+export declare def screenshot(String path) = "cpp_gpu_screenshot"
+export declare def stop = "cpp_gpu_stop"
+
+declare def cpp_gpu_mesh(Int id, cppType("const double*") xyz, Int count)
+declare def cpp_gpu_heights(cppType("const double*") heights, Int width, Int height)
+declare def cpp_gpu_uniforms(cppType("const double*") values, Int count)
+
+// a triangle list, x y z per vertex
+export def mesh(Int id, const List<Float> xyz):
+    cpp_gpu_mesh(id, xyz._dataptr(), xyz.length())
+
+// a grid `width` across, row by row
+export def heights(unsafe List<Float> grid, Int width, Int height):
+    cpp_gpu_heights(grid._dataptr(), width, height)
+
+export def uniforms(const List<Float> values):
+    cpp_gpu_uniforms(values._dataptr(), values.length())

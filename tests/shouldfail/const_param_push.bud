@@ -1,0 +1,8 @@
+def f(const List<Int> l):
+    l.push(2)
+
+f([1])
+
+/*
+@@@FAILS@@@
+*/

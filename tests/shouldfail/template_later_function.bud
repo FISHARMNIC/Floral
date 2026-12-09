@@ -1,0 +1,11 @@
+def late(x):
+    return later(x)
+
+def later(Int x) -> Int:
+    return x
+
+late(1)
+
+/*
+@@@FAILS@@@
+*/

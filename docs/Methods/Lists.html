@@ -104,10 +104,18 @@
 
         pre>code,
         pre {
-            background-color: rgb(106, 106, 106);
-            color: rgb(255, 255, 255);
+            background-color: rgb(40, 42, 46);
+            color: rgb(225, 228, 232);
             border-radius: 10px;
         }
+
+        /* Floral code colours, set by the highlighter script at the end of <body> */
+        .hl-c { color: rgb(130, 138, 145); font-style: italic; }
+        .hl-s { color: rgb(158, 203, 255); }
+        .hl-k { color: rgb(249, 117, 131); }
+        .hl-t { color: rgb(179, 146, 240); }
+        .hl-n { color: rgb(121, 184, 255); }
+        .hl-f { color: rgb(255, 171, 112); }
 
         pre {
             padding: 10px;
@@ -156,7 +164,9 @@
     <div id="__link_train__"><a href="/Floral">Floral</a> > <a href="/Floral/Methods">Methods</a> > <a href="/Floral/Methods/Lists">Lists</a></div>
     <div class="sidenav">
         <a href="https://fisharmnic.github.io/Floral/" style="font-size: larger; background-color:#7a7a7a">Home</a>
-        </details><details><summary>Control</summary>
+        </details><details><summary>Classes</summary>
+<a href="/Floral/Classes/Classes.html">• Classes</a>
+</details><details><summary>Control</summary>
 <a href="/Floral/Control/Control.html">• Control</a>
 </details><details><summary>Functions</summary>
 <a href="/Floral/Functions/Functions.html">• Functions</a>
@@ -168,6 +178,7 @@
 <a href="/Floral/Methods/Process.html">• Process</a>
 <a href="/Floral/Methods/Signal.html">• Signal</a>
 <a href="/Floral/Methods/Strings.html">• Strings</a>
+<a href="/Floral/Methods/Timer.html">• Timer</a>
 <a href="/Floral/Methods/Web.html">• Web</a>
 </details><details><summary>Modules</summary>
 <a href="/Floral/Modules/modules.html">• modules</a>
@@ -182,8 +193,12 @@
 <a href="/Floral/Variables/Variables.html">• Variables</a>
     </div>
 
-    <div id="__main__"><h1 id="list-methods">List methods</h1>
+    <div id="__main__"><h1 id="lists">Lists</h1>
 <p>Methods are called with dot syntax: <code>list.method(args)</code>.</p>
+<h2 id="creating-lists">Creating lists</h2>
+<p><code>genlist&lt;T&gt;(n)</code> makes a list of <code>n</code> zero values of type <code>T</code> (<code>0</code> for <code>Int</code>, <code>""</code> for <code>String</code>, <code>false</code> for <code>Bool</code>):</p>
+<pre><code>let zeros = genlist&lt;Int&gt;(5)   // [0, 0, 0, 0, 0]</code></pre>
+<p>An empty list needs a type: <code>let List&lt;Int&gt; a = []</code>.</p>
 <h2 id="length">length</h2>
 <p>Returns the number of elements.</p>
 <pre><code>let n = [1, 2, 3].length()   // 3</code></pre>
@@ -193,16 +208,27 @@
 let doubled = nums.map(lambda(Int x) -&gt; Int: x * 2)
 
 let strings = ["1", "2", "3"]
-let parsed  = strings.map(toInt)</code></pre>
+let parsed  = strings.map(toInteger)</code></pre>
 <h2 id="filter">filter</h2>
 <p>Returns a new list containing only elements for which the callback returns true.</p>
-<pre><code>let evens = [1, 2, 3, 4].filter(lambda(Int x) -&gt; Boolean: x % 2 == 0)</code></pre>
+<pre><code>let evens = [1, 2, 3, 4].filter(lambda(Int x) -&gt; Bool: x % 2 == 0)</code></pre>
+<h2 id="foreach">forEach</h2>
+<p>Calls a function on each element. What the callback returns is ignored.</p>
+<pre><code>jobs.forEach(lambda(Job job): spawn worker(job))</code></pre>
+<h2 id="the-index">The index</h2>
+<p>The callbacks of <code>map</code>, <code>filter</code> and <code>forEach</code> may take the item's index as a second <code>Int</code> parameter.</p>
+<pre><code>let numbered = ["a", "b"].map(lambda(String s, Int i) -&gt; String: "${i}: ${s}")   // ["0: a", "1: b"]</code></pre>
 <h2 id="reduce">reduce</h2>
 <p>Folds the list into a single value. The callback takes an accumulator and the current item.</p>
 <pre><code>let sum = [1, 2, 3, 4].reduce(lambda(Int acc, Int x) -&gt; Int: acc + x)</code></pre>
 <h2 id="join">join</h2>
 <p>Concatenates all elements into a string with a separator.</p>
 <pre><code>let s = ["a", "b", "c"].join(", ")   // "a, b, c"</code></pre>
+<h2 id="sort">sort</h2>
+<p>Sorts the list in place (stable). Without arguments it works on lists of <code>Int</code>, <code>Byte</code>, <code>Float</code>, <code>String</code> or <code>Bool</code>, in ascending order. Other lists need a comparator that returns a number, like in JavaScript: negative puts <code>a</code> first.</p>
+<pre><code>let List&lt;Int&gt; nums = [3, 1, 2]
+nums.sort()                                        // [1, 2, 3]
+nums.sort(lambda(Int a, Int b) -&gt; Int: b - a)      // [3, 2, 1]</code></pre>
 <h2 id="push">push</h2>
 <p>Appends an element to the end of the list. Mutates in place.</p>
 <pre><code>let List&lt;Int&gt; nums = [1, 2, 3]
@@ -216,11 +242,44 @@ nums.push(4)   // [1, 2, 3, 4]</code></pre>
 <h2 id="popfront">popFront</h2>
 <p>Removes and returns the first element.</p>
 <pre><code>let x = nums.popFront()   // x = 0, nums = [1, 2, 3]</code></pre>
+<h2 id="trypop--trypopfront">tryPop / tryPopFront</h2>
+<p>Like <code>pop</code> and <code>popFront</code>, but an empty list gives <code>None</code> instead of an error. On a shared list the check and the take are one step, so it is the safe way to take work from a queue that several threads use:</p>
+<pre><code>shared List&lt;Int&gt; jobs = [1, 2, 3]
+
+while(let job = jobs.tryPopFront()):
+    print(job)</code></pre>
 <h2 id="delete">delete</h2>
 <p>Removes the element at the given index. Mutates in place.</p>
 <pre><code>nums.delete(1)   // removes index 1</code></pre></div>
 
     <div id="__right__"></div>
+
+    <script>
+        // Lightweight Floral highlighter; keyword list mirrors vscode-floral-highlight/syntaxes/daisy.tmLanguage.json
+        (() => {
+            const KW = "if|elif|else|while|repeat|break|continue|return|end|try|catch|spawn|await|import|export|as|lock|let|def|class|type|lambda|declare|exposes|local|extends|const|shared|unsafe|this|true|false|None"
+            const re = new RegExp([
+                "(\\/\\/.*)",                    // comment
+                "(\"(?:\\\\.|[^\"\\\\])*\")",     // string
+                "\\b(" + KW + ")\\b",            // keyword
+                "\\b([A-Z]\\w*)\\b",             // type
+                "\\b(\\d+(?:\\.\\d+)?)\\b",      // number
+                "\\b([a-z_]\\w*)(?=\\s*\\()",    // call
+            ].join("|"), "g")
+            const cls = [, "c", "s", "k", "t", "n", "f"]
+            const esc = s => s.replace(/[&<>]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c])
+            document.querySelectorAll("pre code").forEach(el => {
+                const src = el.textContent
+                let out = "", last = 0
+                for (const m of src.matchAll(re)) {
+                    const g = m.findIndex((v, i) => i > 0 && v !== undefined)
+                    out += esc(src.slice(last, m.index)) + `<span class="hl-${cls[g]}">${esc(m[0])}</span>`
+                    last = m.index + m[0].length
+                }
+                el.innerHTML = out + esc(src.slice(last))
+            })
+        })()
+    </script>
 
 
 </body>

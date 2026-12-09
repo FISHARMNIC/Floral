@@ -1,0 +1,51 @@
+// a shared Int, Float, Bool or Byte is lock-free: reads and writes are atomic, and `x = x + 1` is a
+// compare-and-swap, so many threads updating it lose nothing and a reader never sees a stale value
+
+shared Int ticks = 0
+shared Bool stop = false
+shared String label = "x"
+
+class Meter:
+    shared Float level = 0.5
+    shared Int count = 0
+    def set(Float v):
+        level = v
+    def bump():
+        count = count + 1
+    def show -> String:
+        return "${this.level} ${count}"
+
+def watcher -> Int:
+    let seen = 0
+    while (!stop):
+        seen = ticks
+    return seen
+
+def add(Int n):
+    repeat(let i = 0, n):
+        ticks = ticks + 1
+end
+
+let w = spawn watcher()
+let List<Handler<None>> adders = []
+repeat(let i = 0, 4):
+    adders.push(spawn add(250))
+await adders
+stop = true
+print(await w, ticks, label)
+
+let m = Meter()
+let List<Handler<None>> bumps = []
+repeat(let i = 0, 4):
+    bumps.push(spawn m.bump())
+await bumps
+m.set(2.5)
+let f = lambda() -> Int: ticks * 2
+print(m.show(), f(), ticks == 1000, "${ticks}")
+
+/*
+@@@EXPECTS@@@
+1000 1000 x
+2.5 4 2000 true 1000
+@@@END@@@
+*/

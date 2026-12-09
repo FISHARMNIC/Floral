@@ -1,0 +1,39 @@
+// `a if cond else b`
+let ms = 50
+let label = "fast" if ms < 100 else "slow"
+print(label)
+// an if statement on the next line is still a statement
+let x = 3
+if(x > 2):
+    print("statement")
+// chains to the right, and the condition takes && and ||
+def grade(Int n) -> String:
+    return "A" if n >= 90 else "B" if n >= 80 else "C"
+print(grade(95), grade(85), grade(10))
+print("yes" if x > 1 && x < 5 else "no")
+// in arguments, lambdas and with optionals
+print([1, 2, 3, 4].map(lambda(Int n) -> String: "even" if n % 2 == 0 else "odd"))
+let Int? maybe = x if x > 10 else None
+print(maybe?)
+// a shared value on either side
+shared Int count = 7
+print(count if count > 5 else 0)
+let List<Int> a = [1]
+let List<Int> b = [2, 2]
+print((a if x > 5 else b).length())
+// inside ${...}, with the same quotes as the string around it
+print("${"big" if x > 2 else "small"} and ${'q' + "${"in"}"}")
+
+/*
+@@@EXPECTS@@@
+fast
+statement
+A B C
+yes
+["odd", "even", "odd", "even"]
+false
+7
+2
+big and qin
+@@@END@@@
+*/

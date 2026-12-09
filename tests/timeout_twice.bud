@@ -1,0 +1,31 @@
+// timing out or awaiting an already timed-out handle must not abort the program
+def sleeper -> Int:
+    sleep_ms(100)
+    return 1
+
+def outer -> String:
+    let c = spawn sleeper()
+    timeout(c, 1)
+    try:
+        await c
+    catch(e):
+        return "caught in thread"
+    return "no error"
+
+let h = spawn sleeper()
+let r = timeout(h, 10)
+let r2 = timeout(h, 500)
+print("timed out", r.fail, r2.fail)
+try:
+    await h
+catch(e):
+    print(e)
+print(await spawn outer())
+
+/*
+@@@EXPECTS@@@
+timed out true true
+cannot await a thread that was cancelled by timeout
+caught in thread
+@@@END@@@
+*/

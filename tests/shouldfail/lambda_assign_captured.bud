@@ -1,0 +1,10 @@
+// a stored lambda only has a copy of a local number
+def run:
+    let total = 0
+    let f = lambda(Int x) -> Int: total = total + x
+    f(1)
+run()
+
+/*
+@@@FAILS@@@
+*/

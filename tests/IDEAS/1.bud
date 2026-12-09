@@ -1,0 +1,21 @@
+class Dog:
+    let Int age
+    let String name
+    // can only be used inside a class also
+    shared List<String> favPlaces implements(Interface { // Interface can be builtin declared "type". Implements is a builtin function that invokes special ts code (should lareaydd be something in place to do these kind of things) 
+        get: getPlaces,
+        push: addPlace,
+    })
+
+    def constructor(String myName, Int myAge):
+        name = myName
+        age = myAge
+        favPlaces.push("Bathroom")
+
+let rio = Dog("Rio", 123)
+
+let rplaces = rio.getPlaces()
+rplaces.push("Kitchen")
+
+print(rplaces)
+print(rio.getPlaces())

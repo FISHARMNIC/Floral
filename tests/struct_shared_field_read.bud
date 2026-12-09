@@ -1,0 +1,21 @@
+// a shared struct field read by the parent while a spawned thread updates it
+type Counter = {Int hits}
+
+shared c = Counter { hits: 0 }
+
+def bump(shared Counter k):
+    repeat(let i = 0, 1000):
+        k.hits = k.hits + 1
+
+let h = spawn bump(c)
+let seen = c.hits
+await h
+print(c.hits)
+print(c.hits + 0)
+
+/*
+@@@EXPECTS@@@
+1000
+1000
+@@@END@@@
+*/

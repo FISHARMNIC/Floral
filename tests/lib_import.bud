@@ -1,0 +1,19 @@
+// import <name>: a library installed with bud (lib/pool.bud), no .bconfig needed
+import <pool> as Pool
+
+shared done = 0
+
+def job:
+    done = done + 1
+
+let pool = Pool.Pool<None>(2)
+repeat(let i = 0, 5):
+    pool.append(job)
+pool.destroy()
+print(done)
+
+/*
+@@@EXPECTS@@@
+5
+@@@END@@@
+*/

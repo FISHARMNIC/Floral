@@ -1,1 +1,0 @@
-#error download library here: https://github.com/nothings/stb/blob/master/stb_image_write.h

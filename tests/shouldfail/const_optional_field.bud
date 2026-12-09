@@ -1,0 +1,12 @@
+// a const struct's optional field is const too, also through `!`
+type Box = {List<Int>? items}
+
+def add(const Box b):
+    b.items!.push(1)
+end
+
+add(Box {items: [0]})
+
+/*
+@@@FAILS@@@
+*/

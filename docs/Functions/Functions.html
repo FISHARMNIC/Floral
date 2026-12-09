@@ -104,10 +104,18 @@
 
         pre>code,
         pre {
-            background-color: rgb(106, 106, 106);
-            color: rgb(255, 255, 255);
+            background-color: rgb(40, 42, 46);
+            color: rgb(225, 228, 232);
             border-radius: 10px;
         }
+
+        /* Floral code colours, set by the highlighter script at the end of <body> */
+        .hl-c { color: rgb(130, 138, 145); font-style: italic; }
+        .hl-s { color: rgb(158, 203, 255); }
+        .hl-k { color: rgb(249, 117, 131); }
+        .hl-t { color: rgb(179, 146, 240); }
+        .hl-n { color: rgb(121, 184, 255); }
+        .hl-f { color: rgb(255, 171, 112); }
 
         pre {
             padding: 10px;
@@ -156,7 +164,9 @@
     <div id="__link_train__"><a href="/Floral">Floral</a> > <a href="/Floral/Functions">Functions</a> > <a href="/Floral/Functions/Functions">Functions</a></div>
     <div class="sidenav">
         <a href="https://fisharmnic.github.io/Floral/" style="font-size: larger; background-color:#7a7a7a">Home</a>
-        </details><details><summary>Control</summary>
+        </details><details><summary>Classes</summary>
+<a href="/Floral/Classes/Classes.html">• Classes</a>
+</details><details><summary>Control</summary>
 <a href="/Floral/Control/Control.html">• Control</a>
 </details><details><summary>Functions</summary>
 <a href="/Floral/Functions/Functions.html">• Functions</a>
@@ -168,6 +178,7 @@
 <a href="/Floral/Methods/Process.html">• Process</a>
 <a href="/Floral/Methods/Signal.html">• Signal</a>
 <a href="/Floral/Methods/Strings.html">• Strings</a>
+<a href="/Floral/Methods/Timer.html">• Timer</a>
 <a href="/Floral/Methods/Web.html">• Web</a>
 </details><details><summary>Modules</summary>
 <a href="/Floral/Modules/modules.html">• modules</a>
@@ -183,17 +194,88 @@
     </div>
 
     <div id="__main__"><h1 id="functions">Functions</h1>
-<p>Functions are declared with <code>def</code> or <code>function</code>. Parameters require explicit types. The return type follows <code>-&gt;</code> and defaults to <code>None</code> if omitted.</p>
+<p>Functions are declared with <code>def</code> or <code>function</code>. The return type follows <code>-&gt;</code> and defaults to <code>None</code> if omitted, except for functions with <a href="#untyped-parameters">untyped parameters</a>.</p>
 <pre><code>def add(Int a, Int b) -&gt; Int:
     return a + b
 
 def greet(String name):
     print("hello", name)</code></pre>
 <h2 id="parameters">Parameters</h2>
-<p>Each parameter is written as <code>Type name</code>. Shared parameters use <code>$Type</code> or <code>shared Type</code>:</p>
-<pre><code>// or increment($Int counter)
-def increment(shared Int counter):
+<p>A parameter is written as <code>Type name</code>, or just <code>name</code> (see below). Shared parameters use <code>shared Type</code>:</p>
+<pre><code>def increment(shared Int counter):
     counter = counter + 1</code></pre>
+<p>Lists and structs are copied when they cross a call or <code>spawn</code>; class objects never are. In the editor, a parameter's declaration shows <code>copy</code> or <code>ref</code> in front of its type.</p>
+<p>A call and a <code>spawn</code> have the same effect on the caller. For a list or struct parameter:</p>
+<table>
+<thead>
+<tr>
+<th id="parameter">Parameter</th>
+<th id="what_the_function_gets">What the function gets</th>
+<th id="copied">Copied</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>List&lt;T&gt; x</code></td>
+<td>its own full copy, nested data included. Changes are not seen by the caller</td>
+<td>yes</td>
+</tr>
+<tr>
+<td><code>const List&lt;T&gt; x</code></td>
+<td>read-only access</td>
+<td>no on a call, yes on <code>spawn</code></td>
+</tr>
+<tr>
+<td><code>shared List&lt;T&gt; x</code></td>
+<td>the caller's shared value, locked</td>
+<td>no</td>
+</tr>
+<tr>
+<td><code>unsafe List&lt;T&gt; x</code></td>
+<td>the caller's <a href="/Floral/Variables/Variables.html">unsafe</a> data, no lock</td>
+<td>no</td>
+</tr>
+</tbody>
+</table>
+<p>Class objects are always references. A <code>const</code> parameter is not copied on a call, so if the same data is changed during the call (through a global, say) the function sees the change.</p>
+<p>Only <code>unsafe</code> data can be passed to an <code>unsafe</code> parameter. Such a parameter cannot be reassigned, change its items or fields instead, and a function that has one cannot be used as a value.</p>
+<p>A plain list or struct parameter gives a warning, because copying large data on every call is slow. If the function never changes it, mark it <code>const</code>. If it does, the caller will not see the change: use <code>shared</code> to change the caller's value, or take it as <code>const</code> and copy it with <code>copy()</code> when a copy is what you want:</p>
+<pre><code>def fill(shared List&lt;Int&gt; items):
+    items.push(1)
+
+def withBonus(const List&lt;Int&gt; scores) -&gt; List&lt;Int&gt;:
+    let mine = copy(scores)
+    mine.push(100)
+    return mine</code></pre>
+<p>Builtin methods such as <code>forEach</code> hand their callback the list's own items.</p>
+<h2 id="untyped-parameters">Untyped parameters</h2>
+<p>A function with a parameter that has no type is compiled once for each combination of argument types, and its body is checked for each of them. Typed and untyped parameters can be mixed:</p>
+<pre><code>def add(a, b):
+    return a + b
+
+add(1, 2)
+add("a", "b")
+add(1, "b")    // error: Operator '+' cannot be used with 'Integer' and 'String'</code></pre>
+<ul>
+<li>Without <code>-&gt;</code> the return type is inferred, and all returns must agree. A recursive call needs <code>-&gt;</code>, or an earlier non-recursive <code>return</code>.</li>
+<li>A shared argument stays shared inside the function. Const and unsafe arguments are copied, as for a plain typed parameter.</li>
+<li>Such a function must be declared at the top level. It can be exported, called and spawned, but not used as a value: wrap it in a lambda with typed parameters.</li>
+<li>Class methods do not support untyped parameters yet.</li>
+<li>A body that is never called is not checked.</li>
+</ul>
+<h2 id="named-arguments">Named arguments</h2>
+<p>Arguments can be passed by parameter name. Positional arguments come first, and every parameter without a default must be given. Function values, <code>print</code> and other variadic builtins, and <code>cppFunction</code> declarations only take positional arguments.</p>
+<pre><code>def box(Int width, Int height):
+    print(width, height)
+
+box(height = 2, width = 1)
+box(1, height = 2)</code></pre>
+<h2 id="function-types">Function types</h2>
+<p><code>Function&lt;Return, Arg1, Arg2, ...&gt;</code> is the type of a function value:</p>
+<pre><code>def total(String a, String b) -&gt; Int:
+    return "${a}${b}".length()
+
+let Function&lt;Int, String, String&gt; f = total</code></pre>
 <h2 id="return-type">Return type</h2>
 <pre><code>def clamp(Int x, Int lo, Int hi) -&gt; Int:
     if(x &lt; lo): 
@@ -214,6 +296,33 @@ let tripled = nums.map(lambda(Int x) -&gt; Int: x * 3)</code></pre>
 let nums = strings.map(toInteger)</code></pre></div>
 
     <div id="__right__"></div>
+
+    <script>
+        // Lightweight Floral highlighter; keyword list mirrors vscode-floral-highlight/syntaxes/daisy.tmLanguage.json
+        (() => {
+            const KW = "if|elif|else|while|repeat|break|continue|return|end|try|catch|spawn|await|import|export|as|lock|let|def|class|type|lambda|declare|exposes|local|extends|const|shared|unsafe|this|true|false|None"
+            const re = new RegExp([
+                "(\\/\\/.*)",                    // comment
+                "(\"(?:\\\\.|[^\"\\\\])*\")",     // string
+                "\\b(" + KW + ")\\b",            // keyword
+                "\\b([A-Z]\\w*)\\b",             // type
+                "\\b(\\d+(?:\\.\\d+)?)\\b",      // number
+                "\\b([a-z_]\\w*)(?=\\s*\\()",    // call
+            ].join("|"), "g")
+            const cls = [, "c", "s", "k", "t", "n", "f"]
+            const esc = s => s.replace(/[&<>]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c])
+            document.querySelectorAll("pre code").forEach(el => {
+                const src = el.textContent
+                let out = "", last = 0
+                for (const m of src.matchAll(re)) {
+                    const g = m.findIndex((v, i) => i > 0 && v !== undefined)
+                    out += esc(src.slice(last, m.index)) + `<span class="hl-${cls[g]}">${esc(m[0])}</span>`
+                    last = m.index + m[0].length
+                }
+                el.innerHTML = out + esc(src.slice(last))
+            })
+        })()
+    </script>
 
 
 </body>

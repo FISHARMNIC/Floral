@@ -1,0 +1,7 @@
+// helper for namespace_types.bud (no EXPECTS block, so the runner skips it)
+import "namespace_a_helper" as a
+export type Item = {String label}
+
+export def wrap(const a.Item x) -> Item:
+    let a.Counter c = a.Counter()
+    return Item{label: "item ${c.add(x.id)}"}

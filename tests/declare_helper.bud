@@ -1,0 +1,7 @@
+cpp("#include <climits>")
+cpp("#include <cstdlib>")
+
+export declare const Int biggest = "INT_MAX"
+declare const Int byteMax = "UCHAR_MAX"
+export byteMax
+export declare def absolute(Int x) -> Int = "std::llabs"

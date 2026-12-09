@@ -1,0 +1,17 @@
+// a struct passed as a shared parameter and mutated is changed for the caller too
+type Counter = {Int hits}
+
+shared c = Counter { hits: 0 }
+
+def bump(shared Counter k):
+    k.hits = k.hits + 5
+
+bump(c)
+bump(c)
+print(c.hits)
+
+/*
+@@@EXPECTS@@@
+10
+@@@END@@@
+*/

@@ -1,0 +1,10 @@
+def worker:
+    thread.parent.send("x")
+end
+
+let h = spawn worker()
+let String m = h.receive()
+
+/*
+@@@FAILS@@@
+*/

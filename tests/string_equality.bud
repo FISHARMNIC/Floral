@@ -1,0 +1,14 @@
+// == and != compare string contents, and are case sensitive
+let s = "abc"
+let t = "abc"
+print(s == t)
+print(s != "abd")
+print(s == "ABC")
+
+/*
+@@@EXPECTS@@@
+true
+true
+false
+@@@END@@@
+*/

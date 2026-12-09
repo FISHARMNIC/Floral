@@ -1,0 +1,8 @@
+// the url is passed to curl, a shell must not run the rest of it
+print(web.fetch("http://127.0.0.1:1/x; echo INJECTED").indexOf("INJECTED") == -1)
+
+/*
+@@@EXPECTS@@@
+true
+@@@END@@@
+*/

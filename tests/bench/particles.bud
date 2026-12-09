@@ -1,0 +1,116 @@
+// Particle stress test: 20000 particles fall and bounce in a box, split across 8 worker threads.
+// - the workers stay alive and are driven by messages, one round trip per step (channels)
+// - every bounce does `bounces = bounces + 1` on one shared Int from all threads (lock-free compare-and-swap)
+// - each worker adds its bounces to its slot of a shared list after every step (the locked path)
+// - positions live in unsafe lists, each worker only writes its own slice
+// Then the same simulation runs again on one thread. Any race shows up as a mismatch.
+
+const Int count = 20000
+const Int workers = 8
+const Int steps = 2000
+const Float dt = 0.01
+const Float gravity = -9.8
+const Float damping = 0.9
+
+unsafe px = genlist<Float>(count)
+unsafe py = genlist<Float>(count)
+unsafe vx = genlist<Float>(count)
+unsafe vy = genlist<Float>(count)
+
+shared Int bounces = 0
+shared List<Int> perWorker = genlist<Int>(workers)
+
+// a repeatable "random" number in [0, 1) for particle i, so every run starts the same
+def noise(Int i, Int salt) -> Float:
+    const Int seed = (i * 1103515245 + salt * 12345 + 7) % 2147483648
+    let Float r = seed
+    return r / 2147483648.0
+
+def reset(unsafe List<Float> x, unsafe List<Float> y, unsafe List<Float> u, unsafe List<Float> v):
+    repeat(let i = 0, count):
+        x[i] = noise(i, 1)
+        y[i] = 0.5 + noise(i, 2) / 2.0
+        u[i] = noise(i, 3) * 2.0 - 1.0
+        v[i] = noise(i, 4) * 2.0 - 1.0
+
+// moves particles first..last by one step, returns how many bounced off a wall
+def step(unsafe List<Float> x, unsafe List<Float> y, unsafe List<Float> u, unsafe List<Float> v, Int first, Int last, shared Int hits) -> Int:
+    let Int bounced = 0
+    repeat(let i = first, last):
+        v[i] = v[i] + gravity * dt
+        x[i] = x[i] + u[i] * dt
+        y[i] = y[i] + v[i] * dt
+        if(x[i] < 0.0):
+            x[i] = 0.0 - x[i]
+            u[i] = (0.0 - u[i]) * damping
+            hits = hits + 1
+            bounced = bounced + 1
+        elif(x[i] > 1.0):
+            x[i] = 2.0 - x[i]
+            u[i] = (0.0 - u[i]) * damping
+            hits = hits + 1
+            bounced = bounced + 1
+        if(y[i] < 0.0):
+            y[i] = 0.0 - y[i]
+            v[i] = (0.0 - v[i]) * damping
+            hits = hits + 1
+            bounced = bounced + 1
+    return bounced
+
+// lives until told to quit: one step of its slice per message
+def worker(Int id, Int first, Int last):
+    while(true):
+        const command = await thread.parent.receive()
+        if(command == "quit"):
+            break
+        const mine = step(px, py, vx, vy, first, last, bounces)
+        perWorker[id] = perWorker[id] + mine
+        thread.parent.send("done")
+
+def checksum(const List<Float> x, const List<Float> y) -> Int:
+    let Float total = 0.0
+    repeat(let i = 0, count):
+        total = total + x[i] * 3.0 + y[i]
+    return (total * 1000.0).toInteger()
+
+// threaded run
+reset(px, py, vx, vy)
+let List<Handler<None>> team = []
+const slice = count / workers
+repeat(let w = 0, workers):
+    team.push(spawn worker(w, w * slice, (w + 1) * slice))
+repeat(let s = 0, steps):
+    repeat(let w = 0, workers):
+        team[w].send("step")
+    repeat(let w = 0, workers):
+        await team[w].receive()
+repeat(let w = 0, workers):
+    team[w].send("quit")
+await team
+
+let Int fromSlots = 0
+repeat(let w = 0, workers):
+    fromSlots = fromSlots + perWorker[w]
+const threaded = checksum(px, py)
+
+// the same simulation on one thread
+unsafe qx = genlist<Float>(count)
+unsafe qy = genlist<Float>(count)
+unsafe qu = genlist<Float>(count)
+unsafe qv = genlist<Float>(count)
+shared Int alone = 0
+reset(qx, qy, qu, qv)
+repeat(let s = 0, steps):
+    step(qx, qy, qu, qv, 0, count, alone)
+
+print("particles:", count, "workers:", workers, "steps:", steps)
+print("bounces:", alone, "match:", bounces == alone, "slots match:", fromSlots == alone)
+print("positions match:", threaded == checksum(qx, qy))
+
+/*
+@@@EXPECTS@@@
+particles: 20000 workers: 8 steps: 2000
+bounces: 6587826 match: true slots match: true
+positions match: true
+@@@END@@@
+*/

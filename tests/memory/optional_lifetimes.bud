@@ -1,0 +1,133 @@
+// Memory: x! hands out a reference to the value inside a T?. These cases check that what it points
+// to stays alive for as long as it is used: after the optional is replaced or emptied, on temporaries,
+// inside lists that grow, and for class objects held only through optionals. Run under AddressSanitizer.
+
+type Cell = {Int n}
+
+// 1. a value read out of an optional survives the optional being emptied
+let List<Int>? xs = [1, 2, 3]
+let kept = xs!
+xs = None
+kept.push(4)
+print("1 kept:", kept, xs?)
+
+// 2. x! on a temporary: the call's result lives until the statement ends
+def make(Int n) -> List<Int>?:
+    let List<Int> out = []
+    repeat(let i = 0, n):
+        out.push(i)
+    return out
+
+print("2 temporary:", make(3)!.length(), make(4)!, make(0)!.length())
+make(5)!.push(9)
+
+// 3. optionals in a list that keeps growing: their values are not inside the list's storage
+let List<Cell?> cells = []
+repeat(let i = 0, 100):
+    cells.push(Cell {n: i})
+    cells[0]!.n += 1
+print("3 growing list:", cells[0]!.n, cells[99]!.n, cells.length())
+
+// 4. emptying an optional while a narrowed block reads it: the read throws instead of crashing
+let Int? g = 5
+def clear():
+    g = None
+let trace = ""
+if (g?):
+    trace += "before ${g} "
+    clear()
+    try:
+        trace += "after ${g}"
+    catch(e):
+        trace += "caught: ${e}"
+print("4 emptied in block:", trace)
+
+// 5. valueOr returns its own value, the fallback is never stored
+let List<Int>? none
+let fallback = none.valueOr([7])
+fallback.push(8)
+print("5 valueOr:", fallback, none?)
+
+// 6. class objects held only through optionals stay alive while reachable
+class Counter:
+    shared Int count = 0
+    let Counter? next
+
+    def constructor(Counter? after):
+        next = after
+
+    def add(Int n) -> Int:
+        count = count + n
+        return count
+
+    def getNext -> Counter?:
+        return next
+
+    def total -> Int:
+        let sum = count
+        let walker = next
+        while (walker?):
+            sum += walker!.read()
+            walker = walker!.getNext()
+        return sum
+
+    def read -> Int:
+        return count
+
+    def toString -> String:
+        return "Counter(${count})"
+
+def build(Int n) -> Counter?:
+    let Counter? head
+    repeat(let i = 0, n):
+        head = Counter(head)
+        head!.add(i)
+    return head
+
+let Counter? head = build(1000)
+print("6 chain total:", head!.total())
+
+// 7. the only reference to an object is the optional a spawned method runs on
+def spin(Counter? c, Int times) -> Int:
+    repeat(let i = 0, times):
+        c!.add(1)
+    return c!.read()
+
+let Counter? solo = Counter()
+let h = spawn spin(solo, 500)
+solo = None
+print("7 object kept by thread:", await h, solo?)
+
+// 8. many threads add to one object reached through copies of one optional
+let Counter? hub = Counter()
+let List<Handler<Int>> adders = []
+repeat(let i = 0, 6):
+    adders.push(spawn spin(hub, 100))
+repeat(let i = 0, 6):
+    await adders[i]
+print("8 one object, many copies:", hub!.read(), hub)
+
+// 9. objects in optionals inside a list, printed and dropped
+let List<Counter?> counters = []
+repeat(let i = 0, 3):
+    counters.push(Counter())
+    counters[i]!.add(i * 10)
+counters.push(None)
+print("9 list of objects:", counters)
+counters.resize(1)
+print("9 after resize:", counters)
+
+/*
+@@@EXPECTS@@@
+1 kept: [1, 2, 3, 4] false
+2 temporary: 3 [0, 1, 2, 3] 0
+3 growing list: 100 99 100
+4 emptied in block: before 5 caught: g! on an empty Optional
+5 valueOr: [7, 8] false
+6 chain total: 499500
+7 object kept by thread: 500 false
+8 one object, many copies: 600 Counter(600)
+9 list of objects: [Counter(0), Counter(10), Counter(20), None]
+9 after resize: [Counter(0)]
+@@@END@@@
+*/

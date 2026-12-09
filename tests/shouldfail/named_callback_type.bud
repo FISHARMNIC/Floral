@@ -1,0 +1,6 @@
+// the callback is checked against the list when it is passed by name
+[1].sort(fn = lambda(String a, String b) -> Int: 0)
+
+/*
+@@@FAILS@@@
+*/

@@ -1,0 +1,29 @@
+// Contention: 8 threads add to one lock-free shared Int, 4 threads push into one locked shared list
+shared Int total = 0
+shared List<Int> pushed = []
+
+def add(Int n):
+    repeat(let i = 0, n):
+        total = total + 1
+end
+
+def push(Int n):
+    repeat(let i = 0, n):
+        pushed.push(i)
+end
+
+let List<Handler<None>> adders = []
+repeat(let i = 0, 8):
+    adders.push(spawn add(1000000))
+let List<Handler<None>> pushers = []
+repeat(let i = 0, 4):
+    pushers.push(spawn push(100000))
+await adders
+await pushers
+print("total:", total, "pushed:", pushed.length())
+
+/*
+@@@EXPECTS@@@
+total: 8000000 pushed: 400000
+@@@END@@@
+*/

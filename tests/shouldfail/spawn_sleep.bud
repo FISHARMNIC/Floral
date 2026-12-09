@@ -1,0 +1,6 @@
+let h = spawn sleep_ms(10)
+await h
+
+/*
+@@@FAILS@@@
+*/

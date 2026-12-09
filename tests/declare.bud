@@ -1,0 +1,19 @@
+// names that already exist in C++
+cpp("#include <climits>")
+cpp("#include <cmath>")
+
+declare const Int INT_MAX
+declare const Int smallest = "INT_MIN"
+declare def hypot(Float a, Float b) -> Float = "std::hypot"
+
+import "declare_helper" as h
+
+print(INT_MAX, smallest, hypot(b = 4.0, a = 3.0) == 5.0)
+print(h.biggest, h.byteMax, h.absolute(0 - 3))
+
+/*
+@@@EXPECTS@@@
+2147483647 -2147483648 true
+2147483647 255 3
+@@@END@@@
+*/

@@ -1,0 +1,16 @@
+// file.listDir returns a List<String> of names
+let dir = file.resolve("list_dir_tmp")
+file.mkdir(dir)
+file.write("${dir}/a.txt", "x")
+let entries = file.listDir(dir)
+print(entries)
+print(file.listDir(dir).length())
+file.delete("${dir}/a.txt")
+file.delete(dir)
+
+/*
+@@@EXPECTS@@@
+["a.txt"]
+1
+@@@END@@@
+*/

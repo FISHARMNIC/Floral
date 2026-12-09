@@ -1,0 +1,106 @@
+// T?: x? checks, x! reads (throws when empty), None, narrowing, optional parameters, printing objects
+let Int? a = 5
+let Int? b
+print(a?, b?)
+print(a!, a, b)
+print(a.valueOr(0), b.valueOr(7))
+
+try:
+    print(b!)
+catch(e):
+    print(e)
+
+b = 3
+print(b!)
+b = None
+print(b?)
+
+if (a?):
+    print(a + 1)
+
+def describe(String name, Int? age) -> String:
+    if (age?):
+        return "${name} is ${age}"
+    return "${name}, age unknown"
+
+print(describe("Rio"))
+print(describe("Rio", 4))
+print(describe("Rio", age = 5))
+
+def find(const List<Int> xs, Int target) -> Int?:
+    repeat(let i = 0, xs.length()):
+        if (xs[i] == target):
+            return i
+    return None
+
+print(find([4, 5, 6], 6), find([4, 5, 6], 9))
+
+let List<Int>? xs = [1, 2]
+xs!.push(3)
+print(xs!)
+// like a list, a plain copy shares the value, a call or spawn gets its own
+let ys = xs
+ys!.push(4)
+print(xs!, ys!)
+
+class Linked<T>:
+    let Linked<T>? next
+    let T value
+
+    def constructor(T myValue, Linked<T>? myNext):
+        value = myValue
+        next = myNext
+
+    def getValue -> T:
+        return value
+
+    def getNext -> Linked<T>?:
+        return next
+
+    def toString -> String:
+        let out = "[${value}"
+        let walker = next
+        while (walker?):
+            out = "${out}, ${walker!.getValue()}"
+            walker = walker!.getNext()
+        return "${out}]"
+
+let third = Linked<Int>(3)
+let second = Linked<Int>(2, third)
+let first = Linked<Int>(1, second)
+print(first)
+print("${first}")
+print(first.getNext()!.getValue())
+
+class Dog:
+    let Int age = 3
+
+print(Dog())
+
+def named(Int? a, Int? b, Int c) -> String:
+    return "${a} ${b} ${c}"
+
+print(named(c = 1, b = 2))
+
+/*
+@@@EXPECTS@@@
+true false
+5 5 None
+5 7
+b! on an empty Optional
+3
+false
+6
+Rio, age unknown
+Rio is 4
+Rio is 5
+2 None
+[1, 2, 3]
+[1, 2, 3, 4] [1, 2, 3, 4]
+[1, 2, 3]
+[1, 2, 3]
+2
+<Dog>
+None 2 1
+@@@END@@@
+*/

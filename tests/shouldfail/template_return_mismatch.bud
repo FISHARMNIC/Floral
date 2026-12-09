@@ -1,0 +1,10 @@
+def pick(x):
+    if(x > 0):
+        return x
+    return "none"
+
+pick(1)
+
+/*
+@@@FAILS@@@
+*/

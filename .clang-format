@@ -1,0 +1,5 @@
+# .clang-format, for the runtime and any generated C++ in this repo
+IndentWidth: 4
+BreakBeforeBraces: Stroustrup
+# never wrap long lines, keep the line breaks a file already has
+ColumnLimit: 0

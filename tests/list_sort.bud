@@ -1,0 +1,33 @@
+// sort in place, with and without a comparator, local and shared
+type Item = {String name, Int qty}
+
+let nums = [3, 10, 1, 2]
+nums.sort()
+print(nums)
+nums.sort(lambda(Int a, Int b) -> Int: b - a)
+print(nums)
+
+let words = ["pear", "apple", "fig"]
+words.sort()
+print(words)
+
+let List<Item> items = [Item { name: "pear", qty: 5 }, Item { name: "apple", qty: 2 }]
+items.sort(lambda(Item a, Item b) -> Int: a.qty - b.qty)
+print(items[0].name, items[1].name)
+
+shared List<Float> f = [2.5, 0.5]
+f.sort()
+print(f)
+f.sort(lambda(Float a, Float b) -> Float: b - a)
+print(f)
+
+/*
+@@@EXPECTS@@@
+[1, 2, 3, 10]
+[10, 3, 2, 1]
+["apple", "fig", "pear"]
+apple pear
+[0.5, 2.5]
+[2.5, 0.5]
+@@@END@@@
+*/

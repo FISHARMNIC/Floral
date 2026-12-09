@@ -1,0 +1,20 @@
+// cpp("...") as a statement runs where it is written, in a function or a block
+def twice(Int n) -> Int:
+    let Int r = 0
+    cpp("r = n * 2;")
+    return r
+
+let Int total = 0
+repeat(let i = 0, 3):
+    if(i == 1):
+        cpp("total += 10;")
+    total = total + 1
+print(total)
+print(twice(21))
+
+/*
+@@@EXPECTS@@@
+13
+42
+@@@END@@@
+*/

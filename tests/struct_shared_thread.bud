@@ -1,0 +1,20 @@
+// a shared struct mutated by a spawned thread is readable after await
+type Counter = {Int hits}
+
+shared c = Counter { hits: 1 }
+
+def bump(shared Counter k) -> Int:
+    k.hits = k.hits + 5
+    return k.hits
+
+let h = spawn bump(c)
+let r = await h
+print(r)
+print(c.hits)
+
+/*
+@@@EXPECTS@@@
+6
+6
+@@@END@@@
+*/

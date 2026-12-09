@@ -1,0 +1,8 @@
+shared count = 1
+shared limit = 100
+
+export def bump:
+    count = count + 1
+
+export count
+export limit

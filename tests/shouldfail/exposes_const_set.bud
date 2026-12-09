@@ -1,0 +1,7 @@
+// a const field cannot change, so it only exposes get
+class A:
+    const Int n = 1 exposes(set: setN)
+
+/*
+@@@FAILS@@@
+*/

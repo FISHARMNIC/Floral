@@ -1,0 +1,8 @@
+// lock(x) needs a locked shared value: a shared Int is lock-free
+shared Int x = 0
+lock(x):
+    x = x + 1
+
+/*
+@@@FAILS@@@
+*/

@@ -1,0 +1,45 @@
+/*
+ * To instead run on the active thread (like a normal function), just call it
+ * thread.parent.send() and thread.parent.receive() will be noops
+let res = calculator("Mila", ["40",  "50", "105"], household)
+print("Mila:", res)
+*/
+def f:
+/* column 0 after a colon */
+    print(1)
+    /* inside a block
+let y = 1
+ */
+    print(2)
+    if (true): /* after a colon
+  more
+        */
+        print(3)
+  /* odd indent
+*/
+    /* before code */ print(4)
+    /* two */ /* comments */ print(5)
+    /* spans
+    lines */ print(6)
+
+f()
+/* has // line */ print(7)
+/* a */ /* b */ print(8)
+if (false):
+    /* spans
+*/ print(0)
+print(9)
+
+/*
+@@@EXPECTS@@@
+1
+2
+3
+4
+5
+6
+7
+8
+9
+@@@END@@@
+*/

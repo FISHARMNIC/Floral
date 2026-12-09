@@ -1,0 +1,8 @@
+// integers must keep all 64 bits
+print(9007199254740993)
+
+/*
+@@@EXPECTS@@@
+9007199254740993
+@@@END@@@
+*/

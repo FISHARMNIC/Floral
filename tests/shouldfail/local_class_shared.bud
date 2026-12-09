@@ -1,0 +1,12 @@
+// a shared value can be reached from every thread
+local class Dog:
+    let Int age = 0
+    def bark():
+        print(age)
+def f(Dog d):
+    d.bark()
+shared List<Dog> l = []
+
+/*
+@@@FAILS@@@
+*/

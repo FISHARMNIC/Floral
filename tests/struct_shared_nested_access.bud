@@ -1,0 +1,48 @@
+// nested values of a shared struct or list are read and written under its lock, copies are independent
+type Box = {List<Int> items, List<List<Int>> rows}
+
+shared s = Box { items: [1,2], rows: [[3]] }
+s.items[0] = 10
+s.rows[0][0] = 30
+s.rows[0].push(31)
+print(s.items[0] + s.rows[0][1])
+
+let x = s.items
+x.push(99)
+let y = s.rows[0]
+y.push(99)
+let whole = s
+whole.items.push(99)
+print(s)
+
+shared List<List<Int>> grid = [[1]]
+grid[0].push(2)
+grid[0][0] = 5
+let g = grid[0]
+g.push(99)
+let all = grid
+all[0].push(99)
+print(grid)
+
+def churn(shared Box b):
+    repeat(let i = 0, 2000):
+        b.items.push(i)
+        b.items[0] = i
+
+let h = spawn churn(s)
+let total = 0
+repeat(let j = 0, 2000):
+    let snap = s.items
+    let first = s.items[0]
+    total = total + snap[1]
+await h
+print(total)
+
+/*
+@@@EXPECTS@@@
+41
+Box {items: [10, 2], rows: [[30, 31]]}
+[[5, 2]]
+4000
+@@@END@@@
+*/

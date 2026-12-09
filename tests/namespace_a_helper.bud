@@ -1,0 +1,24 @@
+// helper for namespace_types.bud (no EXPECTS block, so the runner skips it)
+export type Item = {Int id}
+export shared hits = 0
+export let List<Item> items = [Item{id: 1}]
+
+export def make(Int id) -> Item:
+    hits = hits + 1
+    return Item{id: id}
+
+export class Counter:
+    shared total = 0
+
+    def add(Int n) -> Int:
+        total = total + n
+        return total
+
+export local class Box<T>:
+    let List<T> held
+
+    def put(T x):
+        held.push(x)
+
+    def first -> T:
+        return held[0]

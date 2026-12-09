@@ -1,0 +1,335 @@
+import "state" as S
+
+export type Padding = {Int left, Int top, Int right, Int bottom}
+export type WidgetInfo = {Int x, Int y, Int width, Int height, const Padding padding}
+
+// the area inside a widget's padding, where its children and content go
+def inside(const WidgetInfo looks) -> WidgetInfo:
+    return WidgetInfo{
+        x: looks.x + looks.padding.left,
+        y: looks.y + looks.padding.top,
+        width: looks.width - looks.padding.left - looks.padding.right,
+        height: looks.height - looks.padding.top - looks.padding.bottom
+    }
+
+// the window the widgets draw in, see state.bud: open it before making widgets, then `while(widget.frame()):`
+export def window(String title, Int width, Int height):
+    S.window(title, width, height)
+
+export def frame -> Bool:
+    return S.frame()
+
+export def stop:
+    S.stop()
+
+/*
+let widgets = Widget()
+
+// initial render bump, width and height were zeo
+widgets.render(WidgetInfo{window.width, window.height, widgets.getLength()})
+
+window.onInteraction(...render again)
+
+*/
+export class Widget:
+
+    shared List<Widget> children   exposes(length: getLength)
+    shared WidgetInfo currentLooks
+
+    def constructor(const Widget? newChild, const WidgetInfo? looks):
+        if(let ch = newChild):
+            children.push(ch)
+            render(currentLooks, true)
+        if(let look = looks):
+            currentLooks.padding = look.padding
+            render(look, true)
+
+    def append(const Widget child):
+        children.push(child)
+        render(currentLooks, true)
+
+    // Default render handler, just update the children
+    def __update_self(const WidgetInfo newLooks):
+        const area = inside(newLooks)
+        children.forEach(lambda(Widget widget): widget.render(area, true))
+        return
+
+    // The canvas keeps old pixels, so every widget first paints its whole area with the background.
+    // Widgets that draw more call super.__draw() first
+    def __draw():
+        S.box(currentLooks.x, currentLooks.y, currentLooks.width, currentLooks.height, S.background)
+
+    // Called every frame (after frame()): widgets that react to the mouse override it and redraw themselves
+    def interact():
+        children.forEach(lambda(Widget child): child.interact())
+
+    // whether the mouse is inside the part of this widget that is drawn (inside its padding)
+    def __mouseOver() -> Bool:
+        const area = inside(currentLooks)
+        return S.ui.mx >= area.x && S.ui.mx < area.x + area.width && S.ui.my >= area.y && S.ui.my < area.y + area.height
+
+    // the parent gives the position and size; the padding is this widget's own, set when it was made
+    def render(const WidgetInfo newLooks, Bool? force):
+        const looks = WidgetInfo{x: newLooks.x, y: newLooks.y, width: newLooks.width, height: newLooks.height, padding: currentLooks.padding}
+        if(currentLooks.setIfChanged(looks) || (force? && force!)):
+            // itself first, then its children on top
+            __draw()
+            __update_self(looks)
+
+export class HStack extends Widget:
+
+    def constructor(const List<Widget>? newChildren, const Padding? padding):
+        if(let pa = padding):
+            currentLooks.padding = pa
+        if(let ch = newChildren):
+            ch.forEach(lambda(Widget child): children.push(child))
+        super()
+
+    def __update_self(const WidgetInfo newLooks):
+        const area = inside(newLooks)
+        // Calculate width of each item in stack
+        let widthPerEntry = area.width / children.length()
+        // For each item in the stack
+        repeat(let i = 0, children.length()):
+            let child = children[i]
+            // Compute its new position
+            let childsNewLooks = WidgetInfo{
+                x: area.x + i * widthPerEntry,
+                y: area.y,
+                width: widthPerEntry,
+                height: area.height
+            }
+            // Render it
+            child.render(childsNewLooks, true)
+
+export class VStack extends Widget:
+
+    def constructor(const List<Widget>? newChildren, const Padding? padding):
+        if(let pa = padding):
+            currentLooks.padding = pa
+        if(let ch = newChildren):
+            ch.forEach(lambda(Widget child): children.push(child))
+        super()
+
+    def __update_self(const WidgetInfo newLooks):
+        const area = inside(newLooks)
+        // Calculate height of each item in stack
+        let heightPerEntry = area.height / children.length()
+        // For each item in the stack
+        repeat(let i = 0, children.length()):
+            let child = children[i]
+            // Compute its new position
+            let childsNewLooks = WidgetInfo{
+                x: area.x,
+                y: area.y + i * heightPerEntry,
+                width: area.width,
+                height: heightPerEntry
+            }
+            // Render it
+            child.render(childsNewLooks, true)
+
+export class Centererd extends Widget:
+
+    def constructor(const Widget newChild, const Padding? padding):
+        if(let pa = padding):
+            currentLooks.padding = pa
+        super(newChild)
+
+    def __update_self(const WidgetInfo newLooks):
+        const area = inside(newLooks)
+        repeat(let i = 0, children.length()):
+            let child = children[i]
+            // Compute its new position
+            let childsNewLooks = WidgetInfo{
+                // the child fills the area inside the padding: centering it needs a size of its own, which widgets do not have yet
+                x: area.x,
+                y: area.y,
+                width: area.width,
+                height: area.height
+            }
+            // Render it
+            child.render(childsNewLooks, true)
+
+export class Button extends Widget:
+
+    let scale = S.DEF_SCALE
+    let textHeight = S.DEF_THEIGHT
+    let String text
+    let Function<None>? onClick
+    // 0 idle, 1 mouse over, 2 pressed: it redraws only when this changes
+    shared Int look = 0
+    shared Bool held = false
+
+    def constructor(String myText, const Padding? padding, Function<None>? clicked):
+        if(let pa = padding):
+            currentLooks.padding = pa
+        super()
+        text = myText
+        onClick = clicked
+
+    // a click counts when the press starts and ends over the button
+    def interact():
+        const isOver = __mouseOver()
+        if(S.ui.pressed && isOver):
+            held = true
+        if(!S.ui.down):
+            if(held && isOver):
+                if(let f = onClick):
+                    f()
+            held = false
+        if(look.setIfChanged(2 if held && isOver else (1 if isOver else 0))):
+            __draw()
+
+    def __draw():
+        super.__draw()
+        const area = inside(currentLooks)
+        S.box(area.x, area.y, area.width, area.height, S.accent if look == 2 else (S.hover if look == 1 else S.idle))
+        S.text(area.x + (area.width - S.textWidth(text, scale)) / 2, area.y + (area.height - textHeight) / 2, text, scale, S.textColor)
+
+// Text, vertically centered at the left of its area
+export class Label extends Widget:
+
+    shared String text = ""
+
+    def constructor(String myText, const Padding? padding):
+        if(let pa = padding):
+            currentLooks.padding = pa
+        super()
+        text = myText
+
+    def setText(String newText):
+        if(text.setIfChanged(newText)):
+            __draw()
+
+    def __draw():
+        super.__draw()
+        const area = inside(currentLooks)
+        S.text(area.x, area.y + (area.height - S.DEF_THEIGHT) / 2, text, S.DEF_SCALE, S.textColor)
+
+// A darker box behind its child
+export class Panel extends Widget:
+
+    def constructor(const Widget? child, const Padding? padding):
+        if(let pa = padding):
+            currentLooks.padding = pa
+        super(child)
+
+    def __draw():
+        super.__draw()
+        const area = inside(currentLooks)
+        S.box(area.x, area.y, area.width, area.height, S.panelColor)
+
+// A box that flips when clicked, with a label after it
+export class Checkbox extends Widget:
+
+    let String text
+    let Function<None, Bool>? onChange
+    shared Bool on = false
+    shared Int look = 0
+    shared Bool held = false
+
+    def constructor(String myText, Bool startOn, const Padding? padding, Function<None, Bool>? changed):
+        if(let pa = padding):
+            currentLooks.padding = pa
+        super()
+        text = myText
+        on = startOn
+        onChange = changed
+
+    def isOn -> Bool:
+        return on
+
+    def interact():
+        const isOver = __mouseOver()
+        if(S.ui.pressed && isOver):
+            held = true
+        let redraw = false
+        if(!S.ui.down):
+            if(held && isOver):
+                on = !on
+                redraw = true
+                if(let f = onChange):
+                    f(on)
+            held = false
+        if(look.setIfChanged(1 if isOver else 0) || redraw):
+            __draw()
+
+    def __draw():
+        super.__draw()
+        const area = inside(currentLooks)
+        const size = 18
+        const top = area.y + (area.height - size) / 2
+        S.box(area.x, top, size, size, S.hover if look == 1 else S.idle)
+        if(on):
+            S.box(area.x + 4, top + 4, size - 8, size - 8, S.accent)
+        S.text(area.x + size + 8, area.y + (area.height - S.DEF_THEIGHT) / 2, text, S.DEF_SCALE, S.textColor)
+
+// A value from `low` (left) to `high` (right), dragged with the mouse
+export class Slider extends Widget:
+
+    let Float low
+    let Float high
+    let Function<None, Float>? onChange
+    shared Float value = 0.0
+    shared Int look = 0
+    shared Bool held = false
+
+    def constructor(Float from, Float to, Float start, const Padding? padding, Function<None, Float>? changed):
+        if(let pa = padding):
+            currentLooks.padding = pa
+        super()
+        low = from
+        high = to
+        value = start
+        onChange = changed
+
+    def getValue -> Float:
+        return value
+
+    def interact():
+        const isOver = __mouseOver()
+        if(S.ui.pressed && isOver):
+            held = true
+        if(!S.ui.down):
+            held = false
+        let redraw = look.setIfChanged(2 if held else (1 if isOver else 0))
+        if(held):
+            const area = inside(currentLooks)
+            const along = math.min(math.max((S.ui.mx - area.x).toFloat() / area.width.toFloat(), 0.0), 1.0)
+            if(value.setIfChanged(low + (high - low) * along)):
+                redraw = true
+                if(let f = onChange):
+                    f(value)
+        if(redraw):
+            __draw()
+
+    def __draw():
+        super.__draw()
+        const area = inside(currentLooks)
+        const along = 0.0 if high == low else math.min(math.max((value - low) / (high - low), 0.0), 1.0)
+        const filled = (along * area.width.toFloat()).toInteger()
+        const middle = area.y + area.height / 2
+        S.box(area.x, middle - 3, area.width, 6, S.idle)
+        S.box(area.x, middle - 3, filled, 6, S.accent)
+        S.box(area.x + filled - 5, middle - 9, 10, 18, S.textColor if look > 0 else S.hover)
+
+// A bar from 0.0 (empty) to 1.0 (full)
+export class Progress extends Widget:
+
+    shared Float fraction = 0.0
+
+    def constructor(Float start, const Padding? padding):
+        if(let pa = padding):
+            currentLooks.padding = pa
+        super()
+        fraction = start
+
+    def setFraction(Float f):
+        if(fraction.setIfChanged(math.min(math.max(f, 0.0), 1.0))):
+            __draw()
+
+    def __draw():
+        super.__draw()
+        const area = inside(currentLooks)
+        S.box(area.x, area.y, area.width, area.height, S.idle)
+        S.box(area.x, area.y, (fraction * area.width.toFloat()).toInteger(), area.height, S.accent)

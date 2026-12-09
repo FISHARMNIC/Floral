@@ -1,0 +1,36 @@
+// string length, at (with negative index), slice, split and padding
+let s = "hello world"
+print(s.length())
+print(s.at(0))
+print(s.at(-1))
+print(s.slice(6, 11))
+print(s.slice(0, 5))
+print("hello".slice(1))
+let parts = "a,b,c".split(",")
+print(parts.length())
+print(parts[1])
+print(parts.join("-"))
+print("[${"7".padStart(3, "0")}]")
+print("[${"ab".padEnd(5)}]")
+print("[${"x".padStart(6, "ab")}]")
+print("[${"hello".padEnd(2, "-")}]")
+print("[${"a".padEnd(3, "")}]")
+
+/*
+@@@EXPECTS@@@
+11
+h
+d
+world
+hello
+ello
+3
+b
+a-b-c
+[007]
+[ab   ]
+[ababax]
+[hello]
+[a]
+@@@END@@@
+*/

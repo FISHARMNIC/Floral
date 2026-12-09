@@ -1,0 +1,38 @@
+// the same shared name in several scopes gets its own C++ variable
+shared Int count = 10
+// declared before the import, so the module's `limit` is the one renamed
+shared limit = 3
+import "shared_name_helper" as helper
+
+if(true):
+    shared v = 1
+    print(v)
+
+def f:
+    shared v = 2
+    print(v)
+
+f()
+if(true):
+    shared v = 3
+    if(true):
+        shared v = v + 1
+        v = v + 1
+        print(v)
+    print(v)
+
+helper.bump()
+count = count + 5
+print(count, helper.count)
+print(limit, helper.limit)
+
+/*
+@@@EXPECTS@@@
+1
+2
+5
+3
+15 2
+3 100
+@@@END@@@
+*/

@@ -1,0 +1,8 @@
+// while (let n = x) needs an optional
+let x = 1
+while(let n = x):
+    print(n)
+
+/*
+@@@FAILS@@@
+*/

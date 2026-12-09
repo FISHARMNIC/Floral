@@ -1,0 +1,10 @@
+// export of a variable that was already declared
+let bob = 7
+export bob
+print(bob + 1)
+
+/*
+@@@EXPECTS@@@
+8
+@@@END@@@
+*/

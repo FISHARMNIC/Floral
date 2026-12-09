@@ -1,0 +1,14 @@
+// file.delete removes a file; it no longer exists afterwards
+let path = file.resolve("file_delete_tmp.txt")
+file.write(path, "temp")
+print(file.exists(path))
+print(file.delete(path))
+print(file.exists(path))
+
+/*
+@@@EXPECTS@@@
+true
+true
+false
+@@@END@@@
+*/

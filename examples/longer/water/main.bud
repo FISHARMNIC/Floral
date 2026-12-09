@@ -1,0 +1,267 @@
+/*
+Poolrooms in Floral: walk through a tiled hallway of shallow water, with sunlight coming in through arched windows
+
+The water is a grid of heights. Each step, worker threads update it in two phases, each one a round of
+messages to every worker (the same pattern as the particles example):
+    speed: each worker pulls every cell of its own band of rows toward the average of its 4 neighbors
+    move:  each worker moves its cells by their speed
+No two threads write the same cell, so the grids are `unsafe` and need no lock.
+Everything else is in Floral too: walking, the camera, the wake you leave, and the picture itself.
+shaders.bud is what the GPU runs for every pixel, a small ray tracer: `bud --metal` turns it into generated/water.metal.
+hall.bud holds the hallway's measurements and vec.bud the vector math; both sides use them.
+sound.bud makes the sound sample by sample: drips, splashes, wading and a long reverb for the tiled hall.
+glue/ holds a thin Metal layer (gpu.mm) and the shader entry points. Input and sound come from lib/sdl.
+
+Requires SDL2 and macOS (Metal). run.bconfig makes the shaders first, then runs it
+
+Controls:
+    Mouse     = look around
+    W A S D   = walk, Shift to run
+    Click     = splash where you look
+    Space     = pause the waves
+    p         = save a screenshot (water.ppm)
+    Esc       = quit
+*/
+
+import "lib" as gpu
+import <sdl> as sdl
+import "vec" as v
+import "hall" as h
+import "sound" as sound
+
+const width = 1000
+const height = 720
+
+// the simulation grid: nx cells across the hall, nz along it, row 0 at the far end
+const nx = 128
+const nz = 1024
+const cell = 2.0 * h.half_width / nx.toFloat()
+const num_workers = 16
+const rows = nz / num_workers
+unsafe water = genlist<Float>(nx * nz)
+unsafe speed = genlist<Float>(nx * nz)
+
+// --- simulation ---
+
+def update_speed(Int id):
+    repeat(let j = id * rows, (id + 1) * rows):
+        const above = math.maxInt(j - 1, 0) * nx
+        const below = math.minInt(j + 1, nz - 1) * nx
+        repeat(let i = 0, nx):
+            const k = j * nx + i
+            const left = j * nx + math.maxInt(i - 1, 0)
+            const right = j * nx + math.minInt(i + 1, nx - 1)
+            const average = (water[left] + water[right] + water[above + i] + water[below + i]) * 0.25
+            // 1.5, not 2: at 2 a one-cell checkerboard never fades and shows as static in the caustics
+            speed[k] = (speed[k] + (average - water[k]) * 1.5) * 0.996
+
+def update_water(Int id):
+    repeat(let k = id * rows * nx, (id + 1) * rows * nx):
+        water[k] = water[k] + speed[k]
+
+def worker(Int id):
+    while(true):
+        const command = await thread.parent.receive()
+        if(command == "quit"):
+            break
+        if(command == "speed"):
+            update_speed(id)
+        else:
+            update_water(id)
+        thread.parent.send("done")
+
+// every worker finishes a phase before any of them starts the next one
+def phase(const List<Handler<None>> team, String command):
+    repeat(let i = 0, num_workers):
+        team[i].send(command)
+    repeat(let i = 0, num_workers):
+        await team[i].receive()
+
+// a smooth bump (or dent, when strength is negative) centered on x, z
+def drop(Float x, Float z, Float radius, Float strength):
+    const i0 = math.maxInt(((x - radius + h.half_width) / cell).toInteger(), 0)
+    const i1 = math.minInt(((x + radius + h.half_width) / cell).toInteger() + 1, nx)
+    const j0 = math.maxInt(((z - radius - h.far_z) / cell).toInteger(), 0)
+    const j1 = math.minInt(((z + radius - h.far_z) / cell).toInteger() + 1, nz)
+    repeat(let j = j0, j1):
+        repeat(let i = i0, i1):
+            const dx = -h.half_width + (i.toFloat() + 0.5) * cell - x
+            const dz = h.far_z + (j.toFloat() + 0.5) * cell - z
+            const d = math.sqrt(dx * dx + dz * dz) / radius
+            if(d < 1.0):
+                water[j * nx + i] = water[j * nx + i] + strength * (math.cos(d * math.pi()) * 0.5 + 0.5)
+
+// --- meshes: triangle lists, x y z per vertex ---
+
+def put(unsafe List<Float> out, Float x, Float y, Float z):
+    out.push(x)
+    out.push(y)
+    out.push(z)
+
+// the caustics are drawn from a grid over the water, coarser than the simulation: their brightness comes from
+// how each triangle's area changes, and that gets noisy when a triangle covers only a pixel or two
+def water_mesh(Int across, Int along) -> List<Float>:
+    unsafe List<Float> out = []
+    const sx = 2.0 * h.half_width / across.toFloat()
+    const sz = (h.near_z - h.far_z) / along.toFloat()
+    repeat(let j = 0, along):
+        repeat(let i = 0, across):
+            const x0 = -h.half_width + i.toFloat() * sx
+            const z0 = h.far_z + j.toFloat() * sz
+            put(out, x0, 0.0, z0); put(out, x0 + sx, 0.0, z0); put(out, x0 + sx, 0.0, z0 + sz)
+            put(out, x0, 0.0, z0); put(out, x0 + sx, 0.0, z0 + sz); put(out, x0, 0.0, z0 + sz)
+    return out
+
+// --- start ---
+
+gpu.setup(width, height, "Floral poolrooms", file.resolve("generated/water.metal"), 256, 2048)
+sdl.audioOpen(sound.rate)
+// one triangle over the whole screen: every pixel is ray traced
+gpu.mesh(0, [-1.0, -1.0, 0.0, 3.0, -1.0, 0.0, -1.0, 3.0, 0.0])
+gpu.mesh(1, water_mesh(64, 512))
+gpu.pipeline(0, "caustics_vertex", "caustics_fragment", gpu.CAUSTICS, true, false)
+gpu.pipeline(1, "screen_vertex", "screen_fragment", gpu.SCREEN, false, false)
+
+// ripples to start with
+repeat(let i = 0, 60):
+    drop(-h.half_width + math.random() * 2.0 * h.half_width, h.far_z + math.random() * (h.near_z - h.far_z), 0.1, 0.015 if i % 2 == 0 else -0.015)
+
+let List<Handler<None>> team = []
+repeat(let i = 0, num_workers):
+    team.push(spawn worker(i))
+
+// low, so it reaches across onto the far wall
+const sun = v.normalize(v.vec(0.8, 0.32, -0.35))
+const fov = 1.2
+const tan_y = math.tan(fov / 2.0)
+const tan_x = tan_y * width.toFloat() / height.toFloat()
+// the waves take this many steps a second, however fast the frames come: more makes them faster
+const steps_per_second = 90
+
+let x = 0.0
+let z = 0.5
+let yaw = 0.0
+let pitch = -0.1
+let walked = 0.0
+let paused = false
+let seconds = 0.0
+sdl.captureMouse(true)
+
+let running = true
+let frames = 0
+let fps_clock = Timer()
+fps_clock.start()
+let sim_clock = Timer()
+sim_clock.start()
+let last_ms = 0
+let steps_done = 0
+let dt = 1.0 / 60.0
+
+while(running):
+    // seconds per frame, smoothed: the clock only counts whole milliseconds
+    const now_ms = sim_clock.finish()
+    dt = dt * 0.9 + math.min((now_ms - last_ms).toFloat() / 1000.0, 0.1) * 0.1
+    last_ms = now_ms
+    const forward = v.vec(math.sin(yaw) * math.cos(pitch), math.sin(pitch), -math.cos(yaw) * math.cos(pitch))
+    const right = v.normalize(v.cross(forward, v.vec(0.0, 1.0, 0.0)))
+    const up = v.cross(right, forward)
+    // the head bobs a little with each step
+    const eye = v.vec(x, 1.15 + math.sin(walked * 6.0) * 0.025, z)
+
+    while(sdl.pollEvent()):
+        if(sdl.eventIs(sdl.SDL_QUIT)):
+            running = false
+        elif(sdl.eventIs(sdl.SDL_KEYDOWN)):
+            if(sdl.keyIs(sdl.SDLK_ESCAPE)):
+                running = false
+            elif(sdl.keyIs(sdl.SDLK_SPACE)):
+                paused = !paused
+            elif(sdl.keyIs(sdl.SDLK_p)):
+                gpu.screenshot(file.resolve("water.ppm"))
+                print("saved water.ppm")
+        elif(sdl.eventIs(sdl.SDL_MOUSEMOTION)):
+            yaw = yaw + sdl.mouseDX().toFloat() * 0.0025
+            pitch = math.min(math.max(pitch - sdl.mouseDY().toFloat() * 0.0025, -1.4), 1.4)
+        elif(sdl.eventIs(sdl.SDL_MOUSEBUTTONDOWN) && forward.y < 0.0):
+            // a splash where the middle of the screen meets the water
+            const spot = v.add(eye, v.scale(forward, -eye.y / forward.y))
+            drop(spot.x, spot.z, 0.15, 0.04)
+            sound.splash(spot.x, spot.z)
+
+    // walking: along the floor, whichever way you face
+    let step_x = 0.0
+    let step_z = 0.0
+    if(sdl.keyHeld(sdl.SDL_SCANCODE_W)):
+        step_x = step_x + math.sin(yaw)
+        step_z = step_z - math.cos(yaw)
+    if(sdl.keyHeld(sdl.SDL_SCANCODE_S)):
+        step_x = step_x - math.sin(yaw)
+        step_z = step_z + math.cos(yaw)
+    if(sdl.keyHeld(sdl.SDL_SCANCODE_D)):
+        step_x = step_x + math.cos(yaw)
+        step_z = step_z + math.sin(yaw)
+    if(sdl.keyHeld(sdl.SDL_SCANCODE_A)):
+        step_x = step_x - math.cos(yaw)
+        step_z = step_z - math.sin(yaw)
+    const length = math.sqrt(step_x * step_x + step_z * step_z)
+    if(length > 0.0):
+        const speed_now = (3.2 if sdl.keyHeld(sdl.SDL_SCANCODE_LSHIFT) else 1.6) * dt / length
+        x = math.min(math.max(x + step_x * speed_now, 0.3 - h.half_width), h.half_width - 0.3)
+        z = math.min(math.max(z + step_z * speed_now, h.far_z + 0.3), h.near_z - 0.3)
+        walked = walked + length * speed_now
+        // your legs push the water: a bow wave in front of you and a trough behind
+        // the bow is kept small: you walk into it every frame, so it piles up
+        const push = length * speed_now * 3.0
+        const ahead_x = step_x / length * 0.3
+        const ahead_z = step_z / length * 0.3
+        drop(x + ahead_x, z + ahead_z, 0.3, push * 0.3)
+        drop(x - ahead_x, z - ahead_z, 0.35, -push)
+
+    // a few drips a second from the ceiling keep the water moving, and the caustics with it
+    if(math.random() < dt * 4.0):
+        const drip_x = -h.half_width + math.random() * 2.0 * h.half_width
+        const drip_z = h.far_z + math.random() * (h.near_z - h.far_z)
+        drop(drip_x, drip_z, 0.08, -0.015)
+        sound.drip(drip_x, drip_z)
+
+    const owed = now_ms * steps_per_second / 1000
+    if(paused):
+        steps_done = owed
+    else:
+        // at most 8 a frame, so a slow frame doesn't snowball
+        steps_done = math.maxInt(steps_done, owed - 8)
+        while(steps_done < owed):
+            phase(team, "speed")
+            phase(team, "move")
+            steps_done = steps_done + 1
+        seconds = seconds + dt
+
+    // sound: keep about 50 ms queued, so a slow frame doesn't run it dry
+    sound.listen(x, z, right.x, right.z)
+    sound.wade(0.0 if length == 0.0 else (1.0 if sdl.keyHeld(sdl.SDL_SCANCODE_LSHIFT) else 0.6), walked)
+    const queued = sdl.audioQueued()
+    if(queued < 2400):
+        unsafe samples = sound.play(2400 - queued)
+        sdl.audioQueue(samples)
+
+    gpu.heights(water, nx, nz)
+    // the Uniforms struct in glue/entry.metal, 4 floats each
+    gpu.uniforms([eye.x, eye.y, eye.z, seconds, forward.x, forward.y, forward.z, tan_x, right.x, right.y, right.z, tan_y,
+                  up.x, up.y, up.z, 0.0, sun.x, sun.y, sun.z, 0.0, cell, 0.0, 0.0, 0.0])
+    gpu.beginPass(gpu.CAUSTICS)
+    gpu.draw(1, 0)
+    gpu.endPass()
+    gpu.beginPass(gpu.SCREEN)
+    gpu.draw(0, 1)
+    gpu.endPass()
+    gpu.present()
+
+    frames = frames + 1
+    if(frames % 120 == 0):
+        print("${120000 / math.maxInt(fps_clock.finish(), 1)} FPS")
+        fps_clock.start()
+
+repeat(let i = 0, num_workers):
+    team[i].send("quit")
+await team
+gpu.stop()

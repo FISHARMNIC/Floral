@@ -1,0 +1,8 @@
+// an imported type is only reachable through its module
+import "../exports_helper" as h
+
+let p = Pair{a: 1, b: 2}
+
+/*
+@@@FAILS@@@
+*/

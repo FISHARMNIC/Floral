@@ -1,0 +1,12 @@
+// the parent must be declared above
+class B extends A:
+    def g -> Int:
+        return 2
+class A:
+    def f -> Int:
+        return 1
+B()
+
+/*
+@@@FAILS@@@
+*/

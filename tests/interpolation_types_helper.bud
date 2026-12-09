@@ -1,0 +1,7 @@
+// types constructed inside ${...} in a module
+type Tag = {String name}
+
+export type Pair = {Int a, Int b}
+
+export def describe() -> String:
+    return "${Tag { name: 'x}' }} ${Pair { a: 1, b: 2 }.b}"

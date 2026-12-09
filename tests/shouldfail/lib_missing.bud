@@ -1,0 +1,6 @@
+// no nope.bud in bud's lib/ folder
+import <nope> as n
+
+/*
+@@@FAILS@@@
+*/

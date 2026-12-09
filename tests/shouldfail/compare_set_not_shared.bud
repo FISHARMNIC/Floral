@@ -1,0 +1,7 @@
+// compareSet needs a shared value
+let x = 1
+print(x.compareSet(1, 2))
+
+/*
+@@@FAILS@@@
+*/

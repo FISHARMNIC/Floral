@@ -1,0 +1,10 @@
+// a variable cannot hold what `await thread.children` (or a function without a result) returns
+def work():
+    sleep_ms(1)
+
+spawn work()
+let res = await thread.children
+
+/*
+@@@FAILS@@@
+*/

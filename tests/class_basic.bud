@@ -1,0 +1,86 @@
+// fields, constructor, unqualified access inside methods, private methods, reference semantics
+
+class Counter:
+    shared total = 0
+    let name = ""
+    // addParallel runs __record on two threads at once
+    shared List<Int> history = []
+    shared calls = 0
+
+    def constructor(String label, Int start):
+        name = label
+        total = start
+
+    def __record(Int n):
+        history.push(n)
+        calls = calls + 1
+
+    def add(Int n):
+        total = total + n
+        __record(n)
+
+    def addTwice(Int n):
+        add(n)
+        add(n)
+
+    def get -> Int:
+        return total
+
+    def describe -> String:
+        return "${name}: ${get()} after ${calls} calls, ${history.length()} entries"
+
+    // spawns internally, the shared field is updated across threads
+    def addParallel(Int n):
+        let a = spawn add(n)
+        let b = spawn add(n)
+        await a, b
+
+    def talk -> Int:
+        thread.parent.send("hello from ${name}")
+        return total
+
+// no constructor, and a class using another class
+class Pair:
+    let first = Counter("first", 1)
+    let second = Counter("second", 2)
+
+    def sum -> Int:
+        return first.get() + second.get()
+
+def bump(Counter c):
+    c.add(100)
+
+let c = Counter("c", 10)
+c.add(1)
+c.addTwice(2)
+print(c.describe())
+
+// objects are references: assigning, passing and spawning all use the same object
+let alias = c
+alias.add(5)
+bump(c)
+await spawn bump(c)
+print(c.get())
+
+c.addParallel(0)
+let h = spawn c.talk()
+print(await h.receive())
+print(await h)
+
+// a spawned method keeps a temporary object alive
+let t = spawn Counter("temp", 7).get()
+print(await t)
+
+let p = Pair()
+print(p.sum())
+
+/*
+@@@EXPECTS@@@
+c: 15 after 3 calls, 3 entries
+220
+hello from c
+220
+7
+3
+@@@END@@@
+*/

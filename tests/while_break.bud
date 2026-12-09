@@ -1,0 +1,17 @@
+// break leaves a while(true) loop
+let i = 0
+while(true):
+    if(i == 3):
+        break
+    print(i)
+    i = i + 1
+print("done")
+
+/*
+@@@EXPECTS@@@
+0
+1
+2
+done
+@@@END@@@
+*/

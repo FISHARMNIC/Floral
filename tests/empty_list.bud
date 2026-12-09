@@ -1,0 +1,9 @@
+// an empty list literal with a declared type
+let List<Int> a = []
+print(a.length())
+
+/*
+@@@EXPECTS@@@
+0
+@@@END@@@
+*/

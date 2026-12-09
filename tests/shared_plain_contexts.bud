@@ -1,0 +1,47 @@
+// shared values used where a plain value is expected
+type Wrap = {Int n, List<Int> list}
+
+shared n = 5
+shared word = "hi"
+shared List<Int> nums = [1, 2]
+shared sharedItems = [0]
+
+let items = [1]
+items.push(n)
+items.pushFront(n)
+sharedItems.push(n)
+
+let List<List<Int>> nested = []
+nested.push(nums)
+
+let literal = [n, 2]
+let lists = [nums]
+let w = Wrap{n: n, list: nums}
+items[0] = n
+nested[0] = nums
+w.n = n
+w.list = nums
+
+let twice = lam(Int x): x * 2
+print(twice(n))
+let get = lam() -> Int: n
+let Int got = get()
+print(got, -n)
+print("a b hi".indexOf(word), math.absInt(n))
+
+n = 9
+nums.push(3)
+print(items, sharedItems)
+print(nested, literal, lists)
+print(w.n, w.list)
+
+/*
+@@@EXPECTS@@@
+10
+5 -5
+4 5
+[5, 1, 5] [0, 5]
+[[1, 2]] [5, 2] [[1, 2]]
+5 [1, 2]
+@@@END@@@
+*/

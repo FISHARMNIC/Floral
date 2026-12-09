@@ -1,0 +1,8 @@
+def joe(List<int> e) -> Int:
+    return 0
+
+print(joe([1]))
+
+/*
+@@@FAILS@@@
+*/

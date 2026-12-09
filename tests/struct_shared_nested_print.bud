@@ -1,0 +1,31 @@
+// nested data of a shared struct is printed, formatted and mutated under the struct's lock
+type Inner = {List<Int> items, String tag}
+type Outer = {Inner inner, Int n}
+
+shared o = Outer { inner: Inner { items: [0], tag: "a" }, n: 0 }
+
+def writer:
+    repeat(let i = 1, 2000):
+        o.inner.items.push(i)
+        o.inner.tag = "tag number ${i} long enough to live on the heap"
+
+let h = spawn writer()
+while(!h.done()):
+    let line = "${o.inner.items} ${o.inner.tag}"
+    sleep_ms(1)
+await h
+
+o.inner.items = [1, 2]
+o.inner.tag = "b"
+o.inner.items.push(3)
+print(o.inner.items, o.inner.tag, o.inner.items.length())
+io.print(o.inner)
+print("${o.inner.tag}")
+
+/*
+@@@EXPECTS@@@
+[1, 2, 3] b 3
+Inner {items: [1, 2, 3], tag: "b"}
+b
+@@@END@@@
+*/

@@ -1,0 +1,314 @@
+// SDL2: a window to draw lines or pixels in, keyboard, mouse and sound. `import <sdl> as sdl` (installed with bud, in its lib/ folder).
+// Needs SDL2 installed: its flags come from sdl2-config when the program is built
+cppInclude("./sdl.cpp")
+cppFlagsFrom("sdl2-config", "--cflags", "--libs")
+
+// event kinds, for eventIs()
+export declare const Int SDL_QUIT
+export declare const Int SDL_KEYDOWN
+export declare const Int SDL_KEYUP
+export declare const Int SDL_TEXTINPUT
+export declare const Int SDL_MOUSEMOTION
+export declare const Int SDL_MOUSEBUTTONDOWN
+export declare const Int SDL_MOUSEBUTTONUP
+export declare const Int SDL_MOUSEWHEEL
+export declare const Int SDL_MULTIGESTURE
+export declare const Int SDL_WINDOWEVENT
+export declare const Int SDL_DROPFILE
+
+// windowEvent() of a SDL_WINDOWEVENT
+export declare const Int SDL_WINDOWEVENT_SHOWN
+export declare const Int SDL_WINDOWEVENT_HIDDEN
+export declare const Int SDL_WINDOWEVENT_MOVED
+export declare const Int SDL_WINDOWEVENT_RESIZED
+export declare const Int SDL_WINDOWEVENT_SIZE_CHANGED
+export declare const Int SDL_WINDOWEVENT_MINIMIZED
+export declare const Int SDL_WINDOWEVENT_MAXIMIZED
+export declare const Int SDL_WINDOWEVENT_RESTORED
+export declare const Int SDL_WINDOWEVENT_ENTER
+export declare const Int SDL_WINDOWEVENT_LEAVE
+export declare const Int SDL_WINDOWEVENT_FOCUS_GAINED
+export declare const Int SDL_WINDOWEVENT_FOCUS_LOST
+export declare const Int SDL_WINDOWEVENT_CLOSE
+
+// mouse buttons, for mouseDown() and mouseButton()
+export declare const Int SDL_BUTTON_LEFT
+export declare const Int SDL_BUTTON_MIDDLE
+export declare const Int SDL_BUTTON_RIGHT
+export declare const Int SDL_BUTTON_X1
+export declare const Int SDL_BUTTON_X2
+
+// keys by what they type (layout dependent), for keyIs() and keyCode()
+export declare const Int SDLK_a
+export declare const Int SDLK_b
+export declare const Int SDLK_c
+export declare const Int SDLK_d
+export declare const Int SDLK_e
+export declare const Int SDLK_f
+export declare const Int SDLK_g
+export declare const Int SDLK_h
+export declare const Int SDLK_i
+export declare const Int SDLK_j
+export declare const Int SDLK_k
+export declare const Int SDLK_l
+export declare const Int SDLK_m
+export declare const Int SDLK_n
+export declare const Int SDLK_o
+export declare const Int SDLK_p
+export declare const Int SDLK_q
+export declare const Int SDLK_r
+export declare const Int SDLK_s
+export declare const Int SDLK_t
+export declare const Int SDLK_u
+export declare const Int SDLK_v
+export declare const Int SDLK_w
+export declare const Int SDLK_x
+export declare const Int SDLK_y
+export declare const Int SDLK_z
+export declare const Int SDLK_0
+export declare const Int SDLK_1
+export declare const Int SDLK_2
+export declare const Int SDLK_3
+export declare const Int SDLK_4
+export declare const Int SDLK_5
+export declare const Int SDLK_6
+export declare const Int SDLK_7
+export declare const Int SDLK_8
+export declare const Int SDLK_9
+export declare const Int SDLK_F1
+export declare const Int SDLK_F2
+export declare const Int SDLK_F3
+export declare const Int SDLK_F4
+export declare const Int SDLK_F5
+export declare const Int SDLK_F6
+export declare const Int SDLK_F7
+export declare const Int SDLK_F8
+export declare const Int SDLK_F9
+export declare const Int SDLK_F10
+export declare const Int SDLK_F11
+export declare const Int SDLK_F12
+export declare const Int SDLK_UP
+export declare const Int SDLK_DOWN
+export declare const Int SDLK_LEFT
+export declare const Int SDLK_RIGHT
+export declare const Int SDLK_RETURN
+export declare const Int SDLK_ESCAPE
+export declare const Int SDLK_BACKSPACE
+export declare const Int SDLK_TAB
+export declare const Int SDLK_SPACE
+export declare const Int SDLK_DELETE
+export declare const Int SDLK_INSERT
+export declare const Int SDLK_HOME
+export declare const Int SDLK_END
+export declare const Int SDLK_PAGEUP
+export declare const Int SDLK_PAGEDOWN
+export declare const Int SDLK_LSHIFT
+export declare const Int SDLK_RSHIFT
+export declare const Int SDLK_LCTRL
+export declare const Int SDLK_RCTRL
+export declare const Int SDLK_LALT
+export declare const Int SDLK_RALT
+export declare const Int SDLK_LGUI
+export declare const Int SDLK_RGUI
+export declare const Int SDLK_CAPSLOCK
+export declare const Int SDLK_MINUS
+export declare const Int SDLK_EQUALS
+export declare const Int SDLK_LEFTBRACKET
+export declare const Int SDLK_RIGHTBRACKET
+export declare const Int SDLK_BACKSLASH
+export declare const Int SDLK_SEMICOLON
+export declare const Int SDLK_COMMA
+export declare const Int SDLK_PERIOD
+export declare const Int SDLK_SLASH
+export declare const Int SDLK_QUOTE
+export declare const Int SDLK_BACKQUOTE
+
+// keys by where they are on the keyboard (WASD stays put on any layout), for keyHeld()
+export declare const Int SDL_SCANCODE_A
+export declare const Int SDL_SCANCODE_B
+export declare const Int SDL_SCANCODE_C
+export declare const Int SDL_SCANCODE_D
+export declare const Int SDL_SCANCODE_E
+export declare const Int SDL_SCANCODE_F
+export declare const Int SDL_SCANCODE_G
+export declare const Int SDL_SCANCODE_H
+export declare const Int SDL_SCANCODE_I
+export declare const Int SDL_SCANCODE_J
+export declare const Int SDL_SCANCODE_K
+export declare const Int SDL_SCANCODE_L
+export declare const Int SDL_SCANCODE_M
+export declare const Int SDL_SCANCODE_N
+export declare const Int SDL_SCANCODE_O
+export declare const Int SDL_SCANCODE_P
+export declare const Int SDL_SCANCODE_Q
+export declare const Int SDL_SCANCODE_R
+export declare const Int SDL_SCANCODE_S
+export declare const Int SDL_SCANCODE_T
+export declare const Int SDL_SCANCODE_U
+export declare const Int SDL_SCANCODE_V
+export declare const Int SDL_SCANCODE_W
+export declare const Int SDL_SCANCODE_X
+export declare const Int SDL_SCANCODE_Y
+export declare const Int SDL_SCANCODE_Z
+export declare const Int SDL_SCANCODE_0
+export declare const Int SDL_SCANCODE_1
+export declare const Int SDL_SCANCODE_2
+export declare const Int SDL_SCANCODE_3
+export declare const Int SDL_SCANCODE_4
+export declare const Int SDL_SCANCODE_5
+export declare const Int SDL_SCANCODE_6
+export declare const Int SDL_SCANCODE_7
+export declare const Int SDL_SCANCODE_8
+export declare const Int SDL_SCANCODE_9
+export declare const Int SDL_SCANCODE_F1
+export declare const Int SDL_SCANCODE_F2
+export declare const Int SDL_SCANCODE_F3
+export declare const Int SDL_SCANCODE_F4
+export declare const Int SDL_SCANCODE_F5
+export declare const Int SDL_SCANCODE_F6
+export declare const Int SDL_SCANCODE_F7
+export declare const Int SDL_SCANCODE_F8
+export declare const Int SDL_SCANCODE_F9
+export declare const Int SDL_SCANCODE_F10
+export declare const Int SDL_SCANCODE_F11
+export declare const Int SDL_SCANCODE_F12
+export declare const Int SDL_SCANCODE_UP
+export declare const Int SDL_SCANCODE_DOWN
+export declare const Int SDL_SCANCODE_LEFT
+export declare const Int SDL_SCANCODE_RIGHT
+export declare const Int SDL_SCANCODE_RETURN
+export declare const Int SDL_SCANCODE_ESCAPE
+export declare const Int SDL_SCANCODE_BACKSPACE
+export declare const Int SDL_SCANCODE_TAB
+export declare const Int SDL_SCANCODE_SPACE
+export declare const Int SDL_SCANCODE_DELETE
+export declare const Int SDL_SCANCODE_INSERT
+export declare const Int SDL_SCANCODE_HOME
+export declare const Int SDL_SCANCODE_END
+export declare const Int SDL_SCANCODE_PAGEUP
+export declare const Int SDL_SCANCODE_PAGEDOWN
+export declare const Int SDL_SCANCODE_LSHIFT
+export declare const Int SDL_SCANCODE_RSHIFT
+export declare const Int SDL_SCANCODE_LCTRL
+export declare const Int SDL_SCANCODE_RCTRL
+export declare const Int SDL_SCANCODE_LALT
+export declare const Int SDL_SCANCODE_RALT
+export declare const Int SDL_SCANCODE_LGUI
+export declare const Int SDL_SCANCODE_RGUI
+export declare const Int SDL_SCANCODE_CAPSLOCK
+export declare const Int SDL_SCANCODE_MINUS
+export declare const Int SDL_SCANCODE_EQUALS
+export declare const Int SDL_SCANCODE_LEFTBRACKET
+export declare const Int SDL_SCANCODE_RIGHTBRACKET
+export declare const Int SDL_SCANCODE_BACKSLASH
+export declare const Int SDL_SCANCODE_SEMICOLON
+export declare const Int SDL_SCANCODE_COMMA
+export declare const Int SDL_SCANCODE_PERIOD
+export declare const Int SDL_SCANCODE_SLASH
+export declare const Int SDL_SCANCODE_APOSTROPHE
+export declare const Int SDL_SCANCODE_GRAVE
+
+// modifiers, for keyMod() and modHeld(): KMOD_SHIFT is either shift key, KMOD_LSHIFT only the left one
+export declare const Int KMOD_NONE
+export declare const Int KMOD_SHIFT
+export declare const Int KMOD_CTRL
+export declare const Int KMOD_ALT
+export declare const Int KMOD_GUI
+export declare const Int KMOD_LSHIFT
+export declare const Int KMOD_RSHIFT
+export declare const Int KMOD_LCTRL
+export declare const Int KMOD_RCTRL
+export declare const Int KMOD_LALT
+export declare const Int KMOD_RALT
+export declare const Int KMOD_CAPS
+
+export type Color = {Byte red, Byte green, Byte blue}
+
+// window: `width` by `height`, showing a picture `pixelsWide` by `pixelsHigh` (0 for none, to draw lines). vsync paces show()/present()
+export declare def window(String title, Int width, Int height, Int pixelsWide, Int pixelsHigh, Bool vsync) = "cpp_sdl_window"
+// an SDL hint by name, before window(): hint("SDL_RENDER_SCALE_QUALITY", "1")
+export declare def hint(String name, String value) = "cpp_sdl_hint"
+export declare def stop = "cpp_sdl_stop"
+
+declare def cpp_sdl_show(cppType("const uint8_t*") pixels, Int width)
+// red, green, blue bytes, row by row, `width` = pixelsWide
+export def show(unsafe List<Byte> pixels, Int width):
+    cpp_sdl_show(pixels._dataptr(), width)
+
+// lines: clear, line..., present
+declare def cpp_sdl_clear(Byte r, Byte g, Byte b)
+declare def cpp_sdl_line(Float x1, Float y1, Float x2, Float y2, Byte r, Byte g, Byte b)
+export def clear(const Color col):
+    cpp_sdl_clear(col.red, col.green, col.blue)
+export def line(Float x1, Float y1, Float x2, Float y2, const Color col):
+    cpp_sdl_line(x1, y1, x2, y2, col.red, col.green, col.blue)
+declare def cpp_sdl_point(Float x, Float y, Byte r, Byte g, Byte b)
+declare def cpp_sdl_rect(Float x, Float y, Float w, Float h, Byte r, Byte g, Byte b, Bool filled)
+export def point(Float x, Float y, const Color col):
+    cpp_sdl_point(x, y, col.red, col.green, col.blue)
+// outline
+export def rect(Float x, Float y, Float w, Float h, const Color col):
+    cpp_sdl_rect(x, y, w, h, col.red, col.green, col.blue, false)
+export def fillRect(Float x, Float y, Float w, Float h, const Color col):
+    cpp_sdl_rect(x, y, w, h, col.red, col.green, col.blue, true)
+export declare def present = "cpp_sdl_present"
+
+// the window after window()
+export declare def setTitle(String title) = "cpp_sdl_set_title"
+export declare def windowWidth -> Int = "cpp_sdl_window_width"
+export declare def windowHeight -> Int = "cpp_sdl_window_height"
+export declare def resizable(Bool on) = "cpp_sdl_resizable"
+// fills the screen at the desktop's resolution
+export declare def fullscreen(Bool on) = "cpp_sdl_fullscreen"
+export declare def showCursor(Bool on) = "cpp_sdl_show_cursor"
+
+// events: while(pollEvent()), then ask about the current one
+export declare def pollEvent -> Bool = "cpp_sdl_poll"
+export declare def eventIs(Int kind) -> Bool = "cpp_sdl_event_is"
+export declare def keyIs(Int key) -> Bool = "cpp_sdl_key_is"
+// of a SDL_KEYDOWN or SDL_KEYUP: the key (an SDLK_ value), its name ("Left Shift"), whether a modifier (KMOD_...) was held, whether it is auto repeat
+export declare def keyCode -> Int = "cpp_sdl_key_code"
+export declare def keyName -> String = "cpp_sdl_key_name"
+export declare def keyMod(Int mod) -> Bool = "cpp_sdl_key_mod"
+export declare def keyRepeat -> Bool = "cpp_sdl_key_repeat"
+// of a SDL_TEXTINPUT: what was typed, with the layout, shift and accents applied
+export declare def text -> String = "cpp_sdl_text"
+// of a SDL_MOUSEBUTTONDOWN or UP: the button (SDL_BUTTON_...) and 1 for a click, 2 for a double click...
+export declare def mouseButton -> Int = "cpp_sdl_mouse_button"
+export declare def clicks -> Int = "cpp_sdl_clicks"
+// of a mouse motion or button event: where, in window pixels
+export declare def eventX -> Int = "cpp_sdl_event_x"
+export declare def eventY -> Int = "cpp_sdl_event_y"
+// of a SDL_WINDOWEVENT: what happened (SDL_WINDOWEVENT_...), and the new size for a resize
+export declare def windowEvent -> Int = "cpp_sdl_window_event"
+export declare def eventWidth -> Int = "cpp_sdl_event_width"
+export declare def eventHeight -> Int = "cpp_sdl_event_height"
+// of a SDL_DROPFILE: the path of the file dropped on the window
+export declare def droppedFile -> String = "cpp_sdl_dropped_file"
+// of a SDL_MOUSEWHEEL, and a SDL_MULTIGESTURE (trackpad pinch)
+export declare def wheelX -> Int = "cpp_sdl_wheel_x"
+export declare def wheelY -> Int = "cpp_sdl_wheel_y"
+export declare def pinch -> Float = "cpp_sdl_pinch"
+// of a SDL_MOUSEMOTION: how far it moved (also under captureMouse)
+export declare def mouseDX -> Int = "cpp_sdl_mouse_dx"
+export declare def mouseDY -> Int = "cpp_sdl_mouse_dy"
+// or, simpler: the next key pressed, its character, -1 to quit (window closed or Escape), 0 when none is left
+export declare def key -> Int = "cpp_sdl_key"
+
+// the mouse and keyboard right now
+export declare def mouseX -> Float = "cpp_sdl_mouse_x"
+export declare def mouseY -> Float = "cpp_sdl_mouse_y"
+export declare def mouseDown(Int button) -> Bool = "cpp_sdl_mouse_down"
+// any button
+export declare def mouseHeld -> Bool = "cpp_sdl_mouse_held"
+export declare def keyHeld(Int scancode) -> Bool = "cpp_sdl_key_held"
+// whether a modifier (KMOD_...) is held right now
+export declare def modHeld(Int mod) -> Bool = "cpp_sdl_mod_held"
+export declare def captureMouse(Bool on) = "cpp_sdl_capture_mouse"
+
+// sound: stereo, samples interleaved left, right
+export declare def audioOpen(Int rate) = "cpp_audio_open"
+export declare def audioQueued -> Int = "cpp_audio_queued"
+declare def cpp_audio_queue(cppType("const double*") samples, Int count)
+export def audioQueue(unsafe List<Float> samples):
+    cpp_audio_queue(samples._dataptr(), samples.length())

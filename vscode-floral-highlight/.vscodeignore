@@ -2,3 +2,10 @@
 .gitignore
 *.vsix
 node_modules
+test.js
+todo.md
+build-extension.bud
+package.bconfig
+rebuild-extension.sh
+.DS_Store
+gen-methods.js

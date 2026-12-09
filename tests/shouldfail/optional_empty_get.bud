@@ -1,0 +1,7 @@
+// x! on an empty optional throws
+let Int? a
+print(a!)
+
+/*
+@@@FAILS@@@
+*/

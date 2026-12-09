@@ -1,0 +1,6 @@
+shared List<Handler<None>> hs
+await hs.next()
+
+/*
+@@@FAILS@@@
+*/

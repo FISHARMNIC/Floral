@@ -1,0 +1,12 @@
+// a child constructor must run the parent's constructor
+class A:
+    def constructor(Int n):
+        print(n)
+class B extends A:
+    def constructor:
+        print(0)
+B()
+
+/*
+@@@FAILS@@@
+*/

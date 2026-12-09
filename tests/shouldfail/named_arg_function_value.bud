@@ -1,0 +1,5 @@
+// @@@FAILS@@@
+def f(Int a, Int b):
+    print(a)
+let g = f
+g(a = 1, b = 2)

@@ -1,0 +1,10 @@
+type Box = {Int n}
+
+def f(const Box b):
+    b.n = 2
+
+f(Box { n: 1 })
+
+/*
+@@@FAILS@@@
+*/

@@ -1,0 +1,9 @@
+// note: a comment on line one must not break indentation
+let a = 1
+print(a)
+
+/*
+@@@EXPECTS@@@
+1
+@@@END@@@
+*/

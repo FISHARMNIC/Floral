@@ -1,0 +1,10 @@
+type Box = {List<Int> items}
+
+def f(const Box b):
+    b.items[0] = 2
+
+f(Box { items: [1] })
+
+/*
+@@@FAILS@@@
+*/

@@ -1,14 +1,17 @@
 import { CstParser } from 'chevrotain';
 import {
   Let, Function, Def, Return, If, Else, Elif, True, False, String, Integer, Boolean, Float,
-  Spawn, Await, Lam, Include, LParen, RParen, LBrace, RBrace, LBracket, RBracket, Dot,
-  Comma, Colon, Semicolon, Arrow, Equals, EqualEqual, NotEqual, Less, Greater, LessEqual, GreaterEqual, Plus, Minus, Star, Slash, Percent, Dollar, Bang, Const, AndAnd, OrOr, Lambda, Int,
-  StringLiteral, IntegerLiteral, FloatLiteral, Identifier, While, Repeat, Break, Shared, Restricted, Type, None, Indent, Dedent, Newline, End, Import, Export, As, allTokens
+  Spawn, Await, Lam, LParen, RParen, LBrace, RBrace, LBracket, RBracket, Dot,
+  Comma, Colon, Semicolon, Arrow, Equals, EqualEqual, NotEqual, Less, Greater, LessEqual, GreaterEqual, Plus, Minus, Power, Star, Slash, Percent, Bang, Question, PlusEquals, Const, AndAnd, OrOr, Lambda, Int,
+  StringLiteral, IntegerLiteral, FloatLiteral, Identifier, While, Repeat, Break, Continue, Try, Catch, Shared, Restricted, Unsafe, Type, Struct, None, End, Import, Export, As, Class, Declare, Exposes, Ellipsis, allTokens
 } from './lexer';
 
 export class DaisyLangParser extends CstParser {
+  // names of this file's generic classes and types, so `Name<...>(` parses as a construction and not a comparison
+  genericNames = new Set<string>();
+
   constructor() {
-    super(allTokens);
+    super(allTokens, { nodeLocationTracking: 'full' });
     this.performSelfAnalysis();
   }
 
@@ -20,18 +23,19 @@ export class DaisyLangParser extends CstParser {
     this.OR([
       { ALT: () => this.SUBRULE(this.importStatement) },
       { ALT: () => this.SUBRULE(this.exportDeclaration) },
-      { ALT: () => this.SUBRULE(this.includeStat) },
+      { ALT: () => this.SUBRULE(this.declareStatement) },
       { ALT: () => this.SUBRULE(this.typeDef) },
-      { ALT: () => this.SUBRULE(this.sharedDecl) },
-      { ALT: () => this.SUBRULE(this.restrictedDecl) },
-      { ALT: () => this.SUBRULE(this.constDecl) },
+      { ALT: () => this.SUBRULE(this.classDef) },
+      { ALT: () => this.SUBRULE(this.declaration) },
       { ALT: () => this.SUBRULE(this.functionDef) },
       { ALT: () => this.SUBRULE(this.whileStatement) },
+      { GATE: () => this.startsLock(), ALT: () => this.SUBRULE(this.lockStatement) },
       { ALT: () => this.SUBRULE(this.repeatStatement) },
       { ALT: () => this.SUBRULE(this.ifStatement) },
-      { ALT: () => this.SUBRULE(this.letStatement) },
+      { ALT: () => this.SUBRULE(this.tryStatement) },
       { ALT: () => this.SUBRULE(this.returnStatement) },
-      { ALT: () => this.SUBRULE(this.breakStatement) },
+      { ALT: () => this.CONSUME(Break) },
+      { ALT: () => this.CONSUME(Continue) },
       { ALT: () => this.SUBRULE(this.expressionStatement) },
     ]);
     this.OPTION(() => this.CONSUME(Semicolon));
@@ -39,7 +43,11 @@ export class DaisyLangParser extends CstParser {
 
   importStatement = this.RULE('importStatement', () => {
     this.CONSUME(Import);
-    this.CONSUME(StringLiteral);
+    // "file" next to this one, or <name> from the libs folders in the .bconfig (see DaisyParser.resolveLib)
+    this.OR([
+      { ALT: () => this.CONSUME(StringLiteral) },
+      { ALT: () => { this.CONSUME(Less); this.CONSUME1(Identifier, { LABEL: 'lib' }); this.CONSUME(Greater); } },
+    ]);
     this.CONSUME(As);
     this.CONSUME(Identifier);
   });
@@ -48,22 +56,100 @@ export class DaisyLangParser extends CstParser {
     this.CONSUME(Export);
     this.OR([
       { ALT: () => this.SUBRULE(this.functionDef) },
-      { ALT: () => this.SUBRULE(this.letStatement) },
-      { ALT: () => this.SUBRULE(this.constDecl) },
-      { ALT: () => this.SUBRULE(this.sharedDecl) },
+      { ALT: () => this.SUBRULE(this.declaration) },
       { ALT: () => this.SUBRULE(this.typeDef) },
+      { ALT: () => this.SUBRULE(this.classDef) },
+      { ALT: () => this.SUBRULE(this.declareStatement) },
+      { ALT: () => this.CONSUME(Identifier) },
     ]);
   });
 
-  includeStat = this.RULE('includeStat', () => {
-    this.CONSUME(Include);
-    this.CONSUME(LParen);
-    this.CONSUME(StringLiteral);
-    this.MANY(() => {
-      this.CONSUME(Comma);
-      this.CONSUME2(StringLiteral);
+  // something defined in C++: `declare const Int X` or `declare def f(Int a) -> Int`, optionally `= "cpp::name"`,
+  // or `declare type V = {Float x, Float y} = "cpp::V"`: a struct C++ lays out, copied like a number (see walker visitTypeDef)
+  declareStatement = this.RULE('declareStatement', () => {
+    this.CONSUME(Declare);
+    this.OR([
+      { ALT: () => this.SUBRULE(this.typeDef) },
+      { ALT: () => {
+        this.CONSUME(Const);
+        this.SUBRULE(this.type);
+        this.CONSUME(Identifier);
+      }},
+      { ALT: () => {
+        this.CONSUME(Def);
+        this.CONSUME2(Identifier);
+        this.OPTION(() => {
+          this.CONSUME(LParen);
+          this.OPTION2(() => this.SUBRULE(this.paramList));
+          this.CONSUME(RParen);
+        });
+        this.OPTION3(() => {
+          this.CONSUME(Arrow);
+          this.SUBRULE2(this.type);
+        });
+      }},
+    ]);
+    this.OPTION4(() => {
+      this.CONSUME(Equals);
+      this.CONSUME(StringLiteral);
     });
-    this.CONSUME(RParen);
+  });
+
+  // class bodies hold only fields and methods
+  // `local class` (local is only a keyword here): its objects never leave the thread that made them
+  classDef = this.RULE('classDef', () => {
+    this.OPTION(() => this.CONSUME2(Identifier, { LABEL: 'Local' }));
+    this.CONSUME(Class);
+    this.CONSUME(Identifier);
+    this.OPTION2(() => this.SUBRULE(this.typeParamList));
+    // `extends Parent`: not a keyword, so names `extends` still work
+    this.OPTION5(() => { this.CONSUME3(Identifier, { LABEL: 'Extends' }); this.CONSUME4(Identifier, { LABEL: 'Parent' }); });
+    this.CONSUME(Colon);
+    this.MANY(() => {
+      this.OR([
+        { ALT: () => this.SUBRULE(this.declaration) },
+        { ALT: () => this.SUBRULE(this.functionDef) },
+      ]);
+      this.OPTION3(() => this.CONSUME(Semicolon));
+    });
+    // missing when the class ends the file
+    this.OPTION4(() => this.CONSUME(End));
+  });
+
+  // <T, ...Rest>
+  typeParamList = this.RULE('typeParamList', () => {
+    this.CONSUME(Less);
+    this.AT_LEAST_ONE_SEP({ SEP: Comma, DEF: () => this.SUBRULE(this.typeParam) });
+    this.CONSUME(Greater);
+  });
+
+  typeParam = this.RULE('typeParam', () => {
+    this.OPTION(() => this.CONSUME(Ellipsis));
+    this.CONSUME(Identifier);
+  });
+
+  // Name<Type, ...>(args) or Name<Type, ...>{field: value}
+  genericNew = this.RULE('genericNew', () => {
+    this.OPTION2(() => {
+      this.CONSUME(Identifier);
+      this.CONSUME(Dot);
+    });
+    this.CONSUME2(Identifier);
+    this.CONSUME(Less);
+    this.AT_LEAST_ONE_SEP({ SEP: Comma, DEF: () => this.SUBRULE(this.type) });
+    this.CONSUME(Greater);
+    this.OR([
+      { ALT: () => {
+        this.CONSUME(LParen);
+        this.OPTION(() => this.SUBRULE(this.argList));
+        this.CONSUME(RParen);
+      }},
+      { ALT: () => {
+        this.CONSUME(LBrace);
+        this.MANY_SEP({ SEP: Comma, DEF: () => this.SUBRULE(this.structField) });
+        this.CONSUME(RBrace);
+      }},
+    ]);
   });
 
   functionDef = this.RULE('functionDef', () => {
@@ -95,7 +181,7 @@ export class DaisyLangParser extends CstParser {
 
   param = this.RULE('param', () => {
     this.OR([
-      { ALT: () => {
+      { GATE: () => this.startsTypedName(), ALT: () => {
         this.SUBRULE(this.type);
         this.CONSUME(Identifier);
       }},
@@ -103,66 +189,98 @@ export class DaisyLangParser extends CstParser {
     ]);
   });
 
+  // Set when the block was closed by an explicit `end`. Such a block cannot be
+  // followed by elif/else: that else belongs to an outer if.
+  private blockEnded = false;
+
   block = this.RULE('block', () => {
     this.MANY(() => this.SUBRULE(this.statement));
-    this.OPTION(() => this.CONSUME(End));
+    this.blockEnded = false;
+    this.OPTION(() => {
+      this.CONSUME(End);
+      this.blockEnded = true;
+    });
   });
 
-  letStatement = this.RULE('letStatement', () => {
-    this.CONSUME(Let);
+  // True when the upcoming tokens are `Type name` rather than just `name`
+  private startsTypedName(): boolean {
+    const first = this.LA(1);
+    const second = this.LA(2).tokenType;
+    if ([Shared, Const, Unsafe, Integer, Int, String, Float, Boolean, None].includes(first.tokenType)) return true;
+    return first.tokenType === Identifier && (second === Identifier || second === Dot || second === Less || second === Question || first.image === 'cppType');
+  }
+
+  // tokens in the upcoming `Name` or `module.Name`
+  private qualifiedLength(): number {
+    return this.LA(2).tokenType === Dot && this.LA(3).tokenType === Identifier ? 3 : 1;
+  }
+
+  declaration = this.RULE('declaration', () => {
     this.OR([
-      // Type-before-name: let List<Integer> a = ...  or  let Integer a = ...
-      {
-        GATE: () => {
-          const t1 = this.LA(1);
-          const t2 = this.LA(2);
-          return t1.tokenType === Dollar ||
-            t1.tokenType === Integer || t1.tokenType === Int || t1.tokenType === String ||
-            t1.tokenType === Float || t1.tokenType === Boolean || t1.tokenType === None ||
-            (t1.tokenType === Identifier && t2.tokenType !== Equals && t2.tokenType !== Colon);
-        },
-        ALT: () => {
-          this.SUBRULE(this.type);
-          this.CONSUME(Identifier);
-        }
-      },
+      { ALT: () => this.CONSUME(Let) },
+      { ALT: () => this.CONSUME(Shared) },
+      { ALT: () => this.CONSUME(Restricted) },
+      // `unsafe restricted`: restricted, without the thread safety warnings
+      { ALT: () => { this.CONSUME(Unsafe); this.OPTION4(() => this.CONSUME2(Restricted)); } },
+      { ALT: () => this.CONSUME(Const) },
+    ]);
+    this.OR2([
+      // Type-before-name: let List<Integer> a = ...
+      { GATE: () => this.startsTypedName(), ALT: () => {
+        this.SUBRULE(this.type);
+        this.CONSUME(Identifier);
+      }},
       // Name-first: let a = ...  or  let a: Integer = ...
-      {
-        ALT: () => {
-          this.CONSUME2(Identifier);
-          this.OPTION(() => {
-            this.CONSUME(Colon);
-            this.SUBRULE2(this.type);
-          });
-        }
-      }
+      { ALT: () => {
+        this.CONSUME2(Identifier);
+        this.OPTION(() => {
+          this.CONSUME(Colon);
+          this.SUBRULE2(this.type);
+        });
+      }},
     ]);
     this.OPTION2(() => {
       this.CONSUME(Equals);
       this.SUBRULE(this.expression);
     });
+    this.OPTION3(() => this.SUBRULE(this.exposesClause));
+  });
+
+  // `exposes(get: getAge, update: updateAge)` on a class field: each pair is a field operation and the method that runs it.
+  // A trailing comma is allowed, for a list wrapped over several lines
+  exposesClause = this.RULE('exposesClause', () => {
+    this.CONSUME(Exposes);
+    this.CONSUME(LParen);
+    this.CONSUME(Identifier);
+    this.CONSUME(Colon);
+    this.CONSUME2(Identifier);
+    this.MANY({ GATE: () => this.LA(2).tokenType !== RParen, DEF: () => {
+      this.CONSUME(Comma);
+      this.CONSUME3(Identifier);
+      this.CONSUME2(Colon);
+      this.CONSUME4(Identifier);
+    }});
+    this.OPTION(() => this.CONSUME2(Comma));
+    this.CONSUME(RParen);
   });
 
   returnStatement = this.RULE('returnStatement', () => {
     this.CONSUME(Return);
-    this.SUBRULE(this.expression);
+    this.OPTION(() => this.SUBRULE(this.expression));
   });
 
   typeDef = this.RULE('typeDef', () => {
     this.CONSUME(Type);
     this.CONSUME(Identifier);
+    this.OPTION(() => this.SUBRULE(this.typeParamList));
     this.CONSUME(Equals);
     this.CONSUME(LBrace);
-    this.SUBRULE(this.typeFieldList);
-    this.CONSUME(RBrace);
-  });
-
-  typeFieldList = this.RULE('typeFieldList', () => {
     this.SUBRULE(this.typeField);
     this.MANY(() => {
       this.CONSUME(Comma);
       this.SUBRULE2(this.typeField);
     });
+    this.CONSUME(RBrace);
   });
 
   typeField = this.RULE('typeField', () => {
@@ -170,135 +288,109 @@ export class DaisyLangParser extends CstParser {
     this.CONSUME(Identifier);
   });
 
-  sharedDecl = this.RULE('sharedDecl', () => {
-    this.CONSUME(Shared);
-    this.OR([
-      // Type-before-name: shared List<Integer> b = ...
-      {
-        GATE: () => {
-          const t1 = this.LA(1);
-          const t2 = this.LA(2);
-          return t1.tokenType === Dollar ||
-            t1.tokenType === Integer || t1.tokenType === Int || t1.tokenType === String ||
-            t1.tokenType === Float || t1.tokenType === Boolean || t1.tokenType === None ||
-            (t1.tokenType === Identifier && t2.tokenType !== Equals);
-        },
-        ALT: () => {
-          this.SUBRULE(this.type);
-          this.CONSUME(Identifier);
-        }
-      },
-      // Name only: shared b = ...
-      {
-        ALT: () => {
-          this.CONSUME2(Identifier);
-        }
-      }
-    ]);
-    this.OPTION2(() => {
-      this.CONSUME(Equals);
-      this.SUBRULE(this.expression);
-    });
-  });
-
-  restrictedDecl = this.RULE('restrictedDecl', () => {
-    this.CONSUME(Restricted);
-    this.OR([
-      {
-        GATE: () => {
-          const t1 = this.LA(1);
-          const t2 = this.LA(2);
-          return t1.tokenType === Dollar ||
-            t1.tokenType === Integer || t1.tokenType === Int || t1.tokenType === String ||
-            t1.tokenType === Float || t1.tokenType === Boolean || t1.tokenType === None ||
-            (t1.tokenType === Identifier && t2.tokenType !== Equals);
-        },
-        ALT: () => {
-          this.SUBRULE(this.type);
-          this.CONSUME(Identifier);
-        }
-      },
-      { ALT: () => this.CONSUME2(Identifier) }
-    ]);
-    this.OPTION2(() => {
-      this.CONSUME(Equals);
-      this.SUBRULE(this.expression);
-    });
-  });
-
-  constDecl = this.RULE('constDecl', () => {
-    this.CONSUME(Const);
-    this.OR([
-      {
-        GATE: () => {
-          const t1 = this.LA(1);
-          const t2 = this.LA(2);
-          return t1.tokenType === Dollar ||
-            t1.tokenType === Integer || t1.tokenType === Int || t1.tokenType === String ||
-            t1.tokenType === Float || t1.tokenType === Boolean || t1.tokenType === None ||
-            (t1.tokenType === Identifier && t2.tokenType !== Equals);
-        },
-        ALT: () => {
-          this.SUBRULE(this.type);
-          this.CONSUME(Identifier);
-        }
-      },
-      { ALT: () => this.CONSUME2(Identifier) }
-    ]);
-    this.OPTION2(() => {
-      this.CONSUME(Equals);
-      this.SUBRULE(this.expression);
-    });
-  });
-
   whileStatement = this.RULE('whileStatement', () => {
     this.CONSUME(While);
     this.CONSUME(LParen);
+    this.SUBRULE(this.ifCondition);
+    this.CONSUME(RParen);
+    this.CONSUME(Colon);
+    this.SUBRULE(this.block);
+  });
+
+  // `lock(x):` holds x's lock for the whole block (lock is only a keyword here)
+  lockStatement = this.RULE('lockStatement', () => {
+    this.CONSUME(Identifier);
+    this.CONSUME(LParen);
     this.SUBRULE(this.expression);
     this.CONSUME(RParen);
     this.CONSUME(Colon);
     this.SUBRULE(this.block);
   });
 
+  // `lock(...)` followed by `:`, so a call to a function named lock still parses as a call
+  private startsLock(): boolean {
+    if (this.LA(1).image !== 'lock' || this.LA(2).tokenType !== LParen) return false;
+    let depth = 0;
+    for (let i = 2; ; i++) {
+      const t = this.LA(i).tokenType;
+      if (t === LParen) depth++;
+      else if (t === RParen && --depth === 0) return this.LA(i + 1).tokenType === Colon;
+      else if (t.name === 'EOF') return false;
+    }
+  }
+
+  // repeat(let i = start, count): runs while i < count
   repeatStatement = this.RULE('repeatStatement', () => {
     this.CONSUME(Repeat);
     this.CONSUME(LParen);
+    this.CONSUME(Let);
     this.CONSUME(Identifier);
-    this.CONSUME(Comma);
+    this.CONSUME(Equals);
     this.SUBRULE(this.expression);
+    this.CONSUME(Comma);
+    this.SUBRULE2(this.expression);
     this.CONSUME(RParen);
     this.CONSUME(Colon);
     this.SUBRULE(this.block);
+  });
+
+  // `x > 0`, or `let n = x`: enters the branch only if the optional x has a value, read once into n
+  ifCondition = this.RULE('ifCondition', () => {
+    this.OPTION(() => {
+      this.CONSUME(Let);
+      this.CONSUME(Identifier);
+      this.CONSUME(Equals);
+    });
+    this.SUBRULE(this.expression);
   });
 
   ifStatement = this.RULE('ifStatement', () => {
     this.CONSUME(If);
     this.CONSUME(LParen);
-    this.SUBRULE(this.expression);
+    this.SUBRULE(this.ifCondition);
     this.CONSUME(RParen);
     this.CONSUME(Colon);
     this.SUBRULE(this.block);
-    this.MANY(() => {
-      this.CONSUME(Elif);
-      this.CONSUME2(LParen);
-      this.SUBRULE2(this.expression);
-      this.CONSUME2(RParen);
-      this.CONSUME2(Colon);
-      this.SUBRULE2(this.block);
+    this.MANY({
+      GATE: () => !this.blockEnded,
+      DEF: () => {
+        this.CONSUME(Elif);
+        this.CONSUME2(LParen);
+        this.SUBRULE2(this.ifCondition);
+        this.CONSUME2(RParen);
+        this.CONSUME2(Colon);
+        this.SUBRULE2(this.block);
+      },
     });
-    this.OPTION(() => {
-      this.CONSUME(Else);
-      this.CONSUME3(Colon);
-      this.SUBRULE3(this.block);
+    this.OPTION({
+      GATE: () => !this.blockEnded,
+      DEF: () => {
+        this.CONSUME(Else);
+        this.CONSUME3(Colon);
+        this.SUBRULE3(this.block);
+      },
     });
   });
 
-  breakStatement = this.RULE('breakStatement', () => {
-    this.CONSUME(Break);
+  tryStatement = this.RULE('tryStatement', () => {
+    this.CONSUME(Try);
+    this.CONSUME(Colon);
+    this.SUBRULE(this.block);
+    this.CONSUME(Catch);
+    this.CONSUME(LParen);
+    this.CONSUME(Identifier);
+    this.CONSUME(RParen);
+    this.CONSUME2(Colon);
+    this.SUBRULE2(this.block);
   });
 
+  // The comma form is only valid for `await a, b, c`
   expressionStatement = this.RULE('expressionStatement', () => {
     this.SUBRULE(this.expression);
+    this.MANY(() => {
+      this.CONSUME(Comma);
+      this.SUBRULE2(this.expression);
+    });
   });
 
   expression = this.RULE('expression', () => {
@@ -306,10 +398,28 @@ export class DaisyLangParser extends CstParser {
   });
 
   assignmentExpr = this.RULE('assignmentExpr', () => {
+    this.SUBRULE(this.conditionalExpr);
+    this.OPTION(() => {
+      this.OR([
+        { ALT: () => this.CONSUME(Equals) },
+        { ALT: () => this.CONSUME(PlusEquals) },
+      ]);
+      this.SUBRULE2(this.conditionalExpr);
+    });
+  });
+
+  // `a if cond else b`. The `if` must be on the line of `a`: newlines are skipped, and an `if` statement on the
+  // next line would otherwise be read as the start of one
+  conditionalExpr = this.RULE('conditionalExpr', () => {
     this.SUBRULE(this.logicalOrExpr);
-    this.MANY(() => {
-      this.CONSUME(Equals);
-      this.SUBRULE2(this.logicalOrExpr);
+    this.OPTION({
+      GATE: () => this.LA(1).startLine === this.LA(0).endLine,
+      DEF: () => {
+        this.CONSUME(If);
+        this.SUBRULE2(this.logicalOrExpr);
+        this.CONSUME(Else);
+        this.SUBRULE(this.conditionalExpr);
+      },
     });
   });
 
@@ -385,58 +495,51 @@ export class DaisyLangParser extends CstParser {
         this.CONSUME(Minus);
         this.SUBRULE4(this.unaryExpr);
       }},
-      { ALT: () => this.SUBRULE(this.postfixExpr) },
+      { ALT: () => this.SUBRULE(this.powerExpr) },
     ]);
+  });
+
+  // Right associative, and binds tighter than unary minus: -2 ** 2 == -4
+  powerExpr = this.RULE('powerExpr', () => {
+    this.SUBRULE(this.postfixExpr);
+    this.OPTION(() => {
+      this.CONSUME(Power);
+      this.SUBRULE(this.unaryExpr);
+    });
   });
 
   postfixExpr = this.RULE('postfixExpr', () => {
     this.SUBRULE(this.primary);
-    this.MANY(() => {
-      this.OR([
-        { ALT: () => {
-          this.CONSUME(Dot);
-          // Field/method name can be identifier or keyword
-          this.OR2([
-            { ALT: () => this.CONSUME(Identifier) },
-            { ALT: () => this.CONSUME(String) },
-            { ALT: () => this.CONSUME(Int) },
-            { ALT: () => this.CONSUME(Boolean) },
-            { ALT: () => this.CONSUME(Float) },
-          ]);
-          this.OPTION(() => {
-            this.CONSUME(LParen);
-            this.OPTION2(() => this.SUBRULE(this.argList));
-            this.CONSUME(RParen);
-          });
-        }},
-        { ALT: () => {
-          this.CONSUME(Colon);
-          // Method call with colon (namespace method): obj:method(args)
-          this.OR3([
-            { ALT: () => this.CONSUME2(Identifier) },
-            { ALT: () => this.CONSUME2(String) },
-            { ALT: () => this.CONSUME2(Int) },
-            { ALT: () => this.CONSUME2(Boolean) },
-            { ALT: () => this.CONSUME2(Float) },
-          ]);
-          this.OPTION3(() => {
-            this.CONSUME2(LParen);
-            this.OPTION4(() => this.SUBRULE2(this.argList));
-            this.CONSUME2(RParen);
-          });
-        }},
-        { ALT: () => {
-          this.CONSUME3(LParen);
-          this.OPTION5(() => this.SUBRULE3(this.argList));
-          this.CONSUME3(RParen);
-        }},
-        { ALT: () => {
-          this.CONSUME(LBracket);
-          this.SUBRULE(this.expression);
-          this.CONSUME(RBracket);
-        }},
-      ]);
-    });
+    this.MANY(() => this.SUBRULE(this.suffix));
+  });
+
+  suffix = this.RULE('suffix', () => {
+    this.OR([
+      { ALT: () => {
+        this.CONSUME(Dot);
+        // Field/method name can be identifier or keyword
+        this.OR2([
+          { ALT: () => this.CONSUME(Identifier) },
+          { ALT: () => this.CONSUME(String) },
+          { ALT: () => this.CONSUME(Int) },
+          { ALT: () => this.CONSUME(Boolean) },
+          { ALT: () => this.CONSUME(Float) },
+        ]);
+      }},
+      { ALT: () => {
+        this.CONSUME(LParen);
+        this.OPTION(() => this.SUBRULE(this.argList));
+        this.CONSUME(RParen);
+      }},
+      { ALT: () => {
+        this.CONSUME(LBracket);
+        this.SUBRULE(this.expression);
+        this.CONSUME(RBracket);
+      }},
+      // x? has a value, x! is the value
+      { ALT: () => this.CONSUME(Question) },
+      { ALT: () => this.CONSUME(Bang) },
+    ]);
   });
 
   argList = this.RULE('argList', () => {
@@ -448,7 +551,11 @@ export class DaisyLangParser extends CstParser {
   });
 
   structLiteral = this.RULE('structLiteral', () => {
-    this.CONSUME(Identifier);
+    this.OPTION2(() => {
+      this.CONSUME(Identifier);
+      this.CONSUME(Dot);
+    });
+    this.CONSUME2(Identifier);
     this.CONSUME(LBrace);
     this.OPTION(() => {
       this.SUBRULE(this.structField);
@@ -466,11 +573,34 @@ export class DaisyLangParser extends CstParser {
     this.SUBRULE(this.expression);
   });
 
+  // genlist<Type>(size)
+  genList = this.RULE('genList', () => {
+    this.CONSUME(Identifier);
+    this.CONSUME(Less);
+    this.SUBRULE(this.type);
+    this.CONSUME(Greater);
+    this.CONSUME(LParen);
+    this.SUBRULE(this.expression);
+    this.CONSUME(RParen);
+  });
+
   primary = this.RULE('primary', () => {
     this.OR([
       {
-        GATE: () => this.LA(1).tokenType === Identifier && this.LA(2).tokenType === LBrace,
+        GATE: () => this.LA(1).tokenType === Identifier && this.LA(this.qualifiedLength() + 1).tokenType === LBrace,
         ALT: () => this.SUBRULE(this.structLiteral),
+      },
+      {
+        GATE: () => this.LA(1).image === 'genlist' && this.LA(2).tokenType === Less,
+        ALT: () => this.SUBRULE(this.genList),
+      },
+      {
+        GATE: () => {
+          const n = this.qualifiedLength();
+          const name = n === 1 ? this.LA(1).image : `${this.LA(1).image}.${this.LA(3).image}`;
+          return this.genericNames.has(name) && this.LA(n + 1).tokenType === Less;
+        },
+        ALT: () => this.SUBRULE(this.genericNew),
       },
       { ALT: () => this.CONSUME(Identifier) },
       { ALT: () => this.CONSUME(IntegerLiteral) },
@@ -507,7 +637,7 @@ export class DaisyLangParser extends CstParser {
   });
 
   lambda = this.RULE('lambda', () => {
-    this.OR4([
+    this.OR([
       { ALT: () => this.CONSUME(Lam) },
       { ALT: () => this.CONSUME(Lambda) },
     ]);
@@ -524,18 +654,32 @@ export class DaisyLangParser extends CstParser {
 
   type = this.RULE('type', () => {
     this.OPTION(() => this.OR2([
-      { ALT: () => this.CONSUME(Dollar) },
       { ALT: () => this.CONSUME(Shared) },
       { ALT: () => this.CONSUME(Const) },
+      { ALT: () => this.CONSUME2(Unsafe) },
+      { ALT: () => this.CONSUME(Ellipsis) },
     ]));
     this.OR([
+      // cppType("SDL_Event")
+      { GATE: () => this.LA(1).image === 'cppType' && this.LA(2).tokenType === LParen, ALT: () => {
+        this.CONSUME2(Identifier);
+        this.CONSUME(LParen);
+        this.CONSUME(StringLiteral);
+        this.CONSUME(RParen);
+      }},
       { ALT: () => this.CONSUME(String) },
       { ALT: () => this.CONSUME(Integer) },
       { ALT: () => this.CONSUME(Int) },
       { ALT: () => this.CONSUME(Boolean) },
       { ALT: () => this.CONSUME(Float) },
       { ALT: () => this.CONSUME(None) },
-      { ALT: () => this.CONSUME(Identifier) }, // Custom types
+      { ALT: () => { // Custom types, maybe `module.Name`
+        this.CONSUME(Identifier);
+        this.OPTION3(() => {
+          this.CONSUME(Dot);
+          this.CONSUME3(Identifier);
+        });
+      }},
     ]);
     // Optional generic parameter(s) e.g. List<Integer>, Function<None, Integer, String>
     this.OPTION2(() => {
@@ -547,9 +691,9 @@ export class DaisyLangParser extends CstParser {
       });
       this.CONSUME(Greater);
     });
+    // Int? is Optional<Int>
+    this.OPTION4(() => this.CONSUME(Question));
   });
 }
 
 export const parser = new DaisyLangParser();
-// Re-export for testing
-export { Indent, Dedent };

@@ -1,0 +1,48 @@
+def f(Int a, Int b, Int c) -> Int:
+    return a * 100 + b * 10 + c
+class Box:
+    let total = 0
+    def constructor(Int start, Int step):
+        total = start * 10 + step
+    def get(Int plus, Int times) -> Int:
+        return (total + plus) * times
+class Pair<T>:
+    def show(T x, T y):
+        print(x, y)
+    def go(T v):
+        show(y = v, x = v)
+def work(Int a, Int b) -> Int:
+    return a - b
+print(f(c = 3, a = 1, b = 2))
+print(f(1, c = 3, b = 2))
+let b = Box(step = 2, start = 1)
+print(b.get(times = 2, plus = 0))
+let p = Pair<Int>()
+p.go(4)
+p.show(y = 2, x = 1)
+let t = spawn work(b = 1, a = 5)
+print(await t)
+let u = spawn b.get(times = 1, plus = 1)
+print(await u)
+print("hello".slice(1, 3))
+print("hello".slice(start = 2))
+print(math.pow(exp = 3.0, base = 2.0))
+let l = [3,1,2]
+l.push(item = 4)
+print(l)
+
+/*
+@@@EXPECTS@@@
+123
+123
+24
+4 4
+1 2
+4
+13
+el
+llo
+8
+[3, 1, 2, 4]
+@@@END@@@
+*/

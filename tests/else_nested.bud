@@ -1,0 +1,15 @@
+let a = false
+let b = true
+if(a):
+    if(b):
+        print("inner")
+else:
+    print("outer else")
+print("done")
+
+/*
+@@@EXPECTS@@@
+outer else
+done
+@@@END@@@
+*/

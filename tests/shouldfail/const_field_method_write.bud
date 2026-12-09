@@ -1,0 +1,11 @@
+// only the constructor may set a const field
+class A:
+    const Int n
+    def constructor():
+        n = 1
+    def f():
+        n = 2
+
+/*
+@@@FAILS@@@
+*/

@@ -1,0 +1,49 @@
+// non-generic version of lib/pool.bud
+
+class Pool:
+
+    shared List<Function<None>> jobQueue = []
+
+    let workerCount = 0
+    let List<Handler<None>> handlers = []
+
+    shared kill = false
+
+    def __worker:
+        while(true):
+            // checks and takes in one step, so two workers never get the same job
+            while(let task = jobQueue.tryPopFront()):
+                task()
+            if(kill):
+                break
+            sleep_ms(1)
+
+    def constructor(Int numWorkers):
+        workerCount = numWorkers
+        repeat(let i = 0, workerCount):
+            handlers.push(spawn __worker())
+
+    def append(Function<None> func):
+        jobQueue.push(func)
+
+    def destroy:
+        kill = true
+        repeat(let i = 0, workerCount):
+            await handlers[i]
+
+shared done = 0
+
+def job:
+    done = done + 1
+
+let pool = Pool(4)
+repeat(let i = 0, 50):
+    pool.append(job)
+pool.destroy()
+print("jobs done: ${done}")
+
+/*
+@@@EXPECTS@@@
+jobs done: 50
+@@@END@@@
+*/

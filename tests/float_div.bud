@@ -1,0 +1,12 @@
+// a Float declared from an integer literal must divide as a float
+def f:
+    let Float x = 7
+    const Float y = 7
+    print(x / 2, y / 2)
+f()
+
+/*
+@@@EXPECTS@@@
+3.5 3.5
+@@@END@@@
+*/

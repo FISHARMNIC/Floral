@@ -1,3 +1,4 @@
+import { cppName } from "../parser/cppNames";
 import { DTypes } from "./DTypes";
 import { DSError } from "./DSError";
 import { StringifyType } from "../generator/generator";
@@ -8,49 +9,85 @@ export enum ScopeType {
     If = "if",
     Function = "function",
     Global = "global",
-    While = "while"
+    While = "while",
+    Class = "class",
+    Lambda = "lambda"
 }
 
-type ScopeEntry = { type: ScopeType, info?: ScopeInfo, variables: Record<string, DTypes.Type>, functions: Record<string, DTypes.Type> };
+type ScopeEntry = { type: ScopeType, info?: ScopeInfo, variables: Record<string, DTypes.Type>, functions: Record<string, DTypes.Type>, cnames?: Map<string, string> };
 
-const BUILTIN_FUNCTIONS: Record<string, DTypes.Function> = {
+// methods of `thread.parent`, the channel to the spawning thread
+export const PARENT_METHODS: Record<string, DTypes.Function> = {
     send: {
-        name: "send",
+        name: "thread.parent.send",
+        noSpawn: true,
         cname: "__DAISY_channel.send",
         params: [{ name: "msg", type: DTypes.resolve("String") }],
         returnType: DTypes.resolve("None"),
         minParams: 0
     },
     receive: {
-        name: "receive",
+        name: "thread.parent.receive",
+        noSpawn: true,
         cname: "__DAISY_channel.receive",
         params: [],
-        returnType: DTypes.resolve("String")
+        returnType: DTypes.resolveGeneric("Future", DTypes.resolve("String"))
     },
     canReceive: {
-        name: "canReceive",
+        name: "thread.parent.canReceive",
+        noSpawn: true,
         cname: "__DAISY_channel.canReceive",
         params: [],
         returnType: DTypes.resolve("Bool")
     },
     pending: {
-        name: "pending",
+        name: "thread.parent.pending",
+        noSpawn: true,
         cname: "__DAISY_channel.pending",
         params: [],
-        returnType: DTypes.resolve("Bool")
-    },
+        returnType: DTypes.resolve("Integer")
+    }
+};
+
+export const CHILDREN_PENDING: DTypes.Function = {
+    name: "thread.children.pending",
+    noSpawn: true,
+    cname: "Daisy::Threads::childrenPending",
+    params: [],
+    returnType: DTypes.resolve("Integer")
+};
+
+export const THREAD_USAGE = "'thread' is reserved, it can only be used as 'thread.id', 'thread.cancelled', 'thread.parent.<method>(...)', 'thread.children.pending()' or 'await thread.children'";
+
+function checkNotThread(name: string) {
+    if (name === "thread") throw new DSError("'thread' is reserved for the thread object (thread.id, thread.parent, ...), choose another name");
+}
+
+// print & co. format their arguments as text
+const TEXT: DTypes.Type = { kind: "any", text: true };
+
+const BUILTIN_FUNCTIONS: Record<string, DTypes.Function> = {
     print: {
         name: "print",
         cname: "Daisy::builtin::io::print",
-        params: [{ name: "value", type: { kind: "any" } }],
+        params: [{ name: "value", type: TEXT }],
         returnType: DTypes.resolve("None"),
         minParams: 0,
         variadic: true,
     },
     sleep_ms: {
         name: "sleep_ms",
+        noSpawn: true,
         cname: "Daisy::Timing::sleep_ms",
         params: [{ name: "value", type: DTypes.resolve("Integer") }],
+        returnType: DTypes.resolve("None")
+    },
+    waitUntil: {
+        name: "waitUntil",
+        noSpawn: true,
+        lazy: true,
+        cname: "Daisy::Threads::waitUntil",
+        params: [{ name: "condition", type: DTypes.resolve("Bool") }],
         returnType: DTypes.resolve("None")
     },
     toInteger: {
@@ -68,8 +105,15 @@ const BUILTIN_FUNCTIONS: Record<string, DTypes.Function> = {
     intToString: {
         name: "toString",
         cname: "Daisy::util::toString",
-        params: [{ name: "value", type: { kind: "any" } as DTypes.Type }],
+        params: [{ name: "value", type: TEXT }],
         returnType: DTypes.resolve("String")
+    },
+    // a deep copy of a list, struct or T?, see callFunction in walker.ts
+    copy: {
+        name: "copy",
+        cname: "Daisy::deepCopy",
+        params: [{ name: "value", type: { kind: "any" } as DTypes.Type }],
+        returnType: { kind: "any" } as DTypes.Type,
     },
     complex: {
         name: "complex",
@@ -80,22 +124,30 @@ const BUILTIN_FUNCTIONS: Record<string, DTypes.Function> = {
         ],
         returnType: DTypes.resolve("Complex")
     },
-    timeout_ms: {
-        name: "timeout_ms",
+    // `let t = Timer()`, same as `let Timer t`
+    Timer: {
+        name: "Timer",
+        cname: "Daisy::Timer",
+        params: [],
+        returnType: DTypes.resolve("Timer")
+    },
+    timeout: {
+        name: "timeout",
+        noSpawn: true,
         cname: "Daisy::Timing::timeout",
         params: [
-            { name: "time_ms", type: DTypes.resolve("Integer") },
-            { name: "child", type: { kind: "any" } as DTypes.Type }
+            { name: "child", type: { kind: "any" } as DTypes.Type },
+            { name: "time_ms", type: DTypes.resolve("Integer") }
         ],
         returnType: { kind: "any" } as DTypes.Type,
         inferReturnTypeFromArgs: (args) => {
-            const handlerType = args[1]?.type;
+            const handlerType = args[0]?.type;
             if (DTypes.isClass(handlerType) && (handlerType as any).type.methods?.await) {
                 const innerType = (handlerType as any).type.methods.await.returnType;
                 return DTypes.resolveGeneric("TimeoutResponse", innerType);
             }
             else {
-                throw new DSError(`timeout_ms expects a Handler (result of "spawn") as its second argument, but given "${StringifyType(handlerType)}"`)  // @todo fix this mess and import properly automatically templated functions
+                throw new DSError(`timeout expects a Handler (result of "spawn") or a receive future as its first argument, but given "${StringifyType(handlerType)}"`)
             }
         }
     }
@@ -161,9 +213,9 @@ export class Scope {
                             params: [{ name: "path", type: DTypes.resolve("String") }],
                             isPseudomethod: true
                         },
-                        "remove": {
-                            name: "remove",
-                            cname: "Daisy::builtin::file::remove",
+                        [cppName("delete")]: {
+                            name: "delete",
+                            cname: "Daisy::builtin::file::fileDelete",
                             returnType: DTypes.resolve("Bool"),
                             params: [{ name: "path", type: DTypes.resolve("String") }],
                             isPseudomethod: true
@@ -399,7 +451,7 @@ export class Scope {
                         "print": {
                             name: "print",
                             cname: "Daisy::builtin::io::print",
-                            params: [{ name: "value", type: { kind: "any" } }],
+                            params: [{ name: "value", type: TEXT }],
                             returnType: DTypes.resolve("None"),
                             minParams: 0,
                             variadic: true,
@@ -408,7 +460,7 @@ export class Scope {
                         "prompt": {
                             name: "prompt",
                             cname: "Daisy::builtin::io::prompt",
-                            params: [{ name: "value", type: { kind: "any" } }],
+                            params: [{ name: "value", type: TEXT }],
                             returnType: DTypes.resolve("String"),
                             minParams: 0,
                             variadic: true,
@@ -421,16 +473,27 @@ export class Scope {
         functions: {
             print: { kind: "function", type: BUILTIN_FUNCTIONS.print },
             sleep_ms: { kind: "function", type: BUILTIN_FUNCTIONS.sleep_ms },
+            waitUntil: { kind: "function", type: BUILTIN_FUNCTIONS.waitUntil },
             toInteger: { kind: "function", type: BUILTIN_FUNCTIONS.toInteger },
             toFloat: { kind: "function", type: BUILTIN_FUNCTIONS.toFloat },
-            timeout_ms: { kind: "function", type: BUILTIN_FUNCTIONS.timeout_ms },
+            timeout: { kind: "function", type: BUILTIN_FUNCTIONS.timeout },
             complex: { kind: "function", type: BUILTIN_FUNCTIONS.complex },
+            Timer: { kind: "function", type: BUILTIN_FUNCTIONS.Timer },
+            copy: { kind: "function", type: BUILTIN_FUNCTIONS.copy },
         }
     };
     private stack: ScopeEntry[] = [];
 
     constructor() {
         this.globals.functions['toString'] = { kind: "function", type: BUILTIN_FUNCTIONS.intToString };
+    }
+
+    // a new scope holding a copy of the globals declared so far
+    snapshot(): Scope {
+        const copy = new Scope();
+        const { variables, functions, cnames } = this.globals;
+        copy.globals = { type: ScopeType.Global, variables: { ...variables }, functions: { ...functions }, cnames: new Map(cnames) };
+        return copy;
     }
 
     enter(type: ScopeType, info?: ScopeInfo): void {
@@ -460,6 +523,7 @@ export class Scope {
     }
 
     function_mark(name: string, func: DTypes.Function, scopeit: boolean = false) {
+        checkNotThread(name);
         const variables = this.stack.at(-1) ?? this.globals;
         variables.functions[name] = { kind: "function", type: func };
 
@@ -469,12 +533,6 @@ export class Scope {
                 this.variable_mark(param);
                 // wrapped is already encoded in param.type - no separate markShared needed
             });
-
-            this.function_mark("send", BUILTIN_FUNCTIONS.send);
-            this.function_mark("receive", BUILTIN_FUNCTIONS.receive);
-            this.function_mark("canReceive", BUILTIN_FUNCTIONS.canReceive);
-            this.function_mark("pending", BUILTIN_FUNCTIONS.pending);
-
         }
     }
 
@@ -494,6 +552,8 @@ export class Scope {
             return globalFunc.type;
         }
 
+        // `send(...)` is short for `thread.parent.send(...)`, unless the user has a function of that name
+        if (Object.hasOwn(PARENT_METHODS, name)) return { ...PARENT_METHODS[name], name };
         throw new DSError(`Function '${name}' not found`);
     }
 
@@ -508,21 +568,42 @@ export class Scope {
         return this.globals.functions[name];
     }
 
-    function_getName(func: DTypes.Function): string {
-        return func.cname ?? func.name;
+    // cname: the C++ name of a declared variable, see Walker.uniqueName
+    variable_mark(info: DTypes.TypedValue, global: boolean = false, cname?: string): void {
+        checkNotThread(info.name);
+        const scope = global ? this.globals : this.stack.at(-1) ?? this.globals;
+        scope.variables[info.name] = info.type;  // @todo prototype pollution
+        if (cname) (scope.cnames ??= new Map()).set(info.name, cname);
     }
 
-    variable_mark(info: DTypes.TypedValue, global: boolean = false): void {
-        if (global) {
-            this.globals.variables[info.name] = info.type;  // @todo prototype pollution
-        }
-        else {
-            const scope = this.stack.at(-1) ?? this.globals;
-            scope.variables[info.name] = info.type;
-        }
+    // `this.x`: the enclosing class's own field, a local or parameter named x does not hide it
+    private selfScope(name: string): ScopeEntry {
+        const cls = this.findParentScope(ScopeType.Class);
+        if (!cls) throw new DSError(`'this' can only be used inside a class`);
+        if (!(name in cls.variables)) throw new DSError(`Class has no field '${name}'`);
+        return cls;
     }
 
-    variable_find(name: string): DTypes.Type {
+    // `this.m()`: a method of the enclosing class
+    method_self(name: string): void {
+        const cls = this.findParentScope(ScopeType.Class);
+        if (!cls) throw new DSError(`'this' can only be used inside a class`);
+        if (!(name in cls.functions)) throw new DSError(`Class has no method '${name}'`);
+    }
+
+    variable_cname(name: string, self = false): string {
+        if (self) return `this->${this.selfScope(name).cnames?.get(name) ?? name}`;
+        const scope = [...this.stack].reverse().find(entry => name in entry.variables) ?? this.globals;
+        return scope.cnames?.get(name) ?? name;
+    }
+
+    // declared by this file's top level code (builtins and imports are not)
+    variable_declaredGlobal(name: string): boolean {
+        return this.globals.cnames?.has(name) ?? false;
+    }
+
+    variable_find(name: string, self = false): DTypes.Type {
+        if (self) return this.selfScope(name).variables[name];
         for (let i = 1; i <= this.stack.length; i++) {
             let level = this.stack.at(-i)!.variables;
             if (name in level) {
@@ -535,24 +616,38 @@ export class Scope {
             return globalVar;
         }
 
+        if (name === "thread") throw new DSError(THREAD_USAGE);
+        if (Object.hasOwn(PARENT_METHODS, name)) throw new DSError(`'${name}' cannot be used as a value, only called`);
         throw new DSError(`Variable '${name}' not found`);
+    }
+
+    variable_exists(name: string): boolean {
+        return this.stack.some(entry => name in entry.variables) || name in this.globals.variables;
+    }
+
+    variable_isField(name: string, self = false): boolean {
+        if (self) return true;
+        for (let i = 1; i <= this.stack.length; i++) {
+            const entry = this.stack.at(-i)!;
+            if (name in entry.variables) return entry.type === ScopeType.Class;
+        }
+        return false;
+    }
+
+    // true if `name` is a local or parameter from outside a lambda that captures by copy
+    variable_isCopied(name: string): boolean {
+        let crossed = false;
+        for (let i = 1; i <= this.stack.length; i++) {
+            const entry = this.stack.at(-i)!;
+            if (name in entry.variables) return crossed && entry.type !== ScopeType.Class;
+            if (entry.type === ScopeType.Lambda) crossed = true;
+        }
+        return false;
     }
 
     variable_exists_local(name: string): boolean {
         const scope = this.stack.at(-1) ?? this.globals;
         return name in scope.variables;
-    }
-
-    variable_isSharedAcrossThreads(name: string): boolean {
-        return this.variable_find(name).wrapType == 'shared';
-    }
-
-    variable_isSharedLocally(name: string): boolean {
-        return this.variable_find(name).wrapType == 'local';
-    }
-
-    variable_isGlobal(name: string): boolean {
-        return name in this.globals.variables;
     }
 
     variable_resolvesFromGlobal(name: string): boolean {
@@ -561,5 +656,4 @@ export class Scope {
         }
         return name in this.globals.variables;
     }
-
-};
+}

@@ -1,0 +1,12 @@
+// an override must keep the parent's signature
+class A:
+    def get -> Int:
+        return 1
+class B extends A:
+    def get -> String:
+        return "x"
+B()
+
+/*
+@@@FAILS@@@
+*/

@@ -1,0 +1,8 @@
+// a single quoted string may contain double quotes
+print('say "hi"')
+
+/*
+@@@EXPECTS@@@
+say "hi"
+@@@END@@@
+*/

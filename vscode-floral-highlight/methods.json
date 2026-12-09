@@ -1,0 +1,119 @@
+{
+  "Int": [
+    "toString() -> String",
+    "toFloat() -> Float",
+    "toByte() -> Byte"
+  ],
+  "Float": [
+    "toString() -> String",
+    "toInteger() -> Int",
+    "toByte() -> Byte"
+  ],
+  "Bool": [
+    "toString() -> String"
+  ],
+  "String": [
+    "split(String delim) -> List<String>",
+    "length() -> Int",
+    "slice(Int start, Int end?) -> String",
+    "indexOf(String find) -> Int",
+    "padStart(Int length, String fill?) -> String",
+    "padEnd(Int length, String fill?) -> String",
+    "at(Int i) -> String",
+    "toString() -> String",
+    "toInteger() -> Int",
+    "toFloat() -> Float"
+  ],
+  "List": [
+    "length() -> Int",
+    "join(String sep) -> String",
+    "map(fn) -> List",
+    "forEach(fn)",
+    "filter(fn) -> List",
+    "reduce(fn) -> value",
+    "sort(fn?)",
+    "push(item)",
+    "pop() -> T",
+    "next() -> Handler",
+    "pushFront(item)",
+    "popFront() -> T",
+    "tryPop() -> T?",
+    "tryPopFront() -> T?",
+    "delete(Int index)",
+    "resize(Int size)"
+  ],
+  "Handler": [
+    "send(String msg?)",
+    "receive() -> Future<String>",
+    "done() -> Bool",
+    "canReceive() -> Bool",
+    "pending() -> Int"
+  ],
+  "Signal": [
+    "wait() -> T",
+    "notify(T nv?)"
+  ],
+  "Timer": [
+    "start()",
+    "finish() -> Int"
+  ],
+  "Complex": [
+    "real() -> Float",
+    "imag() -> Float",
+    "abs() -> Float",
+    "arg() -> Float",
+    "norm() -> Float",
+    "conj() -> Complex"
+  ],
+  "exposes": {
+    "get": {
+      "on": [
+        "any"
+      ],
+      "read": true,
+      "signature": "() -> T",
+      "doc": "Returns a copy of the field."
+    },
+    "set": {
+      "on": [
+        "any"
+      ],
+      "read": false,
+      "signature": "(T value)",
+      "doc": "Replaces the field."
+    },
+    "update": {
+      "on": [
+        "any"
+      ],
+      "read": false,
+      "signature": "(Function<T, T> fn)",
+      "doc": "Replaces the field with `fn(old)`, in one step on a shared field."
+    },
+    "length": {
+      "on": [
+        "List",
+        "String"
+      ],
+      "read": true,
+      "signature": "() -> Int",
+      "doc": "The length of the list or string."
+    },
+    "push": {
+      "on": [
+        "List"
+      ],
+      "read": false,
+      "signature": "(Item item)",
+      "doc": "Adds an item at the end."
+    },
+    "pushFront": {
+      "on": [
+        "List"
+      ],
+      "read": false,
+      "signature": "(Item item)",
+      "doc": "Adds an item at the front."
+    }
+  }
+}

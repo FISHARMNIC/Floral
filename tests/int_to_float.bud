@@ -1,0 +1,69 @@
+// Integers widen to Float wherever a Float is declared
+type V = {Float x, List<Float> ys}
+
+def half(Float a) -> Float:
+    return a / 2
+
+def sum(const List<Float> l) -> Float:
+    return l[0] + l[1] / 2
+
+def one() -> Float:
+    return 1
+
+def pair() -> List<Float>:
+    return [1, 3]
+
+local class K:
+    let Float total = 0
+    let List<Float> seen = [1]
+    const Int n = 4
+    def add(Float v) -> Float:
+        total = total + v
+        seen.push(3)
+        return total / n
+
+let Float x = 0
+x = 3
+print(x / 2)
+let List<Float> l = [1, 2]
+l.push(5)
+l.pushFront(7)
+l[0] = 9
+print(l[0] / 2, l[3] / 2)
+print(half(3), await spawn half(5))
+print(sum([1, 3]), one() / 2, pair()[1] / 2)
+let v = V { x: 1, ys: [1, 2] }
+v.x = 3
+v.ys = [5, 7]
+print(v.x / 2, v.ys[0] / 2)
+shared Float s = 1
+print(s / 2)
+s = 3
+print(s / 2)
+let m = [1, 2.5]
+print(m[0] / 2)
+let List<List<Float>> g = [[1], [3]]
+print(g[1][0] / 2)
+let h = lambda(Float a) -> Float: a / 2
+let w = lambda(Int a) -> Float: a
+print(h(3), w(3) / 2)
+print(math.max(1, 2) / 4)
+let k = K()
+print(k.add(3))
+
+/*
+@@@EXPECTS@@@
+1.5
+4.5 2.5
+1.5 2.5
+2.5 0.5 1.5
+1.5 2.5
+0.5
+1.5
+0.5
+1.5
+1.5 1.5
+0.5
+0.75
+@@@END@@@
+*/

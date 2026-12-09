@@ -1,0 +1,96 @@
+// Memory: T? values crossing thread boundaries. A spawned function gets its own copy of every
+// optional it is passed, also of the lists and structs inside it, and a shared struct holding an
+// optional is only read and written under its lock. Run under AddressSanitizer by the suite.
+
+type Job = {String name, List<Int>? data}
+type Slot = {Int? value}
+
+// 1. a spawned function changes its copy, never the caller's
+def fill(List<Int>? xs, Int n) -> Int:
+    repeat(let i = 0, n):
+        xs!.push(i)
+    return xs!.length()
+
+let List<Int>? mine = [0]
+let h1 = spawn fill(mine, 1000)
+let h2 = spawn fill(mine, 2000)
+print("1 spawned lengths:", await h1, await h2, "mine:", mine!)
+
+// 2. the same optional passed twice to one spawn: each parameter gets its own copy, as with lists
+def twice(List<Int>? a, List<Int>? b) -> String:
+    a!.push(1)
+    return "${a!.length()} ${b!.length()}"
+
+let List<Int>? one = [0]
+print("2 same value twice:", await spawn twice(one, one), "caller:", one!)
+
+// 3. an empty optional crosses a thread and stays empty
+def describe(Int? n) -> String:
+    if (n?):
+        return "has ${n}"
+    return "empty"
+
+print("3 empty across thread:", await spawn describe(None), await spawn describe(5), await spawn describe())
+
+// 4. many threads each fill their own copy of one job, the job itself is untouched
+def work(Job job, Int id) -> Int:
+    repeat(let i = 0, 500):
+        job.data!.push(id)
+    return job.data!.length()
+
+let job = Job {name: "job", data: [1, 2, 3]}
+let List<Handler<Int>> handles = []
+repeat(let i = 0, 8):
+    handles.push(spawn work(job, i))
+let sum = 0
+repeat(let i = 0, 8):
+    sum += await handles[i]
+print("4 workers:", sum, "job:", job.data!)
+
+// 5. a shared struct holding an optional: threads swap it under the lock
+shared Slot slot = Slot {value: 0}
+def bump(Int times):
+    repeat(let i = 0, times):
+        slot.value = slot.value!  + 1
+let List<Handler<None>> bumpers = []
+repeat(let i = 0, 4):
+    bumpers.push(spawn bump(250))
+repeat(let i = 0, 4):
+    await bumpers[i]
+print("5 shared slot:", slot.value!)
+
+// 6. results come back as optionals and outlive the thread that made them
+def maybeList(Int n) -> List<Int>?:
+    if (n == 0):
+        return None
+    let List<Int> out = []
+    repeat(let i = 0, n):
+        out.push(i * i)
+    return out
+
+let List<Handler<List<Int>?>> makers = []
+repeat(let i = 0, 4):
+    makers.push(spawn maybeList(i))
+let List<List<Int>?> results = []
+repeat(let i = 0, 4):
+    results.push(await makers[i])
+print("6 results:", results)
+
+// 7. a lambda shares what it captured until it is spawned, as with lists: it sees the later push
+let List<Int>? captured = [1]
+let f = lam() -> Int: captured!.length()
+captured!.push(2)
+print("7 lambda:", await spawn f(), captured!)
+
+/*
+@@@WARNS@@@ parameter 'job' is a copy, so the caller will not see its changes
+@@@EXPECTS@@@
+1 spawned lengths: 1001 2001 mine: [0]
+2 same value twice: 2 1 caller: [0]
+3 empty across thread: empty has 5 empty
+4 workers: 4024 job: [1, 2, 3]
+5 shared slot: 1000
+6 results: [None, [0], [0, 1], [0, 1, 4]]
+7 lambda: 2 [1, 2]
+@@@END@@@
+*/

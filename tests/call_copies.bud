@@ -1,0 +1,60 @@
+// a normal call has the same side effects as a spawn: plain list and struct parameters are full copies
+type Box = {List<Int> xs}
+
+def nest(List<List<Int>> x):
+    x[0][0] = 9
+end
+
+def inbox(Box b):
+    b.xs[0] = 9
+end
+
+def untyped(x):
+    x[0][0] = 9
+end
+
+def read(const List<List<Int>> x) -> Int:
+    return x[0][0]
+end
+
+class Keeper:
+    def poke(List<List<Int>> x):
+        x[0][0] = 9
+    end
+end
+
+def run:
+    let List<List<Int>> a = [[0]]
+    let b = Box{xs: [0]}
+    nest(a)
+    inbox(b)
+    untyped(a)
+    Keeper().poke(a)
+    let f = lambda(List<List<Int>> x): read(x)
+    const pick = lambda(Box y): y.xs
+    let got = pick(b)
+    got[0] = 4
+    print(a, b.xs, read(a), f(a))
+    let List<Function<None, List<List<Int>>>> fs = [nest]
+    let g = fs[0]
+    g(a)
+    await spawn nest(a)
+    print(a)
+
+    // assignment still shares
+    let c = a
+    c[0][0] = 5
+    print(a)
+end
+
+run()
+
+/*
+@@@WARNS@@@ parameter 'x' is a copy, so the caller will not see its changes
+@@@WARNS@@@ parameter 'b' is a copy, so the caller will not see its changes
+@@@EXPECTS@@@
+[[0]] [0] 0 0
+[[0]]
+[[5]]
+@@@END@@@
+*/

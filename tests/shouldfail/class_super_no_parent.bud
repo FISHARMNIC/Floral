@@ -1,0 +1,9 @@
+// super.m() needs a parent class
+class A:
+    def f:
+        super.f()
+A().f()
+
+/*
+@@@FAILS@@@
+*/

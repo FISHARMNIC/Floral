@@ -1,0 +1,13 @@
+// a class holding a local object would carry it to other threads
+local class Dog:
+    let Int age = 0
+    def bark():
+        print(age)
+def f(Dog d):
+    d.bark()
+class Owner:
+    let Dog d = Dog()
+
+/*
+@@@FAILS@@@
+*/

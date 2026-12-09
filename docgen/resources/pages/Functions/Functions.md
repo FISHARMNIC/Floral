@@ -1,6 +1,6 @@
 # Functions
 
-Functions are declared with `def` or `function`. Parameters require explicit types. The return type follows `->` and defaults to `None` if omitted.
+Functions are declared with `def` or `function`. The return type follows `->` and defaults to `None` if omitted, except for functions with [untyped parameters](#untyped-parameters).
 
 ```
 def add(Int a, Int b) -> Int:
@@ -12,12 +12,82 @@ def greet(String name):
 
 ## Parameters
 
-Each parameter is written as `Type name`. Shared parameters use `$Type` or `shared Type`:
+A parameter is written as `Type name`, or just `name` (see below). Shared parameters use `shared Type`:
 
 ```
-// or increment($Int counter)
 def increment(shared Int counter):
     counter = counter + 1
+```
+
+Lists and structs are copied when they cross a call or `spawn`; class objects never are. In the editor, a parameter's declaration shows `copy` or `ref` in front of its type.
+
+A call and a `spawn` have the same effect on the caller. For a list or struct parameter:
+
+| Parameter | What the function gets | Copied |
+|---|---|---|
+| `List<T> x` | its own full copy, nested data included. Changes are not seen by the caller | yes |
+| `const List<T> x` | read-only access | no on a call, yes on `spawn` |
+| `shared List<T> x` | the caller's shared value, locked | no |
+| `unsafe List<T> x` | the caller's [unsafe](/Floral/Variables/Variables.html) data, no lock | no |
+
+Class objects are always references. A `const` parameter is not copied on a call, so if the same data is changed during the call (through a global, say) the function sees the change.
+
+Only `unsafe` data can be passed to an `unsafe` parameter. Such a parameter cannot be reassigned, change its items or fields instead, and a function that has one cannot be used as a value.
+
+A plain list or struct parameter gives a warning, because copying large data on every call is slow. If the function never changes it, mark it `const`. If it does, the caller will not see the change: use `shared` to change the caller's value, or take it as `const` and copy it with `copy()` when a copy is what you want:
+
+```
+def fill(shared List<Int> items):
+    items.push(1)
+
+def withBonus(const List<Int> scores) -> List<Int>:
+    let mine = copy(scores)
+    mine.push(100)
+    return mine
+```
+
+Builtin methods such as `forEach` hand their callback the list's own items.
+
+## Untyped parameters
+
+A function with a parameter that has no type is compiled once for each combination of argument types, and its body is checked for each of them. Typed and untyped parameters can be mixed:
+
+```
+def add(a, b):
+    return a + b
+
+add(1, 2)
+add("a", "b")
+add(1, "b")    // error: Operator '+' cannot be used with 'Integer' and 'String'
+```
+
+- Without `->` the return type is inferred, and all returns must agree. A recursive call needs `->`, or an earlier non-recursive `return`.
+- A shared argument stays shared inside the function. Const and unsafe arguments are copied, as for a plain typed parameter.
+- Such a function must be declared at the top level. It can be exported, called and spawned, but not used as a value: wrap it in a lambda with typed parameters.
+- Class methods do not support untyped parameters yet.
+- A body that is never called is not checked.
+
+## Named arguments
+
+Arguments can be passed by parameter name. Positional arguments come first, and every parameter without a default must be given. Function values, `print` and other variadic builtins, and `cppFunction` declarations only take positional arguments.
+
+```
+def box(Int width, Int height):
+    print(width, height)
+
+box(height = 2, width = 1)
+box(1, height = 2)
+```
+
+## Function types
+
+`Function<Return, Arg1, Arg2, ...>` is the type of a function value:
+
+```
+def total(String a, String b) -> Int:
+    return "${a}${b}".length()
+
+let Function<Int, String, String> f = total
 ```
 
 ## Return type

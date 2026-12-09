@@ -4,11 +4,14 @@
 
 | Type | Description | Example |
 |------|-------------|---------|
-| `Integer` / `Int` | 64-bit unsigned integer | `42` |
+| `Integer` / `Int` | 64-bit signed integer | `42` |
 | `Float` | 64-bit float | `3.14` |
 | `String` | UTF-8 string | `"hello"` |
-| `Boolean` | true or false | `true` |
+| `Bool` | true or false | `true` |
+| `Byte` | 8-bit unsigned integer, 0-255 (`uint8_t`) | `let Byte b = 65.toByte()` |
 | `None` | No value (return type only) | |
+
+`Float` values print with up to 17 significant digits: `3.5` prints as `3.5`, but `0.1` prints as `0.10000000000000001`.
 
 ## Generic types
 
@@ -16,11 +19,17 @@ Generic types take a type parameter in angle brackets.
 
 ### `List<T>`
 
-An ordered, resizable list of elements of type `T`.
+An ordered, resizable list of elements of type `T`. See [Lists](/Floral/Methods/Lists.html) for methods and `genlist`.
 
 ```
 let List<String> names = ["alice", "bob"]
 let nums = [1, 2, 3]    // inferred as List<Integer>
+```
+
+An empty list has no elements to infer from, so it needs a type:
+
+```
+let List<Int> a = []
 ```
 
 ### `Handler<T>`
@@ -34,6 +43,10 @@ def compute() -> Integer:
 let h = spawn compute()
 let result = await h    // result is Integer
 ```
+
+### `Future<String>`
+
+What `receive()` gives. `await` it to get the message, see [Threading](/Floral/Threading/Threading.html).
 
 ### `Signal<T>`
 
@@ -57,32 +70,79 @@ sig.notify("hello")
 
 ### `TimeoutResponse<T>`
 
-Returned by `timeout_ms`. Contains the result of a timed wait on a `Handler<T>`.
+Returned by `timeout`. Contains the result of a timed wait on a `Handler<T>` or a `Future<String>`.
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `fail` | `Boolean` | `true` if the thread did not finish in time |
+| `fail` | `Bool` | `true` if the thread did not finish, or no message arrived, in time |
 | `res` | `T` | The thread's return value - only valid when `fail` is `false` |
 
 ```
-let result = timeout_ms(500, spawn compute())
+let result = timeout(spawn compute(), 500)
 
-if result.fail:
+if(result.fail):
     print("timed out")
 else:
     print(result.res)
 ```
 
+### `T?` (optional)
+
+A value or nothing. `T?` and `Optional<T>` are the same type.
+
+```
+let Int? age = None
+age = 30                       // a T converts to T? wherever one is expected
+
+print(age?)                    // true if it holds a value
+print(age!)                    // the value, throws a catchable error if empty
+print(age.valueOr(0))          // the value, or the fallback
+```
+
+Inside `if(x?):` a local variable or parameter reads as its value, without `!`. That is not done for anything another thread could empty after the check: `shared` values, class fields, and globals read inside a function.
+
+`if (let n = x):` reads the optional once and names its value. The branch runs only if there was one, and `n` cannot be reassigned. It works after `elif` too, and on any expression:
+
+```
+if(let user = find(id)):
+    print(user.name)
+elif(let guest = lastGuest):
+    print("guest", guest.name)
+```
+
+`while (let n = x):` reads `x` again before every pass and stops once it is empty, which walks a chain without any `!`:
+
+```
+let walker = first.getNext()
+while(let node = walker):
+    print(node.getValue())
+    walker = node.getNext()
+```
+
+In the editor, `n` gets a `ref` hint when it names the same value as `x` (a class object, or a list in a plain local) and `copy` when `x` is shared, as for `let n = x`.
+
+A `shared T?` (a global, or a shared class field such as `shared Node? next`) takes its lock once for each `x?`, `x!`, `x.valueOr(d)` and assignment. `x!` gives a copy, so two of them can see different values, and `x!.push(1)` changes the value inside under the lock. Read a shared optional with `if (let n = x):`: `if(x?):` followed by `x!` warns, since another thread can empty it in between.
+
+```
+class Node:
+    shared Node? next
+
+    def nextValue() -> Int:
+        if(let n = next):      // one locked read
+            return n.value()
+        return -1
+```
+
 ## User-defined types (structs)
 
-See [Structs](/Floral/Types/Structs.html).
+Define a struct with `type Name = {...}`. See [Structs](/Floral/Types/Structs.html). To group data with methods, see [Classes](/Floral/Classes/Classes.html).
 
 ## Shared types
 
-Prefix any type with `$` or the word `shared` to make it a shared reference, safe to pass across threads.
+Prefix a type with the word `shared` to make it a shared reference, safe to pass across threads.
 
 ```
-def worker($Int n):
+def worker(shared Int n):
     n = n + 1
 
 def worker2(shared String msg):

@@ -1,0 +1,78 @@
+// thread.cancelled lets a timed out thread leave its loop and clean up, thread.children.pending() counts it until it stops
+shared ticks = 0
+shared cleaned = false
+shared release = false
+
+def nothing:
+    sleep_ms(1)
+end
+
+def worker -> Int:
+    while(!thread.cancelled):
+        ticks = ticks + 1
+        sleep_ms(1)
+    end
+    // cleanup: shared variables, print and spawn still work
+    print("cleanup", thread.cancelled, thread.children.pending())
+    spawn nothing()
+    cleaned = true
+    while(!release):
+        sleep_ms(1)
+    end
+    return 0
+end
+
+// waiting still unwinds a cancelled thread
+shared waited = false
+shared passed = false
+
+def waiter -> Int:
+    while(!thread.cancelled):
+        sleep_ms(1)
+    end
+    waited = true
+    waitUntil(release && !release)
+    passed = true
+    return 0
+end
+
+def gated:
+    waitUntil(release)
+end
+
+def parent -> Int:
+    // grandchildren are not counted by main
+    return thread.children.pending()
+end
+
+print(thread.cancelled, thread.children.pending())
+spawn gated()
+spawn gated()
+let mine = await spawn parent()
+print(mine, thread.children.pending())
+
+let t = timeout(spawn worker(), 50)
+waitUntil(cleaned)
+print(t.fail, thread.children.pending(), thread.cancelled)
+release = true
+await thread.children
+while(thread.children.pending() > 0):
+    sleep_ms(1)
+end
+
+release = false
+let w = timeout(spawn waiter(), 50)
+while(thread.children.pending() > 0):
+    sleep_ms(1)
+end
+print(w.fail, waited, passed)
+
+/*
+@@@EXPECTS@@@
+false 0
+0 2
+cleanup true 0
+true 3 false
+true true false
+@@@END@@@
+*/

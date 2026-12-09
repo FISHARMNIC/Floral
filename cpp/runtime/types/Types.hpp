@@ -12,9 +12,6 @@
 
 #define DAISY_TCANCEL "__DTHREAD_CANCELLED__"
 
-// @todo
-// #define checkAlive_mac if(Daisy::Threads::activeSlaveChannel.channel && Daisy::Threads::activeSlaveChannel.channel->killchild->load()) {throw _CancelledException();}
-
 namespace Daisy {
 
     namespace Threads {
@@ -37,5 +34,3 @@ template <typename T> using List = std::vector<T>;
 
 
 } // namespace Daisy
-
-// #define DAISY_NEWVAR() // @todo

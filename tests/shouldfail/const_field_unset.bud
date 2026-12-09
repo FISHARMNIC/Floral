@@ -1,0 +1,9 @@
+// a const field without a value has to be set by the constructor
+class A:
+    const Int n
+    def f():
+        print(n)
+
+/*
+@@@FAILS@@@
+*/

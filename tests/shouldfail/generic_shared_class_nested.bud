@@ -1,0 +1,11 @@
+// @@@FAILS@@@
+class Thing:
+    let x = 1
+
+class Box<T>:
+    shared T item
+
+class Outer<U>:
+    let List<Box<U>> boxes = []
+
+let o = Outer<Thing>()

@@ -1,0 +1,70 @@
+/*
+This example showcases a couple of useful things:
+    * Optionals
+        * Work similar to swift and dart with x? and x!
+        * Shared optionals require a copy to access (and are still being fully worked out)
+    * Property exposition 
+        * All properties are private, and must be given getters and setters
+        * Exposition allows Floral to write these methods for you
+        * You can also expose other properties, like .map on a list for example
+    * Shared locking
+        * Shared read then writes can cause issues if you arent updating it in one line
+        * locking it solves this issue
+
+*/
+
+
+class LinkedNode<T>:
+    shared LinkedNode<T>? next exposes(get: getNext)
+    shared T value             exposes(get: getValue, set: setValue)
+
+    def constructor(T myValue, LinkedNode<T>? myNext):
+        value = myValue
+        next = myNext 
+
+    def insertNext(T nextValue):
+        next = LinkedNode<T>(nextValue, next)
+
+    def removeNext():
+        // single line mode, which Floral locks for you
+        next = next!.getNext() if next? else None
+
+        // Option 2: Lock it yourself with a block
+        /*
+        lock(next):
+            if(let myNext = next):
+                next = myNext.getNext()
+        */
+
+    
+class Linked<T>:
+    let LinkedNode<T>? head
+
+    def constructor(LinkedNode<T>? headNode):
+        head = headNode
+
+    def toString() -> String:
+        if(let first = head):
+            let s = "[${first.getValue()}"
+            let walker = first.getNext()
+            while(let node = walker):
+                s += ", ${node.getValue()}"
+                walker = node.getNext()
+            return s + "]"
+        return "[]"
+        
+let fourth = LinkedNode<Int>(4)
+let second = LinkedNode<Int>(2, fourth)
+let first  = LinkedNode<Int>(1, second)
+
+let list = Linked<Int>(first)
+
+print(list)
+
+second.insertNext(3)
+
+print(list)
+
+fourth.setValue(3)
+
+print(list)

@@ -1,0 +1,15 @@
+// threads that are never awaited must not crash the program at exit
+def leaf:
+    sleep_ms(1)
+def w:
+    repeat(let i = 0, 200):
+        spawn leaf()
+repeat(let j = 0, 20):
+    spawn w()
+print("main done")
+
+/*
+@@@EXPECTS@@@
+main done
+@@@END@@@
+*/

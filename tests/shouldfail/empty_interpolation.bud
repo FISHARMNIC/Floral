@@ -1,0 +1,6 @@
+// an empty ${} in a string says so, instead of a parser error about expected tokens
+print("a ${} b")
+
+/*
+@@@FAILS@@@
+*/

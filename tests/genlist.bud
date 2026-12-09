@@ -1,0 +1,9 @@
+// genlist<T>(n) makes a list of n zero values
+let l = genlist<Int>(3)
+print(l)
+
+/*
+@@@EXPECTS@@@
+[0, 0, 0]
+@@@END@@@
+*/

@@ -1,0 +1,16 @@
+// the !, && and || operators
+print(!false)
+print(true && false)
+print(true || false)
+print(false || (1 < 2 && 2 < 1))
+print(!(true && false) && true)
+
+/*
+@@@EXPECTS@@@
+true
+false
+true
+false
+true
+@@@END@@@
+*/

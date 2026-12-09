@@ -1,0 +1,8 @@
+// @@@FAILS@@@
+class Thing:
+    let x = 1
+
+class Box<T>:
+    shared T item
+
+let b = Box<Thing>()

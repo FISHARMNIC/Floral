@@ -1,0 +1,19 @@
+// break inside the inner loop only leaves the inner loop
+repeat(let i = 0, 3):
+    repeat(let j = 0, 5):
+        if(j == 2):
+            break
+        print(i, j)
+print("end")
+
+/*
+@@@EXPECTS@@@
+0 0
+0 1
+1 0
+1 1
+2 0
+2 1
+end
+@@@END@@@
+*/

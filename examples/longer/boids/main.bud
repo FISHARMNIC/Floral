@@ -1,0 +1,239 @@
+/*
+Boids (flocking) in Floral!
+
+Requires SDL2 (sdl2-config on PATH). run.bconfig runs it with -O3
+
+Controls:
+    Hold left click  = attract the flock
+    Hold right click = scare the flock
+    S / A / C        = toggle separation / alignment / cohesion
+    Space            = pause
+    R                = scatter
+    Esc              = quit
+*/
+
+import <sdl> as sdl
+
+const num_boids = 4000
+const num_workers = 8
+
+const width = 1280
+const height = 720
+
+// a boid sees this far, which is also the size of a grid cell
+const view = 40
+const crowded = 10
+const cols = width / view
+const rows = height / view
+
+// shortcut: speeds are per frame, so a 120 Hz display runs twice as fast as a 60 Hz one. Add a time step if that matters
+const min_speed = 2.0
+const max_speed = 4.0
+const margin = 60
+const turn = 0.3
+const mouse_range = 200.0
+
+// settings: only the main thread writes them, and only while the workers are waiting
+shared separation = 0.05
+shared alignment = 0.05
+shared cohesion = 0.003
+shared mouse_x = 0.0
+shared mouse_y = 0.0
+shared mouse_pull = 0.0
+
+type Flock = {List<Float> x, List<Float> y, List<Float> vx, List<Float> vy}
+
+// the boids in cell c are ids[start[c]] up to ids[start[c + 1]]
+type Grid = {List<Int> start, List<Int> ids}
+
+def new_flock -> Flock:
+    return Flock{x: genlist<Float>(num_boids), y: genlist<Float>(num_boids), vx: genlist<Float>(num_boids), vy: genlist<Float>(num_boids)}
+
+/*
+Who touches what, instead of locks:
+    during a step  = everyone reads the old flock and the grid, a worker writes only its own boids in the new flock
+    between steps  = the workers wait in receive(), so the main thread has everything, settings included
+*/
+unsafe flocks = [new_flock(), new_flock()] // the current one and the one being written
+unsafe grid = Grid{start: genlist<Int>(cols * rows + 1), ids: genlist<Int>(num_boids)}
+
+def scatter(unsafe Flock f):
+    repeat(let i = 0, num_boids):
+        const angle = math.random() * 2.0 * math.pi()
+        f.x[i] = math.random() * width
+        f.y[i] = math.random() * height
+        f.vx[i] = math.cos(angle) * min_speed
+        f.vy[i] = math.sin(angle) * min_speed
+
+def clamp(Int v, Int high) -> Int:
+    return math.minInt(math.maxInt(v, 0), high)
+
+def column(Float x) -> Int:
+    return clamp((x / view).toInteger(), cols - 1)
+
+def row(Float y) -> Int:
+    return clamp((y / view).toInteger(), rows - 1)
+
+// counting sort of the boids by cell
+def build_grid(unsafe Flock f, unsafe Grid g):
+    repeat(let c = 0, cols * rows + 1):
+        g.start[c] = 0
+    repeat(let i = 0, num_boids):
+        const c = row(f.y[i]) * cols + column(f.x[i])
+        g.start[c] = g.start[c] + 1
+    // running total: start[c] is now where cell c ends
+    repeat(let c = 1, cols * rows + 1):
+        g.start[c] = g.start[c] + g.start[c - 1]
+    // filling each cell backwards leaves start[c] where it begins
+    repeat(let i = 0, num_boids):
+        const c = row(f.y[i]) * cols + column(f.x[i])
+        g.start[c] = g.start[c] - 1
+        g.ids[g.start[c]] = i
+
+// move boids [from, to): read `prev`, write `next`
+def step(unsafe Flock prev, unsafe Flock next, unsafe Grid g, Int from, Int to):
+    repeat(let i = from, to):
+        let x = prev.x[i]
+        let y = prev.y[i]
+        let vx = prev.vx[i]
+        let vy = prev.vy[i]
+
+        let seen = 0
+        let sum_x = 0.0
+        let sum_y = 0.0
+        let sum_vx = 0.0
+        let sum_vy = 0.0
+        let away_x = 0.0
+        let away_y = 0.0
+
+        const col = column(x)
+        const line = row(y)
+        repeat(let r = clamp(line - 1, rows - 1), clamp(line + 1, rows - 1) + 1):
+            // cells next to each other in a row are next to each other in ids
+            const first = g.start[r * cols + clamp(col - 1, cols - 1)]
+            const last = g.start[r * cols + clamp(col + 1, cols - 1) + 1]
+            repeat(let k = first, last):
+                const j = g.ids[k]
+                const dx = prev.x[j] - x
+                const dy = prev.y[j] - y
+                const d = dx * dx + dy * dy
+                if(j != i && d < view * view):
+                    seen = seen + 1
+                    sum_x = sum_x + dx
+                    sum_y = sum_y + dy
+                    sum_vx = sum_vx + prev.vx[j]
+                    sum_vy = sum_vy + prev.vy[j]
+                    if(d < crowded * crowded):
+                        away_x = away_x - dx
+                        away_y = away_y - dy
+
+        if(seen > 0):
+            vx = vx + away_x * separation + (sum_vx / seen - vx) * alignment + sum_x / seen * cohesion
+            vy = vy + away_y * separation + (sum_vy / seen - vy) * alignment + sum_y / seen * cohesion
+
+        const mx = mouse_x - x
+        const my = mouse_y - y
+        const far = math.sqrt(mx * mx + my * my)
+        if(far > 1.0 && far < mouse_range):
+            vx = vx + mx / far * mouse_pull
+            vy = vy + my / far * mouse_pull
+
+        if(x < margin):
+            vx = vx + turn
+        if(x > width - margin):
+            vx = vx - turn
+        if(y < margin):
+            vy = vy + turn
+        if(y > height - margin):
+            vy = vy - turn
+
+        const speed = math.sqrt(vx * vx + vy * vy)
+        if(speed > max_speed):
+            vx = vx / speed * max_speed
+            vy = vy / speed * max_speed
+        elif(speed < min_speed && speed > 0.0):
+            vx = vx / speed * min_speed
+            vy = vy / speed * min_speed
+
+        next.x[i] = x + vx
+        next.y[i] = y + vy
+        next.vx[i] = vx
+        next.vy[i] = vy
+
+// lives as long as the program. Each message is the index of the current flock, and asks for one step
+def worker(unsafe List<Flock> flocks, unsafe Grid g, Int from, Int to):
+    while(true):
+        const order = await receive()
+        if(order == "quit"):
+            break
+        const current = order.toInteger()
+        step(flocks[current], flocks[1 - current], g, from, to)
+        send("done")
+
+// draw each boid as a short tail, colored by where it is heading
+def draw(unsafe Flock f):
+    sdl.clear(sdl.Color{red: 12, green: 14, blue: 24})
+    repeat(let i = 0, num_boids):
+        const x = f.x[i]
+        const y = f.y[i]
+        const vx = f.vx[i]
+        const vy = f.vy[i]
+        const color = sdl.Color{red: (160.0 + vx * 23.0).toByte(), green: (160.0 + vy * 23.0).toByte(), blue: (230).toByte()}
+        sdl.line(x, y, x - vx * 2.5, y - vy * 2.5, color)
+    sdl.present()
+
+// main
+scatter(flocks[0])
+sdl.window("Floral Boids", width, height, 0, 0, true)
+
+let List<Handler<None>> workers = []
+repeat(let w = 0, num_workers):
+    workers.push(spawn worker(flocks, grid, num_boids * w / num_workers, num_boids * (w + 1) / num_workers))
+
+let running = true
+let paused = false
+let current = 0 // which of the two flocks is up to date
+
+while(running):
+    while(sdl.pollEvent()):
+        if(sdl.eventIs(sdl.SDL_QUIT)):
+            running = false
+        elif(sdl.eventIs(sdl.SDL_KEYDOWN)):
+            if(sdl.keyIs(sdl.SDLK_ESCAPE)):
+                running = false
+            elif(sdl.keyIs(sdl.SDLK_SPACE)):
+                paused = !paused
+            elif(sdl.keyIs(sdl.SDLK_s)):
+                separation = 0.05 - separation
+                print("separation:", separation > 0.0)
+            elif(sdl.keyIs(sdl.SDLK_a)):
+                alignment = 0.05 - alignment
+                print("alignment:", alignment > 0.0)
+            elif(sdl.keyIs(sdl.SDLK_c)):
+                cohesion = 0.003 - cohesion
+                print("cohesion:", cohesion > 0.0)
+            elif(sdl.keyIs(sdl.SDLK_r)):
+                scatter(flocks[current])
+
+    mouse_x = sdl.mouseX()
+    mouse_y = sdl.mouseY()
+    mouse_pull = 0.0
+    if(sdl.mouseDown(sdl.SDL_BUTTON_LEFT)):
+        mouse_pull = 0.4
+    elif(sdl.mouseDown(sdl.SDL_BUTTON_RIGHT)):
+        mouse_pull = -1.2
+
+    if(!paused):
+        build_grid(flocks[current], grid)
+        repeat(let w = 0, num_workers):
+            workers[w].send(current.toString())
+        repeat(let w = 0, num_workers):
+            await workers[w].receive()
+        current = 1 - current
+
+    draw(flocks[current])
+
+repeat(let w = 0, num_workers):
+    workers[w].send("quit")
+await workers
+sdl.stop()

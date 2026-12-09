@@ -1,0 +1,16 @@
+// a lambda using a local object cannot be passed to another thread
+local class Dog:
+    let Int age = 0
+    def bark():
+        print(age)
+def f(Dog d):
+    d.bark()
+let d = Dog()
+let h = lambda() -> None: d.bark()
+def g(Function<None> x):
+    x()
+await spawn g(h)
+
+/*
+@@@FAILS@@@
+*/

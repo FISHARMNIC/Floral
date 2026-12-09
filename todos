@@ -1,88 +1,99 @@
 FIX
-* add cppFunction(returnType, Name, argType, argType, argType)
-* restricteds should be atomics maybe
-* add continue keyword
-* !! add a waitUntil(condition) -> auto cv's
-* double printing should std::setprecision(std::numeric_limits<double>::max_digits10) 
-* !! Do shared reads really need to mutexed on read???
-    -> think yes, data race
-    -> maybe type "restructed" will be like this? Probably no still
-* exporting a function called "X" then also declaring it locally "X" -> import has no name abstraction = override = BAD
-* !! allow new restricted marking var like:
-    restricted bob = 10
-    -> allows only scope who declared it to modify it
-* warnins show line number
-* !! export variable isnt imported correctly - always has libname. before still
-* allow export of variable identifier, just exports vairable. e.g. let bob = 100; export bob
-* !! passing shared struct to parameter type const struct = cpp error
-* highlighter, everything starting with cap is red
-* update docs with Byte, why const/shared is recommended for arugment passing, modulo, repeat statement (once cleaned up)
-* cleanup repeat expression to: repeat(let i = 0, count)
-* add const declration to methods so only certain methods can be called on consts. i.e. .push on a const list should throw fail
-* add test @@@FAILS@@@ to test cases that should fail
+* write a whole dart-style gui system with widget trees and v/h-stack/spacer() style 
+* `unsafe List<Byte> px = [1, 2, 3]` fails in the C++ build: the literal stays List<Int> (`_Local<vector<long long>>` cannot bind to `_Local<vector<unsigned char>>`, Spawn.hpp:215). `genlist<Byte>(3)` works. Found writing lib/sdl checks
+* an empty `[]` in a struct literal is not typed from the field: `State{keys: []}` with `List<Int> keys` fails with "An empty list needs a type". `genlist<Int>(0)` works. Found writing lib/gui
+* maybe "import <sdl> as sdl" should be "import lib "sdl" as sdl"
+* audit the safety of auto templated (untyped) function parameters: how each instance gets its parameter types
+    -> especially whether they should be shared or not (shared argument stays shared? copied? races across spawn/call), also const, unsafe and restricted
+* ThreadSanitizer finds nothing, even a deliberate race: two spawned `bump()` adding to a plain global Int, built with `--cflags "-fsanitize=thread -O1"`. The tsan runtime is linked. Find out why (runtime locks creating happens-before? spawn order?) before trusting it on the runtime
+* audit the generated C++ (`--generate`) of several tests for excess work, like `x!` building a String for its error message on every read (fixed 2026-12-07)
+    -> look for: needless deepCopy / LocalList wraps, String temporaries, repeated checkAlive() and activeSlaveChannel stores, shared_ptr copies, get() copies of shared values in loops
+    -> candidates: examples/linked.bud, tests/optional.bud, tests/class_generic.bud, tests/shared_lockfree.bud, longer/mandlebrot
+* still thinking: should class objects be copied like lists and structs (values), with a keyword to pass a reference?
+    -> confusing today: in `def constructor(Linked<T>? g1, const List<Int> g2)` g1 is a reference with no keyword, g2 needs const to avoid a copy
+    -> kept as is for now (classes are objects, never copied), parameter declarations show copy/ref hints. Undecided, keep thinking about it
+* `copy(x)` on a T? holding a class object compiles but gives the same object (deepCopy keeps objects), so it looks like a copy but is a ref. Make it an error like `copy(object)` (shouldfail/copy_object.bud)? Undecided
+* const doesnt protect objects: `const c = rio.places()` then `c.push("K")` compiles and changes it
+    -> options: reject field-changing methods on const objects, or reject const objects (like shared). Second is simpler
+* multi-step class methods arent atomic, even with shared fields (`if(items.length() == 0): items.push(s)` from two threads pushes twice)
+    -> lock(x): covers steps on one field, and the compiler now warns on these; still no way to lock a whole method or several fields at once
+* the read-then-write warning (checkedStep in walker.ts) doesn't follow values through function calls or across loop iterations, so it can miss some races
+    -> e.g. a helper that returns a shared field's value, or a local read at the end of one loop pass and written back in the next
+* plain fields changed by a method race across threads, only a warning
+* returning a shared field as `-> shared` lets callers skip checks in the class's own methods (`r.all().push(...)`)
+* returning a plain field as `-> shared` silently gives a new shared copy, not the field (warn?)
+* `shared e = <shared value>` errors with "remove the 'shared' qualifier", but doing that gives a snapshot, not an alias
+    -> allow it as an alias, or suggest `shared List<String> e = ...`
+* error for mutating a const method result shows generated C++ (`rio->get(Daisy::Threads::activeSlaveChannel)`)
+* Struct types arent highlighted in extension
+* putting a shared list inside another list silently copies it (`shared b = [1]`, `let c = [b]`, c never sees changes to b)
+    -> for now: lean towards a warning. Alternatives: error, or allow shared items. Struct fields and push likely the same, untested
+* still shared across threads uncopied: globals in lambdas, functions in shared containers, cppFunction and cppType spawn args
+* switch cpp backend to lock-free based system i.e. lock free queues and stuff maybe using CAS or best system
+* add a condition variable timeout, like kill if variable ever goes true
 
-* add a genlist<type>(size)
-* all shared reads should be mutexed inline, i.e:
-    lock x;
-    bob = x;
-    unlock x;
-    * this is to prevent read then modify on next line race conditions
-* add an await_mine()
-    -> needs to also store all created handles locally
-
-* make sure program exit doesnt throw if tries to await timeout on join_all
-
-* type aliasing. type keyword becomes struct. add using keyword or alias 
 * maybe handler shouldnt be innately shared? force user to write shared handler = spawn ...
-* send, receive, etc should not be pseudo globals in functions, the should be like parent:send, parent:receive
-    * maybe improve names for builtins for threads msgPending instead of just pending instead
-    * pending sounds like its talking about the thread itself
-* shared variables are hoisted WHICH IS OK, but that means naming conflicts
-    * in scope, variables need to have cname also
-* block comment indentation aghghhhhhhh, try below
-* get rid of colon syntax for property accesss
-* should be file.delete not remove
-* improve templating to allow templated typedefs. type Bob<T,Q> = {List<T> a, List<Q> b}
-* allow printing struct
-* get rid of $ for shared
 * !! Add handler.onFinish(function<handler type>), should execute before the await finishes or after?
-* make sure explicit List<List<String>> works
 * make sure a thread calling another method normally, that method can still call send and receive()
     -> By implementation, this wont work due to fakeChannel. Maybe should stay like this?
-* import types are declared globally -> add a types list to classes for namespaced types
-    -> requires decent changes in parser and lexer
-BUG paste this:
-/*
- * To instead run on the active thread (like a normal function), just call it
- * send() and receive() will be noops
-let res = calculator("Mila", ["40",  "50", "105"], household)
-print("Mila:", res)
-*/
-
-BUG
-let rio = "is: " + "fat"
-print(rio)
-
+TOOLING (CLI and extension):
+* #line directives in the generated C++: clang errors that slip through point at .bud lines, and lldb/CodeLLDB can set breakpoints and step in .bud files
+* quick fixes (code actions) for the compiler's own advice: mark it const, `!x?`, `Handler<T>` type arguments
+* `bud --trace`: the runtime records spawn/await/send/receive/lock waits/timeouts with times, prints a per-thread timeline, writes a Perfetto (Chrome trace) JSON. Extension: Run with Trace opens it in a panel
+* show what each thread is stuck on: on Ctrl-C of a hung program print every thread's wait and its .bud line (`thread 3 waiting in receive() at message_drain.bud:9`)
+* extension: semantic highlighting for shared / unsafe / const values everywhere they are used (needs `--check` to report every use of a variable; also what rename/find references need)
+* precompile the runtime headers once (the build cache already skips clang when nothing changed)
+* `bud fmt` and format on save, rename symbol, find references
+* spawn tree: which function spawns or calls which, as a tree (main -> spawn watchdog_run -> spawn work). Shown in a VS Code side view (a tree view in the explorer or its own panel), clicking a node jumps to the spawn or call. Static from the source, the compiler can report the edges in `--check`; a live version could come from `--trace`
+* `bud new` (project scaffold), `bud test` and `bud bench` as commands
+* `--watch` only watches the source's folder: also watch imports from other folders
 
 FEATURES:
-* maybe allow for cppType("SDL_Event")?
-* not sure how safe capturing everything by reference in a lambda is. Shareds? Locals? etc
+* add generators for example useful for walking linked list example and toString calls that
+* Why is this okay again??? make sure its being promoted correctly:
+    class Dog:
+    let Int age
+    let String name
+    let List<String> favPlaces
+
+    def constructor(String myName, Int myAge):
+        name = myName
+        age = myAge
+        favPlaces.push("Bathroom")
+    
+    def getPlaces() -> shared List<String>:   <---- notice promotion to shared
+        return favPlaces
+
+    let rio = Dog("Rio", 123)
+
+    print(rio.getPlaces())
+
+    I think it is, but maybe their should be some kind of warning about an autopromotion and should call share()? Or maybe not
+
+* classes should auto impletmet their print defiintion and should be overrwriteable
+* is there a "this" object in classes? in case parameter names are same as properties
+* Named parameters (python style?: bob(.count = 10) or dart/TS style?: bob({count: 10}))
+* double buffer + lockstep worker library (both new demos repeat it). Lean: write it in Floral first, bake in only if the compiler should check the rule
+    -> likely blocked today: functions with unsafe params cannot be stored as values, no -> unsafe returns, no unsafe on generic T
+* stdlib naming is mixed: some names use underscores (`sleep_ms`) and some camelCase (`randomInt`, `listDir`, `valueOr`). Pick one and rename. Units too: `timeout` takes milliseconds but isn't `timeout_ms`, so either rename it `timeout_ms` or make `sleep_ms` just `sleep`
+* leaving out a field in a struct literal (`Job {name: "x"}` without `timeout_ms`) should be an error, unless the field is optional (`T?`)
+* no way to write a literal `${` in a string (`\${` still interpolates)
+* `list.parallelMap(fn)`: spawns `fn(item)` for each item, awaits them all, returns the results in list order (`let res = jobs.parallelMap(watchdog_run)` instead of map + spawn + await). Takes a function name, like `map(toInteger)`; the lambda form stays for extra arguments
+* awaiting `handle.receive()` after the thread finished with nothing left to read waits forever: the `while(!child.done() || child.pending())` loop hangs if the child sleeps after its last send (tests/message_drain.bud). Should fail or return like `__DT_NO_SPAWN`
+* message queues only carry String (boids sends the flock index through toString/toInteger)
+    -> not thought through yet, maybe something along the lines of templates
 * add some method to shorten:
 
-    repeat(i, num_workers):
+    repeat(let i = 0, num_workers):
         workers.push(spawn computer(worker_height * i, worker_height))
 
-    repeat(i, num_workers):
+    repeat(let i = 0, num_workers):
         await workers[i]
         print("Worker [${i}] done")
 
     * like workers.spawnAndAwait
 
-* auto backprop to resolve if int or float so you dont have to type 0.0 on creation 
-* make a raytracer
-* add a timer clas like timer.start() then timer.finish()
-* add "share(variable or seomthing)" to cast to shared (first check if its needed at all or it does implicitly)
-* add naming parameters
+* auto backprop to resolve if int or float so you dont have to type 0.0 on creation
 * add expression to call c++ with template strings (evals expression and calls template strings specially) callCPP("Daisy::util::print", v)
     -> wraps in call appropriately
 
@@ -91,14 +102,104 @@ FEATURES:
 
 * allow comma or semi-c to separate lines in lambda, then multi-lines requires a return statement
 * !! add export and import similar to ts (maybe use c++20 modules?)
-* function explicit type Function<RETURN, ARG1, ARG2,...> i.e. Function<Int, String, String>
-* add try-catch
-    -> needs to handle _CancelledException()
-* add .sort like in js
-* add a binary semaphores that can be used across threads to signal ready between threads, signal:wait(mySignal) and signal:send(mySignal)
+* add a binary semaphores that can be used across threads to signal ready between threads, signal.wait(mySignal) and signal.send(mySignal)
 * DONT use atomic type instead of sharedptr for primitives, but keep sharedptr in all other types for reference counting across threads
     -> wrapped with cancelled exception
-* !! classes
-* !! templates params when untyped
-* dont think parenthesis are passed to generated - things like binary ops should just wrap codegen in ()
 * semi colon insertion is lazy, worst case use clang tidy? or preproc that inserts semic into .bud and walker reads that and just adds semic in generator
+* value types: `value type Vec = {Float x, Float y, Float z}` copies on assignment like a C struct and compiles to a plain
+  C++ struct, not _Local<T> (a shared_ptr). Opt in, so `let b = a` keeps meaning a reference for ordinary structs.
+    Why: every struct value is a heap allocation today, so small math types (vectors) are malloc/free per operation;
+    examples/longer/water/cpu_only ray traces with ../shaders.bud and is very slow because of it (16 threads fight over malloc).
+    Also look at the per-call cost: Threads::call does checkAlive and sets activeSlaveChannel on every call.
+    Then use it in examples/longer/water/vec.bud and compare cpu_only before and after.
+* compile-time union parameter types, branched with C++ `if constexpr`, in functions and constructors
+    e.g. lib/widget/widget.bud Widget constructor: take a Widget or a List<Widget> as the first argument
+    -> the parameter must be declared with a union type, not left untyped:
+       `def constructor(const (Widget | List<Widget>)? newChild, const WidgetInfo? looks):`
+       `#if(newChild is Widget): ... else #if(newChild is List<Widget>): ... else #error("Bad type given")`
+    -> compiles to a template (one instance per member type actually passed, like untyped parameters in templates.bud),
+       not a std::variant: the union is checked at the call (an Int argument is a Bud error naming the allowed types)
+    -> each `#if(x is T)` becomes `if constexpr (std::same_as<C, std::shared_ptr<Widget>>)`, `#error` becomes `static_assert(false, ...)`,
+       so it costs nothing at runtime; with the union known, the compiler can also check every member has a branch
+    -> needs: class constructors may take union parameters (today class methods cannot take untyped/template ones: walker rejects them)
+    -> limit: C++ template methods cannot be virtual, and methods in an extends chain are virtual,
+       so only constructors and plain functions, not overridable methods
+    -> the branch body is type checked only in the instance it applies to (`newChild` is a Widget inside the first branch)
+    -> later, if virtual methods or fields need unions: the same syntax as a runtime std::variant with `is` narrowing
+* default parameter values: `def append(const Widget child, Bool noRender = false):`
+    e.g. lib/widget/widget.bud append, which today needs `Bool? noRender` and `noRender.valueOr(false)` in the body
+    -> a parameter with a default can be left out, like a trailing T? today (minParams in DTypes.ts); only trailing ones, or named arguments too
+    -> the default is a plain T, not T?, so the body reads it directly
+    -> decide: is the default evaluated at each call (Python evaluates once, a classic bug with lists) - each call is safer
+    -> `Bool? noRender = false` (optional with a default) is then the same as `Bool noRender = false`: error or warn
+    -> editor: show the default in signature help and hover
+* optional call on a T?: call a Function? (or a method on an object?) only if it has a value, so it fits in a lambda
+    e.g. lib/gui2/widget.bud render: `children.forEach(lambda(Widget child): func?.(child, newTree))` instead of a repeat loop with `if (let f = func):`
+    -> syntax ideas: `func?.(a)` / `func?(a)` (JS style), `obj?.method(a)`, or `func.call(a)`
+    -> result: a `R?` (None when func is empty), probably better than an "empty R" default: it works for every R and chains with valueOr (`f?.(x).valueOr(0)`)
+    -> for Function<None, ...> the result is just None, so it is usable as a statement
+    -> careful: `func?` already means "has a value" (Bool), so `func?(a)` may be ambiguous to parse, `?.` is clearer
+
+OPEN ISSUES FROM AUDIT
+* timeout() does not cancel the cancelled thread's own children, so one waiting on its parent hangs the exit - should cancel cascade?
+* Handler done() before spawn returns false - decide if this should be an error - Spawn.hpp
+* Handler held in a global and never awaited: fixed in DONE, but the exit now waits for it, so a long thread delays exit. Confirm that is the intended behaviour
+
+DROPPED
+* `using` keyword for type aliases (author decision)
+* colon syntax for thread builtins (parent:send, signal:wait). Dot syntax everywhere.
+
+DONE (details in CHANGES.md)
+* methods warn when they change an unshared class field: tests/class_field_warning.bud
+* unsafe keyword, call copies match spawn, restricted writes blocked: tests/unsafe_basic.bud, call_copies.bud
+* list.next() on handlers, results in finishing order: tests/next_finished.bud
+* receive as a future, with await and timeout(): tests/receive_future.bud
+* untyped template parameters: tests/templates.bud
+* spawned lambdas set the thread channel, thread results are copied: tests/thread_isolation.bud
+* thread.id, thread.cancelled, thread.children.pending(), shorthand send/receive
+* spawn copies, lambda lists, shared deep copy and shared return, int.bud/const.bud, ${...} construction in modules
+* module namespaces, export class, templated typedefs, named arguments, cppFunction/cppType, Function<R,A...>
+* lambda capture safety, C++ consts, Int to Float, shared hoisted names, examples/raytracer.bud
+* thread.children, await on a list of handles, thread.parent.send/receive/canReceive/pending (bare builtins removed)
+* shared without a value, timeout() on no-return thread, return before block comment
+* docs/ regenerated
+* generic classes; lib/Pool.bud compiles unchanged
+* await_mine(), waitUntil(condition), non-spawnable builtins, Signal cancel wake
+* const alias bypass, nested shared access, def main, mid-line block comments
+* file.listDir, % on Float/Byte, divide by zero, generic argument errors
+* classes phase 1, non-generic: tests/class_basic.bud, class_pool.bud
+* const is enforced, including mutating list methods: tests/shouldfail/const_*.bud
+* printing structs, list .sort, timer.start()/finish()
+* parentheses/grouping in generated code, block comment indentation, warnings show file and line
+* exit and repeat timeout/await on a timed-out handle no longer abort
+* nested shared field print is locked, Signal struct fields compile
+* receive timeout, now timeout(f, ms): tests/receive_timeout.bud
+* repeat has one form, repeat(let i = start, n): old form removed from the grammar
+* list pop() / popFront() on an empty list throws a catchable error: tests/pop_empty.bud
+* Signal wait wakes and cancels when its thread is cancelled by timeout: tests/signal_cancel.bud
+* global handler never awaited is joined at exit: tests/global_handler_exit.bud
+* diamond import emits each module once: tests/diamond_import.bud
+* export and local function with the same name is a compile error ("conflicts with"). No runner test yet, see CHANGES.md
+* shared struct field reads go through the lock: tests/struct_shared_field_read.bud
+* shared struct passed to a const struct parameter: tests/struct_shared_const_param.bud
+* List<List<String>> literal with wrong element type is a Bud error: tests/shouldfail/list_literal_type.bud
+* @@@FAILS@@@ test marker: tests/shouldfail/
+* highlighter: capitalised identifiers no longer all red (PascalCase catch-all removed)
+* file.remove renamed to file.delete: tests/file_delete.bud
+* docs: Byte row in Types.md; parameter guidance in Functions.md
+* exponentiation (**) - CHANGES.md: Language features added
+* continue keyword - CHANGES.md: Language features added
+* try/catch, runtime errors only (cancellation is never caught) - CHANGES.md: Language features added
+* genlist<T>(n) - CHANGES.md: Language features added
+* await a, b, c - CHANGES.md: Language features added
+* export of an identifier declared earlier - CHANGES.md: Language features added
+* get rid of $ for shared - CHANGES.md: Decisions
+* get rid of colon syntax for property access; dot access is in use (m.name, handle.receive()) - CHANGES.md: Decisions
+* type keyword becomes struct (`type Name = {...}`) - CHANGES.md: Decisions
+* do shared reads need a mutex: yes, get() copies under the lock - CHANGES.md: Runtime (C++)
+* restricted marking var (`restricted k = 10`) works - tests, Pool.bud draft
+* export variable imported with its real name (m.name) - CHANGES.md: Compiler, module_import_variable.bud
+* double printing precision (17 significant digits) - CHANGES.md: Runtime (C++)
+* fetch shell safety (URL single-quoted) - CHANGES.md: Audit fixes
+* Signal wakeup on notify-before-wait - CHANGES.md: Runtime (C++)
+* shared variable reads and writes under lock - CHANGES.md: Runtime (C++)

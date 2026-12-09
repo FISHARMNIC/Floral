@@ -104,10 +104,18 @@
 
         pre>code,
         pre {
-            background-color: rgb(106, 106, 106);
-            color: rgb(255, 255, 255);
+            background-color: rgb(40, 42, 46);
+            color: rgb(225, 228, 232);
             border-radius: 10px;
         }
+
+        /* Floral code colours, set by the highlighter script at the end of <body> */
+        .hl-c { color: rgb(130, 138, 145); font-style: italic; }
+        .hl-s { color: rgb(158, 203, 255); }
+        .hl-k { color: rgb(249, 117, 131); }
+        .hl-t { color: rgb(179, 146, 240); }
+        .hl-n { color: rgb(121, 184, 255); }
+        .hl-f { color: rgb(255, 171, 112); }
 
         pre {
             padding: 10px;
@@ -156,7 +164,9 @@
     <div id="__link_train__"><a href="/Floral">Floral</a> > <a href="/Floral/Control">Control</a> > <a href="/Floral/Control/Control">Control</a></div>
     <div class="sidenav">
         <a href="https://fisharmnic.github.io/Floral/" style="font-size: larger; background-color:#7a7a7a">Home</a>
-        </details><details><summary>Control</summary>
+        </details><details><summary>Classes</summary>
+<a href="/Floral/Classes/Classes.html">• Classes</a>
+</details><details><summary>Control</summary>
 <a href="/Floral/Control/Control.html">• Control</a>
 </details><details><summary>Functions</summary>
 <a href="/Floral/Functions/Functions.html">• Functions</a>
@@ -168,6 +178,7 @@
 <a href="/Floral/Methods/Process.html">• Process</a>
 <a href="/Floral/Methods/Signal.html">• Signal</a>
 <a href="/Floral/Methods/Strings.html">• Strings</a>
+<a href="/Floral/Methods/Timer.html">• Timer</a>
 <a href="/Floral/Methods/Web.html">• Web</a>
 </details><details><summary>Modules</summary>
 <a href="/Floral/Modules/modules.html">• modules</a>
@@ -190,15 +201,47 @@ elif(x == 0):
     print("zero")
 else:
     print("negative")</code></pre>
+<p>A <code>shared Bool</code> can be used directly as a condition:</p>
+<pre><code>shared Bool flag = false
+if(flag):
+    print("flag is set")</code></pre>
+<h2 id="a-if-cond-else-b">a if cond else b</h2>
+<p>An <code>if ... else</code> inside an expression picks one of two values:</p>
+<pre><code>let label = "fast" if ms &lt; 100 else "slow"
+let grade = "A" if n &gt;= 90 else "B" if n &gt;= 80 else "C"
+let Int? found = x if x &gt; 10 else None</code></pre>
+<p>Both sides must have the same type, except that <code>None</code> on one side makes the result the other side's <code>T?</code>.<br />
+The <code>if</code> must be on the same line as the value before it.</p>
 <h2 id="while">while</h2>
 <pre><code>let i = 0
 while(i &lt; 10):
     print(i)
     i = i + 1</code></pre>
+<h2 id="repeat">repeat</h2>
+<p><code>repeat(let i = start, n)</code> runs the block while the counter is less than <code>n</code>. The counter is a new <code>Integer</code> local to the loop, starts at <code>start</code>, and goes up by 1. The end value <code>n</code> is exclusive, it is not a count:</p>
+<pre><code>repeat(let i = 0, 3):
+    print(i)        // prints 0, 1, 2</code></pre>
+<pre><code>repeat(let i = 5, 8):
+    print(i)        // prints 5, 6, 7</code></pre>
 <h2 id="break">break</h2>
 <p>Exits the nearest enclosing loop.</p>
 <pre><code>while(true):
-    if(done): </code></pre>
+    if(done):
+        break</code></pre>
+<h2 id="continue">continue</h2>
+<p>Skips the rest of the body and moves to the next iteration of the nearest enclosing <code>while</code> or <code>repeat</code>.</p>
+<pre><code>repeat(let i = 0, 5):
+    if(i % 2 == 0):
+        continue
+    print(i)        // prints 1, 3</code></pre>
+<h2 id="try--catch">try / catch</h2>
+<p><code>try:</code> runs its block. If a runtime error is raised inside it, the <code>catch(e):</code> block runs and <code>e</code> is a <code>String</code> holding the error message.</p>
+<pre><code>try:
+    let n = "abc".toInteger()
+    print(n)
+catch(e):
+    print("could not convert:", e)</code></pre>
+<p>Thread cancellation (from <code>timeout</code>) is never caught, so it always unwinds the thread.</p>
 <h2 id="operators">Operators</h2>
 <table>
 <thead>
@@ -208,6 +251,10 @@ while(i &lt; 10):
 </tr>
 </thead>
 <tbody>
+<tr>
+<td><code>**</code></td>
+<td>exponentiation</td>
+</tr>
 <tr>
 <td><code>==, !=</code></td>
 <td>equality</td>
@@ -230,11 +277,76 @@ while(i &lt; 10):
 </tr>
 </tbody>
 </table>
+<p><code>**</code> is right associative and binds tighter than unary minus, so <code>-2 ** 2</code> is <code>-4</code> and <code>2 ** 3 ** 2</code> is <code>2 ** 9</code>. An <code>Integer ** Integer</code> is an <code>Integer</code>; if either operand is a <code>Float</code> the result is a <code>Float</code>. An <code>Integer</code> power with a negative exponent gives <code>0</code>.</p>
+<p><code>%</code> is the remainder (modulo). The result takes the sign of the left operand. If either operand is a <code>Float</code> the result is a <code>Float</code>. Dividing or taking the remainder of integers by zero is a runtime error that <code>try</code>/<code>catch</code> can handle.</p>
+<pre><code>print(7 % 3)        // 1
+print(-7 % 3)       // -1</code></pre>
+<pre><code>print(2 ** 10)      // 1024
+print(2.0 ** 0.5)   // 1.4142...</code></pre>
 <h2 id="inline-c">Inline C++</h2>
-<p>Raw C++ expressions can be embedded with <code>cpp(...)</code>:</p>
-<pre><code>let raw = cpp("std::rand() % 100")</code></pre></div>
+<p>Raw C++ can be embedded with <code>cpp(...)</code>. To use an expression as a value, give its type first:</p>
+<pre><code>let raw = cpp(Int, "std::rand() % 100")</code></pre>
+<h2 id="declaring-c-names">Declaring C++ names</h2>
+<p><code>declare</code> says that something already exists in C++. <code>const</code> values and functions can be declared, at the top level. Add <code>= "name"</code> when the C++ name differs, and <code>export</code> to use it from an importing file.</p>
+<pre><code>cpp("#include &lt;climits&gt;")
+cpp("#include &lt;cmath&gt;")
+
+declare const Int INT_MAX
+declare def hypot(Float a, Float b) -&gt; Float = "std::hypot"
+
+print(INT_MAX, hypot(3.0, 4.0))</code></pre>
+<h2 id="c-types-and-functions">C++ types and functions</h2>
+<p><code>cppType("name")</code> names a C++ type. <code>cppFunction(ReturnType, "name", ArgType, ...)</code> declares a C++ function, and calls to it are type checked. A namespaced function is called by its last name. C++ types are passed by reference.</p>
+<pre><code>cpp("#include &lt;cmath&gt;")
+cpp("#include &lt;ctime&gt;")
+cppFunction(Float, "std::hypot", Float, Float)
+
+let cppType("std::tm") when
+print(hypot(3.0, 4.0))</code></pre>
+<h2 id="gpu-code-metal">GPU code (Metal)</h2>
+<p><code>bud shaders.bud --metal -o shaders.metal</code> turns a file of functions into Metal Shading Language, so shaders can be written in Floral. The file is type checked like any other, and can import modules that the CPU side also uses (vector math, say).</p>
+<p>GPU code is a subset: <code>Float</code> (32 bit on the GPU), <code>Int</code>, <code>Bool</code>, structs, functions, <code>let</code>/<code>const</code>, <code>if</code>, <code>while</code>, <code>repeat</code>, <code>break</code>/<code>continue</code>, the ternary, <code>math.*</code> and <code>.toFloat()</code>/<code>.toInteger()</code>. Lists, strings, classes, lambdas, optionals, <code>spawn</code>/<code>await</code> and <code>shared</code>/<code>unsafe</code> values are refused with an error. Metal also has no recursion.</p>
+<p>Two things are still written in Metal: <code>declare def</code> names a function from an included <code>.metal</code> file (texture reads, say), and <code>cppInclude("file.metal")</code> pastes a file in place, which is where the entry points that call the Floral functions go. A struct that C++ (or Metal) defines can be named with <code>declare type</code>, the same way <code>declare def</code> names a function:</p>
+<pre><code>declare type Vec = {Float x, Float y, Float z} = "Vec3"   // C++: struct Vec3 { double x, y, z; }; Metal: float3</code></pre>
+<p>Floral checks its fields like any struct (<code>a.x</code>, <code>Vec{x: 1.0, y: 2.0, z: 3.0}</code>), but it is a plain C++ value, copied on assignment like a number: <code>let b = a</code> then <code>b.x = 5.0</code> leaves <code>a</code> alone. An ordinary struct is a shared handle to memory of its own, which is too slow for small math types made millions of times a second. In a module, <code>Vec</code> is that module's name for <code>Vec3</code>.</p>
+<p>Each side takes only its own includes: <code>--metal</code> pastes <code>.metal</code> files and ignores the rest, and a normal build includes the rest and ignores <code>.metal</code> files. So the same file of functions can also be imported and run on the CPU, given a C++ file that defines the same names (<code>examples/longer/water/cpu_only</code> does this). <code>examples/longer/water</code> uses all of this.</p>
+<pre><code>import "vec" as v
+cppInclude("prelude.metal")   // defines sample_red
+declare def sampleRed(cppType("metal::texture2d&lt;float&gt;") t, Float u, Float w) -&gt; Float = "sample_red"
+
+def brightness(const v.Vec n, const v.Vec light) -&gt; Float:
+    return 0.3 + 0.7 * math.max(v.dot(n, light), 0.0)
+
+cppInclude("entry.metal")     // fragment functions that call brightness()</code></pre></div>
 
     <div id="__right__"></div>
+
+    <script>
+        // Lightweight Floral highlighter; keyword list mirrors vscode-floral-highlight/syntaxes/daisy.tmLanguage.json
+        (() => {
+            const KW = "if|elif|else|while|repeat|break|continue|return|end|try|catch|spawn|await|import|export|as|lock|let|def|class|type|lambda|declare|exposes|local|extends|const|shared|unsafe|this|true|false|None"
+            const re = new RegExp([
+                "(\\/\\/.*)",                    // comment
+                "(\"(?:\\\\.|[^\"\\\\])*\")",     // string
+                "\\b(" + KW + ")\\b",            // keyword
+                "\\b([A-Z]\\w*)\\b",             // type
+                "\\b(\\d+(?:\\.\\d+)?)\\b",      // number
+                "\\b([a-z_]\\w*)(?=\\s*\\()",    // call
+            ].join("|"), "g")
+            const cls = [, "c", "s", "k", "t", "n", "f"]
+            const esc = s => s.replace(/[&<>]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c])
+            document.querySelectorAll("pre code").forEach(el => {
+                const src = el.textContent
+                let out = "", last = 0
+                for (const m of src.matchAll(re)) {
+                    const g = m.findIndex((v, i) => i > 0 && v !== undefined)
+                    out += esc(src.slice(last, m.index)) + `<span class="hl-${cls[g]}">${esc(m[0])}</span>`
+                    last = m.index + m[0].length
+                }
+                el.innerHTML = out + esc(src.slice(last))
+            })
+        })()
+    </script>
 
 
 </body>

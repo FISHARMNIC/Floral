@@ -1,8 +1,11 @@
 #pragma once
 
 #include <chrono>
+#include <deque>
 #include <exception>
+#include <functional>
 #include <future>
+#include <mutex>
 #include <stdexcept>
 #include <vector>
 
@@ -11,117 +14,196 @@
 
 namespace Daisy {
 namespace Threads {
-// Registry of fire-and-forget futures - joined at program exit
+// Waiters for every spawned thread - joined at program exit
 inline std::vector<std::future<void>> _detached_futures;
+inline std::mutex _detached_mutex;
 
-template <typename T> inline T await(std::future<T> &f) { return f.get(); }
+// One entry per thread spawned by the current thread since its last `await thread.children`
+// shortcut: entries of explicitly awaited threads stay until `await thread.children` or thread exit, prune on spawn if spawn counts get huge
+inline thread_local std::deque<std::function<void()>> _spawned_here;
 
-template <typename T> inline bool done(std::future<T> &f)
+// shared_future so a handle can be awaited more than once (and done() after await)
+template <typename T> inline T await(const std::shared_future<T> &f) { return f.get(); }
+
+template <typename T> inline bool done(const std::shared_future<T> &f)
 {
-    return f.wait_for(std::chrono::seconds(0)) == std::future_status::ready;
+    return f.valid() && f.wait_for(std::chrono::seconds(0)) == std::future_status::ready;
 }
 
-template<typename T>
-struct is_local : std::false_type {};
-
-template<typename T>
-struct is_local<_Local<T>> : std::true_type {};
-
+// The new thread gets its own copy of every list and struct, also of those a lambda captured.
+// Shared values and objects stay the same ones
 template<typename T>
 decltype(auto) prepare_arg(T&& arg) {
-    if constexpr (is_local<std::decay_t<T>>::value) {
-        return arg.copyOnThread();
+    if constexpr (std::is_copy_constructible_v<std::decay_t<T>>) {
+        Daisy::_Copying copying;
+        return std::decay_t<T>(arg);
     } else {
         return std::forward<T>(arg);
     }
 }
 
 
+// Copies refer to the same thread (shared lists and `await list` copy handlers)
 template <typename T> struct Handler {
-    std::future<T> handle;
+    std::shared_future<T> handle;
     MasterChannel channel;
 
     Handler() = default;
+    // Registered at spawn, not on destruction: a global handler is destroyed after join_all() has run
+    // shortcut: every spawn keeps a small waiter in the registry until exit, upgrade to pruning finished ones if spawn counts get huge
     Handler(std::future<T> f, MasterChannel ch)
-        : handle(std::move(f)), channel(std::move(ch))
+        : handle(f.share()), channel(std::move(ch))
     {
+        _spawned_here.push_back([h = handle, ch = channel.channel]() {
+            // a thread cancelled by timeout() has no result to wait for
+            if (ch->killchild->load() || ch->awaited.exchange(true)) return;
+            (void)h.get(); // only the wait and a possible error matter
+        });
+        std::lock_guard<std::mutex> lock(_detached_mutex);
+        _detached_futures.push_back(std::async(std::launch::deferred, [h = handle]() { h.wait(); }));
     }
-    Handler(Handler &&) = default;
-    Handler &operator=(Handler &&) = default;
-    Handler(const Handler &) = delete;
-    Handler &operator=(const Handler &) = delete;
 
-    inline Daisy::String receive() { return channel.receive(); }
+    inline ReceiveFuture receive() const { return channel.receive(); }
 
-    inline bool canReceive() { return channel.canReceive(); }
+    inline bool canReceive() const { return channel.canReceive(); }
 
-    inline Daisy::Integer pending() { return channel.pending(); }
+    inline Daisy::Integer pending() const { return channel.pending(); }
 
-    inline void send(Daisy::String data = "") { channel.send(data); }
+    inline void send(Daisy::String data = "") const { channel.send(data); }
 
-    inline T await()
+    inline T await() const
     {
-        if (Threads::activeSlaveChannel.channel->killchild->load()) {
-            throw std::runtime_error("await after timeout");
+        throwIfCancelled(); // a cancelled thread must unwind as _CancelledException, not a catchable error
+        // the child's cancellation is an ordinary error for whoever awaits it
+        const char *cancelled = "cannot await a thread that was cancelled by timeout";
+        if (channel.channel->killchild->load()) throw std::runtime_error(cancelled);
+        channel.channel->awaited = true;
+        try {
+            if constexpr (std::is_void_v<T>) return Daisy::Threads::await(this->handle);
+            // every await gets its own copy, awaiting threads must not share the result's lists
+            else return prepare_arg(Daisy::Threads::await(this->handle));
         }
-        return Daisy::Threads::await(this->handle);
+        catch (const _CancelledException &) {
+            throwIfCancelled();
+            throw std::runtime_error(cancelled);
+        }
     }
 
-    inline bool done() { return Daisy::Threads::done(this->handle); }
+    inline bool done() const { return Daisy::Threads::done(this->handle); }
 
-    // When a Handler is discarded as a statement, move its future into the
-    // registry so the thread keeps running and is joined at exit.
-    // @todo here is where should move into parent registry in master channel
-    ~Handler()
-    {
-        if (handle.valid())
-            _detached_futures.push_back(
-                std::async(std::launch::deferred,
-                           [h = std::move(const_cast<std::future<T> &>(
-                                handle))]() mutable {
-                               try {
-                                   (void)h.get();
-                               }
-                               catch (...) {
-                               }
-                           })); //@todo cleanup, just check channel before
-    }
+    // print(handle) shows the state, it does not wait
+    Daisy::String _daisyToString() const { return done() ? "Handler(done)" : "Handler(running)"; }
 };
 
+// `await thread.children`: awaits, in spawn order, every thread this thread spawned that has not been awaited.
+// Results are discarded. A child's error is rethrown here; the threads after it stay listed for the next call
+inline void awaitChildren()
+{
+    while (!_spawned_here.empty()) {
+        throwIfCancelled();
+        auto next = std::move(_spawned_here.front());
+        _spawned_here.pop_front();
+        next();
+    }
+    throwIfCancelled();
+}
+
+// `await list` of handlers or receive futures: in list order, the first error is rethrown. Takes a copy, so a shared list is not locked while waiting
+template <typename H> auto awaitAll(Daisy::List<H> handlers)
+{
+    using T = decltype(handlers.front().await());
+    if constexpr (std::is_void_v<T>) {
+        for (auto &h : handlers) h.await();
+    }
+    else {
+        Daisy::List<T> results;
+        results.reserve(handlers.size());
+        for (auto &h : handlers) results.push_back(h.await());
+        return Daisy::_Local<Daisy::List<T>>(std::move(results));
+    }
+}
+
+// `list.next()`: waits until any thread in the list has ended, removes its handle and returns it.
+// Of several ended ones, the first in list order
+template <typename T> Handler<T> nextFinished(Daisy::List<Handler<T>> &handlers)
+{
+    throwIfCancelled();
+    if (handlers.empty()) throw std::runtime_error("next() on an empty list");
+    for (const auto &h : handlers) {
+        if (!h.handle.valid()) throw std::runtime_error("next() on a list holding a handle that was never spawned");
+    }
+    std::size_t found = 0;
+    {
+        _CancelWake wake(_finished_mtx, _finished_cv);
+        auto &killed = activeSlaveChannel.channel->killchild;
+        std::unique_lock<std::mutex> lock(_finished_mtx);
+        _finished_cv.wait(lock, [&] {
+            for (found = 0; found < handlers.size(); ++found) {
+                if (handlers[found].channel.channel->finished) return true;
+            }
+            return killed->load();
+        });
+        if (killed->load()) throw _CancelledException();
+    }
+    Handler<T> next = std::move(handlers[found]);
+    handlers.erase(handlers.begin() + static_cast<std::ptrdiff_t>(found));
+    next.handle.wait(); // `finished` is set just before the result is ready
+    return next;
+}
+
 // Join all fire-and-forget threads - call at end of main
+// Threads can still register new detached threads while we wait, so keep going until none are left
 inline void join_all()
 {
-    for (auto &f : _detached_futures)
-        if (f.valid())
-            f.get();
-    _detached_futures.clear();
+    while (true) {
+        std::future<void> next;
+        {
+            std::lock_guard<std::mutex> lock(_detached_mutex);
+            if (_detached_futures.empty()) return;
+            next = std::move(_detached_futures.back());
+            _detached_futures.pop_back();
+        }
+        if (next.valid()) next.get();
+    }
 }
 
 // run on new thread
 template <typename FuncT, typename... ArgsT>
 auto spawn(FuncT &&function, ArgsT &&...args)
 {
-    checkAlive(); // unforch not the most optimized, adds tiny overhead, maybe @todo improve?
+    checkAlive();
     auto [master, slave] = Daisy::Threads::make_channel();
-
-    // auto wrapper = [slave,
-    //                 f = std::forward<FuncT>(function)](ArgsT &&...a) mutable
-    //                 {
-    //     Daisy::Threads::activeSlaveChannel = slave;
-    //     return f(slave, std::forward<ArgsT>(a)...);
-    // }; // @todo move into DAISY_FUNCTION macro and just add a {
-    // Daisy::Threads::activeSlaveChannel = slave
-
-    // auto future = std::async(std::launch::async, std::move(wrapper),
-    //                          std::forward<ArgsT>(args)...);
-
-    // activeSlaveChannel.channel->detached_futures
-    
-    auto future = std::async(std::launch::async, std::forward<FuncT>(function),
-                             slave, prepare_arg(std::forward<ArgsT>(args))...);
-    using ReturnType =
+    using ReturnType = std::decay_t<
         std::invoke_result_t<std::decay_t<FuncT>, Daisy::Threads::SlaveChannel,
-                             std::decay_t<decltype(prepare_arg(std::forward<ArgsT>(args)))>...>;
+                             std::decay_t<decltype(prepare_arg(std::forward<ArgsT>(args)))>...>>;
+    auto parent = activeSlaveChannel.channel;
+    auto run = [parent](auto fn, SlaveChannel channel, auto... a) -> ReturnType {
+        activeSlaveChannel = channel; // lambdas and builtins do not set it themselves
+        struct Running {
+            std::shared_ptr<_Channel> parent, self;
+            ~Running()
+            {
+                --parent->childrenRunning;
+                {
+                    std::lock_guard<std::mutex> lock(_finished_mtx);
+                    self->finished = true;
+                }
+                _finished_cv.notify_all();
+            }
+        } running{parent, channel.channel};
+        if constexpr (std::is_void_v<ReturnType>) {
+            std::invoke(std::move(fn), std::move(channel), std::move(a)...);
+        }
+        else {
+            auto result = std::invoke(std::move(fn), std::move(channel), std::move(a)...);
+            // the result may still be reachable from this thread's side, such as a global or a field
+            if constexpr (std::is_copy_constructible_v<ReturnType>) return prepare_arg(result);
+            else return result;
+        }
+    };
+    auto future = std::async(std::launch::async, std::move(run), std::forward<FuncT>(function),
+                             slave, prepare_arg(std::forward<ArgsT>(args))...);
+    ++parent->childrenRunning; // only this thread reads it, so counting after the launch is safe
     return Handler<ReturnType>{std::move(future), std::move(master)};
 }
 

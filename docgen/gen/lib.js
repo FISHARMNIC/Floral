@@ -67,7 +67,11 @@ const pagesFrom = function (directory, templatePath, path404, useLinks = true) {
 
     glob(pattern, function (err, files) {
         files.forEach(file => {
-            if (path.extname(file) !== ".md") return
+            if (path.extname(file) !== ".md") {
+                // docs/ is wiped each build, so assets (images etc.) live beside the pages and are copied over
+                if (fs.statSync(file).isFile()) fse.copySync(file, path.join(docsPath, path.relative(path.join(rootPath, directory), file)))
+                return
+            }
 
             const parsed   = path.parse(file)
             const dirPart  = parsed.dir.slice(parsed.dir.indexOf(directory) + directory.length)

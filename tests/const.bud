@@ -1,0 +1,8 @@
+// a file named after a C++ keyword still builds
+print("const")
+
+/*
+@@@EXPECTS@@@
+const
+@@@END@@@
+*/

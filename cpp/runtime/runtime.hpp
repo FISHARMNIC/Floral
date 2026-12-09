@@ -6,9 +6,6 @@
 #include "types/Types.hpp"
 #include "types/Shared.hpp"
 #include "types/Local.hpp"
+#include "types/Optional.hpp"
 #include "util/methods.hpp"
-
-
-
-// std::vector<Daisy::String> _split(const Daisy::String &str, const
-// Daisy::String &delim);
+#include "util/math.hpp"

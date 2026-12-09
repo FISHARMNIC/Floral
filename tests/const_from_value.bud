@@ -1,0 +1,36 @@
+// a const list or struct set from a call, an await or an annotated literal used to fail in C++
+type Box = {Int n}
+
+def f -> List<Int>:
+    return [1, 2]
+end
+
+def box -> Box:
+    return Box{n: 7}
+end
+
+const List<Int> top = f()
+print(top[0], top.length())
+
+def g:
+    const r = f()
+    const List<Int> t = [3, 4]
+    const w = await spawn f()
+    const b = box()
+    const Box c = Box{n: 8}
+    print(r[1], t[0], w.length(), b.n, c.n)
+    let List<Handler<List<Int>>> hs
+    hs.push(spawn f())
+    const e = await hs[0]
+    print(e)
+end
+
+g()
+
+/*
+@@@EXPECTS@@@
+1 2
+2 3 2 7 8
+[1, 2]
+@@@END@@@
+*/

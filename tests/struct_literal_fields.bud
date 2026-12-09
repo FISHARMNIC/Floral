@@ -1,0 +1,14 @@
+// struct literal creation, field read and field write
+type Point = {Int x, Int y}
+
+let p = Point { x: 3, y: 4 }
+print(p.x, p.y)
+p.x = 10
+print(p.x + p.y)
+
+/*
+@@@EXPECTS@@@
+3 4
+14
+@@@END@@@
+*/

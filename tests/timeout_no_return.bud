@@ -1,0 +1,19 @@
+def quick:
+    sleep_ms(1)
+
+def slow:
+    sleep_ms(500)
+
+let a = spawn quick()
+let r = timeout(a, 5000)
+let b = spawn slow()
+let r2 = timeout(b, 1)
+print(r.fail, r2.fail)
+print(timeout(spawn quick(), 5000).fail)
+
+/*
+@@@EXPECTS@@@
+false true
+false
+@@@END@@@
+*/

@@ -1,0 +1,10 @@
+// filter keeps the elements whose lambda returns true; the return type is written Boolean as in the docs
+let nums = [1, 2, 3, 4]
+let odd = nums.filter(lambda(Int x) -> Boolean: x % 2 == 1)
+print(odd.map(lambda(Int x) -> String: x.toString()).join(" "))
+
+/*
+@@@EXPECTS@@@
+1 3
+@@@END@@@
+*/

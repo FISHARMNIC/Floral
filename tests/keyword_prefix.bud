@@ -1,0 +1,11 @@
+// names that start with a keyword are normal names
+let format = 1
+let iffy = 2
+let elsewhere = 3
+print(format + iffy + elsewhere)
+
+/*
+@@@EXPECTS@@@
+6
+@@@END@@@
+*/

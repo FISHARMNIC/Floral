@@ -17,31 +17,18 @@ Navigation:
         Automatic iterations
 
 Runs pretty smooth on my macbook air - no lag
+
+used to pass --cflags \"-ffast-math -fcx-limited-range -O3 -march=native -mtune=native -funroll-loops -fvectorize -flto\"
+But doesn't really do much if at all
 */
 
-import "lib" as sdl
-
-// @todo move out once import vars fixed
-cppIdentifier(Int, "SDL_QUIT")
-cppIdentifier(Int, "SDL_KEYDOWN")
-cppIdentifier(Int, "SDL_MOUSEWHEEL")
-cppIdentifier(Int, "SDL_MULTIGESTURE")
-
-cppIdentifier(Int, "SDLK_ESCAPE")
-cppIdentifier(Int, "SDLK_w")
-cppIdentifier(Int, "SDLK_a")
-cppIdentifier(Int, "SDLK_s")
-cppIdentifier(Int, "SDLK_d")
-cppIdentifier(Int, "SDLK_EQUALS")
-cppIdentifier(Int, "SDLK_MINUS")
-cppIdentifier(Int, "SDLK_LEFTBRACKET")
-cppIdentifier(Int, "SDLK_RIGHTBRACKET")
+import <sdl> as sdl
 
 // start options
-restricted iters = 50
-restricted start_re = -2.0
-restricted start_im = -1.5
-restricted zoom = 3.0
+shared iters = 50
+shared start_re = -2.0
+shared start_im = -1.5
+shared zoom = 3.0
 
 // render size
 const out_width = 512
@@ -52,44 +39,46 @@ const center_y = out_height / 2
 // workers
 const num_workers = 16
 const worker_height = out_height / num_workers
-const List<Handler<None>> workers
-workers.resize(num_workers)
 
 // buffer
 let List<Byte> pixels
 pixels.resize(out_width * out_height * 3)
-shared fullImage = ImageFrame{pixels: pixels, width: out_width, height: out_height}
+type ImageFrame = {List<Byte> pixels, Int width, Int height}
+
+def drawPixel(unsafe ImageFrame image, Int x, Int y, const sdl.Color col):
+    image.pixels[(y * image.width + x) * 3 + 0] = col.red
+    image.pixels[(y * image.width + x) * 3 + 1] = col.green
+    image.pixels[(y * image.width + x) * 3 + 2] = col.blue
+
+unsafe fullImage = ImageFrame{pixels: pixels, width: out_width, height: out_height}
 
 // see if single point is in fractal
 def compute_point(Float x, Float y) -> Int:
     const start = complex(x, y)
     let z = complex(0.0 , 0.0)
-    repeat(i, iters):
-        // for mandlebrot
+    let n = iters   // read the shared value once, not on every step
+    repeat(let i = 0, n):
         z = z * z + start
         // for burning ship
         // const ship = complex(math.abs(z.real()), math.abs(z.imag()))
         // z = ship * ship + start
-        
         const re = z.real()
         const im = z.imag()
         if((re * re + im * im) > 4):
             return i
     return 255
 
-// compute region
+// compute region. No lock: each worker only writes its own rows of the unsafe image
 def computer(Int start_y, Int height, Float start_im, Float sx, Float sy):
     const fin = start_y + height
     let draw_y = start_y
     let compute_y = draw_y * sy + start_im
-    while(draw_y < fin):   
+    while(draw_y < fin):
         let draw_x = 0
         let compute_x = start_re
         while(draw_x < out_width):
             const res = compute_point(compute_x, compute_y)
-            // sdl.drawPixel(fullImage, draw_x, draw_y, Color{red: res.toByte(), green: res.toByte(), blue: res.toByte()})
-            // @todo not as fast as it could be - mutexed
-            sdl.drawPixel(fullImage, draw_x, draw_y, Color{red: ((res % 32) * 8).toByte(), green: ((res % 64) * 4).toByte(), blue: ((res % 128) * 2).toByte()})
+            drawPixel(fullImage, draw_x, draw_y, sdl.Color{red: ((res % 32) * 8).toByte(), green: ((res % 64) * 4).toByte(), blue: ((res % 128) * 2).toByte()})
             compute_x = compute_x + sx
             draw_x = draw_x + 1
         compute_y = compute_y + sy
@@ -98,61 +87,73 @@ def computer(Int start_y, Int height, Float start_im, Float sx, Float sy):
 // tell all workers to compute regions
 // @todo use message passing a keep workers alive
 def draw():
+    let frame = Timer()
+    frame.start()
     const sx = zoom/out_width
     const sy = zoom/out_height
-    repeat(i, num_workers):
-        workers[i] = spawn computer(worker_height * i, worker_height, start_im, sx, sy)
-    repeat(i, num_workers):
-        await workers[i]
-    repeat(i, 10):
-        sdl.drawPixel(fullImage, center_x + i - 5, center_y, Color{red: 0, green: 0, blue: 0})
-        sdl.drawPixel(fullImage, center_x, center_y + i - 5, Color{red: 0, green: 0, blue: 0})
-    sdl.render(fullImage)
-    print("Z = (${start_re} + ${start_im}i), View Size = ${zoom}, Iterations = ${iters}")
+    let List<Handler<None>> workers
+    repeat(let i = 0, num_workers):
+        workers.push(spawn computer(worker_height * i, worker_height, start_im, sx, sy))
+    await workers
+    repeat(let i = 0, 10):
+        drawPixel(fullImage, center_x + i - 5, center_y, sdl.Color{red: 0, green: 0, blue: 0})
+        drawPixel(fullImage, center_x, center_y + i - 5, sdl.Color{red: 0, green: 0, blue: 0})
+    sdl.show(fullImage.pixels, fullImage.width)
+    // it only redraws on input, so this is how fast one frame renders
+    const ms = math.maxInt(frame.finish(), 1)
+    print("Z = (${start_re} + ${start_im}i), View Size = ${zoom}, Iterations = ${iters}, ${1000 / ms} FPS (${ms}ms)")
 
+    
 // main
-sdl.setup(fullImage)
+sdl.hint("SDL_MOUSE_TOUCH_EVENTS", "1")
+sdl.window("Mandelbrot", out_width, out_height, out_width, out_height, false)
 draw()
 let running = true
 let disablePinch = 0
+
+def kill():
+    sdl.stop()
+    running = false
+    
 while(running):
     while(sdl.pollEvent()):
-        if(sdl.eventIs(SDL_MOUSEWHEEL)):
-            const x = sdl.mouseScrollX()
-            const y = sdl.mouseScrollY()
+        if(sdl.eventIs(sdl.SDL_MOUSEWHEEL)):
+            const x = sdl.wheelX()
+            const y = sdl.wheelY()
             const step = 0.05 * zoom
             start_re = start_re + (step * x)
             start_im = start_im - (step * y)
             disablePinch = 20
             draw()
-        elif(sdl.eventIs(SDL_QUIT)):
-            sdl.stop()
-            running = false
-        elif(sdl.eventIs(SDL_KEYDOWN)):
+        elif(sdl.eventIs(sdl.SDL_QUIT)):
+            kill()
+        elif(sdl.eventIs(sdl.SDL_KEYDOWN)):
             const step = 0.1 * zoom
-            if(sdl.keyIs(SDLK_a)):
+            if(sdl.keyIs(sdl.SDLK_ESCAPE)):
+                kill()
+            if(sdl.keyIs(sdl.SDLK_a)):
                 start_re = start_re - step
-            if(sdl.keyIs(SDLK_d)):
+            if(sdl.keyIs(sdl.SDLK_d)):
                 start_re = start_re + step
-            if(sdl.keyIs(SDLK_w)):
+            if(sdl.keyIs(sdl.SDLK_w)):
                 start_im = start_im - step
-            if(sdl.keyIs(SDLK_s)):
+            if(sdl.keyIs(sdl.SDLK_s)):
                 start_im = start_im + step
-            if(sdl.keyIs(SDLK_EQUALS)):
+            if(sdl.keyIs(sdl.SDLK_EQUALS)):
                 zoom = zoom * 0.90
                 start_re = start_re + (step/2)
                 start_im = start_im + (step/2)
-            if(sdl.keyIs(SDLK_MINUS)):
+            if(sdl.keyIs(sdl.SDLK_MINUS)):
                 zoom = zoom / 0.90
                 start_re = start_re - (step/2)
                 start_im = start_im - (step/2)
-            if(sdl.keyIs(SDLK_LEFTBRACKET)):
+            if(sdl.keyIs(sdl.SDLK_LEFTBRACKET)):
                 iters = iters - 3
-            if(sdl.keyIs(SDLK_RIGHTBRACKET)):
+            if(sdl.keyIs(sdl.SDLK_RIGHTBRACKET)):
                 iters = iters + 3
             draw()
-        elif(sdl.eventIs(SDL_MULTIGESTURE) && disablePinch == 0):
-            const pinch = sdl.mousePinch() * 100
+        elif(sdl.eventIs(sdl.SDL_MULTIGESTURE) && disablePinch == 0):
+            const pinch = sdl.pinch() * 100
             const step = 0.2 * zoom
             if(pinch > 1.0):
                 zoom = zoom * 0.8
@@ -160,7 +161,7 @@ while(running):
                 start_im = start_im + (step/2)
                 iters = iters + 7
                 draw()
-            elif(pinch < -1.0):
+            elif(pinch < -1.0 && zoom < 3):
                 zoom = zoom / 0.8
                 start_re = start_re - (step/2)
                 start_im = start_im - (step/2)

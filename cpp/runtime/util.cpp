@@ -55,6 +55,18 @@ String strat(const String &s, Integer i)
     return String(1, s.at(static_cast<size_t>(i)));
 }
 
+static String strpadding(const String &s, Integer length, const String &fill)
+{
+    String pad;
+    if (fill.empty() || length <= static_cast<Integer>(s.size())) return pad;
+    while (pad.size() < static_cast<size_t>(length) - s.size()) pad += fill;
+    pad.resize(static_cast<size_t>(length) - s.size());
+    return pad;
+}
+
+String strpadstart(const String &s, Integer length, const String &fill) { return strpadding(s, length, fill) + s; }
+String strpadend(const String &s, Integer length, const String &fill) { return s + strpadding(s, length, fill); }
+
 
 } // namespace util
 
@@ -108,7 +120,7 @@ CALLABLE_METHOD(Bool, exists, const String &path)
     return std::filesystem::exists(path);
 }
 
-CALLABLE_METHOD(Bool, remove, const String &path)
+CALLABLE_METHOD(Bool, fileDelete, const String &path)
     try {
         return std::filesystem::remove(path);
     }
@@ -135,7 +147,7 @@ CALLABLE_METHOD(Integer, size, const String &path)
     }
 }
 
-CALLABLE_METHOD(List<String>, list, const String &path)
+CALLABLE_METHOD(_Local<List<String>>, list, const String &path)
     List<String> result;
     try {
         for (const auto &entry : std::filesystem::directory_iterator(path)) {
@@ -144,7 +156,7 @@ CALLABLE_METHOD(List<String>, list, const String &path)
     }
     catch (...) {
     }
-    return result;
+    return _Local<List<String>>(std::move(result));
 }
 
 } // namespace file
@@ -152,6 +164,7 @@ CALLABLE_METHOD(List<String>, list, const String &path)
 namespace process {
 CALLABLE_METHOD(String, exec, const String& path)
     FILE *pipe = popen(path.c_str(), "r");
+    if (!pipe) return "";
     String result;
     char tmp[256];
     while (fgets(tmp, sizeof(tmp), pipe)) {
@@ -164,7 +177,14 @@ CALLABLE_METHOD(String, exec, const String& path)
 
 namespace web {
 CALLABLE_METHOD(String, fetch, const String &url)
-    return Daisy::builtin::process::exec("curl -s " + url); // @todo slow and unsafe
+    // single quotes stop the shell from running anything inside the url
+    String quoted = "'";
+    for (char c : url) {
+        if (c == '\'') quoted += "'\\''";
+        else quoted += c;
+    }
+    quoted += "'";
+    return Daisy::builtin::process::exec("curl -s -- " + quoted);
 }
 }
 } // namespace builtin

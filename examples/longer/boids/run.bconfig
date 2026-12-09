@@ -1,0 +1,5 @@
+{
+    "scripts": {
+        "boids": "bud --run main.bud --cflags \"-O3 -march=native -ffast-math\""
+    }
+}

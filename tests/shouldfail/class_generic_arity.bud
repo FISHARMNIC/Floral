@@ -1,0 +1,13 @@
+// Pool calls its jobs without arguments, so it cannot take argument types
+class Pool<R,...A>:
+    let List<Function<R,...A>> jobs = []
+
+    def run:
+        const job = jobs.pop()
+        job()
+
+let p = Pool<None,Int>()
+
+/*
+@@@FAILS@@@
+*/

@@ -1,0 +1,10 @@
+let c = false
+if(c): // check
+    print("in if")
+print("after")
+
+/*
+@@@EXPECTS@@@
+after
+@@@END@@@
+*/

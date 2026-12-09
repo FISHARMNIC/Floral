@@ -1,0 +1,34 @@
+// A const field without a value is set once by the constructor and is read-only after that
+
+class B:
+    let Int x = 1
+
+class Dog:
+    const String name
+    const List<String> tags
+    const B buddy
+    let Int age = 0
+
+    def constructor(String name, const List<String> t):
+        this.name = name
+        tags = t
+        buddy = B()
+
+    def describe -> String:
+        return "${name} ${tags}"
+
+let List<String> t = ["good"]
+let rio = Dog("Rio", t)
+t.push("changed")
+print(rio.describe())
+
+def read(Dog d) -> String:
+    return d.describe()
+print(await spawn read(rio))
+
+/*
+@@@EXPECTS@@@
+Rio ["good"]
+Rio ["good"]
+@@@END@@@
+*/

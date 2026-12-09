@@ -1,10 +1,10 @@
 // Message passing between threads.
-// send() and receive() synchronize the two sides - each blocks until the other is ready.
+// thread.parent.send() and await thread.parent.receive() synchronize the two sides.
 
 def knock -> String:
-    send("knock knock")       // signal main thread
-    let question = receive()  // wait for reply
-    print("child got:", question)
+    thread.parent.send("knock knock")       // signal main thread
+    let question = await thread.parent.receive()  // wait for reply
+    print("child got: ${question}")
     return "its me!"
 
 let talker = spawn knock()
@@ -13,12 +13,12 @@ let talker = spawn knock()
 print("waiting for knock...")
 sleep_ms(20)
 
-let msg = talker.receive()    // wait for the knock
-print("main got:", msg)
+let msg = await talker.receive()    // wait for the knock
+print("main got: ${msg}")
 talker.send("whos there?")    // reply
 
 let answer = await talker     // get the return value
-print("talker replied:", answer)
+print("talker replied: ${answer}")
 
 /*
 @@@EXPECTS@@@

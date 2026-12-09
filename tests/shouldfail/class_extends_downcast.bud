@@ -1,0 +1,14 @@
+// an Animal does not go where a Dog is expected
+class Animal:
+    def f -> Int:
+        return 1
+class Dog extends Animal:
+    def g -> Int:
+        return 2
+def walk(Dog d):
+    print(d.g())
+walk(Animal())
+
+/*
+@@@FAILS@@@
+*/

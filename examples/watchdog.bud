@@ -1,0 +1,51 @@
+type Job        = {String name, Int timeout_ms}
+type ExitStatus = {const Job job, String message, Int status}
+
+// Store a global log that everyone can access
+shared List<String> task_log
+
+// Simulate a job
+def work(const Job job):
+    let job_time = math.randomInt(1, 20)
+    repeat(let i = 0, job_time):
+        task_log.push("job [${job.name}] working....")
+        sleep_ms(10)
+    task_log.push("\t[DONE] ${job.name}")
+
+// List of all the jobs and their timeouts
+const List<Job> jobs = [Job {name: "SENSOR   ", timeout_ms: 100},
+                        Job {name: "TIMER    ", timeout_ms: 200},
+                        Job {name: "HOUSEKEEP", timeout_ms: 50}]
+
+// Run a given job and limit how long it can take respectively
+def watchdog_run(const Job job) -> ExitStatus:
+    // Run the task with a specified timeout
+    let res = timeout(spawn work(job), job.timeout_ms)
+    // Return status
+    if(res.fail):
+        task_log.push("\t[WD]: KILLED ${job.name}")
+        return ExitStatus{job: job, message: "TIMEOUT!", status: 1}
+    else:
+        return ExitStatus{job: job, message: "FINISHED", status: 0}
+
+// Start a new timer
+let timer = Timer()
+timer.start()
+
+// Spawn watchdog threads that apply a timeout to each job
+// Each spawn returns a Handler (Future + Messenger)
+let wd_handles = jobs.map(lambda(Job job): spawn watchdog_run(job))
+
+// Wait for the handles to finish up
+// Awaiting the list of handles gives you the list of the respective return values
+// You could also just forget the handles and do: await thread.children (but you won't get the return values)
+let res = await wd_handles
+
+// see how long all the jobs took
+print("All tasks exited in ${timer.finish()}ms")
+
+// See output status
+print(res.map(lambda(ExitStatus status): "\nEXIT[${status.status}] JOB[${status.job.name}] MESSAGE[\"${status.message}\"]").join("\n"))
+
+// See what was printed in the log
+print("\n===LOG===\n|| ${task_log.map(lambda(String s, Int i): "(${i.toString().padEnd(3)}) : ${s}").join("\n|| ")}\n=========")

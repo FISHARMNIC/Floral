@@ -1,0 +1,6 @@
+let List<Int> e = [1]
+e.push("hi")
+
+/*
+@@@FAILS@@@
+*/

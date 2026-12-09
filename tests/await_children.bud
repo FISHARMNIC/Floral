@@ -1,0 +1,64 @@
+// `await thread.children` awaits the threads spawned by the current thread: kept in a list, dropped, or already awaited
+shared done = 0
+
+def job(Int ms):
+    sleep_ms(ms)
+    done = done + 1
+end
+
+// timeout() needs a thread with a result
+def slowJob -> Int:
+    sleep_ms(300)
+    done = done + 1
+    return 0
+end
+
+def parent -> Int:
+    repeat(let i = 0, 3):
+        spawn job(50)
+    end
+    await thread.children
+    let seen = 0
+    seen = done
+    return seen
+end
+
+// only this thread's children: the slow one belongs to main
+let slow = spawn job(1500)
+let p = spawn parent()
+print("child saw", await p)
+
+let List<Handler<None>> workers = []
+workers.push(spawn job(20))
+let h = spawn job(10)
+await h
+spawn job(30)
+let t = timeout(spawn slowJob(), 10)
+await thread.children
+await thread.children
+print("main saw", done, slow.done(), workers[0].done(), t.fail)
+
+// a child's error is thrown by `await thread.children`, the others stay awaitable
+def bad:
+    let List<Int> l = []
+    l.pop()
+end
+
+spawn bad()
+spawn job(20)
+try:
+    await thread.children
+catch(e):
+    print("caught", e)
+end
+await thread.children
+print("final", done)
+
+/*
+@@@EXPECTS@@@
+child saw 3
+main saw 7 true true true
+caught pop from empty list
+final 8
+@@@END@@@
+*/

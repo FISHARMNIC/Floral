@@ -1,0 +1,6 @@
+const l = [1,2,3]
+await spawn l.push(4)
+
+/*
+@@@FAILS@@@
+*/

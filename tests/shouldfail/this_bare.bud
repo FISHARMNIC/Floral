@@ -1,0 +1,8 @@
+// `this` alone is the object only inside a method: a field initializer runs before the object exists
+class A:
+    let A? me = this
+A()
+
+/*
+@@@FAILS@@@
+*/

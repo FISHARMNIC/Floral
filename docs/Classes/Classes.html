@@ -1,0 +1,345 @@
+<!DOCTYPE html>
+<html lang="en" style="background-color: rgb(72,72,72);">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Floral Documentation</title>
+    <style>
+        .body {
+            --navbarw: 130px;
+            background-color: rgb(72, 72, 72);
+        }
+
+        .sidenav {
+            height: 100%;
+            width: 10%;
+            position: fixed;
+            z-index: 1;
+            top: 0;
+            left: 0;
+            background-color: #323232;
+            overflow-x: hidden;
+            padding-top: 20px;
+        }
+
+        .sidenav a {
+            padding: 6px 8px 6px 16px;
+            text-decoration: none;
+            font-size: 15px;
+            /* color: #818181; */
+            color: white;
+            display: block;
+        }
+
+        .sidenav a:hover {
+            color: #f1f1f1;
+            background-color: rgb(150, 150, 150);
+        }
+
+        #__main__ {
+            margin-left: 10% !important;
+            background-color: rgb(72, 72, 72);
+            padding-left: 1%;
+            width: 78%;
+        }
+
+        #__link_train__ {
+            background-color: rgb(72, 72, 72);
+            color:white;
+            margin-left: 10% !important;
+            padding-left: 1%;
+            width: 78%;
+        }
+
+        #__right__ {
+            margin-left: 90%;
+            height: 100%;
+            width: 10%;
+            position: fixed;
+            z-index: 1;
+            top: 0;
+            left: 0;
+            background-color: #323232;
+        }
+
+        @media screen and (max-height: 450px) {
+            .sidenav {
+                padding-top: 15px;
+            }
+
+            .sidenav a {
+                font-size: 18px;
+            }
+        }
+    </style>
+
+    <style>
+        body {
+            font-family: 'Lato';
+            font-weight: normal;
+            font-style: normal;
+            color: rgb(255, 255, 255);
+        }
+
+        h1,
+        h2,
+        h3 {
+            font-family: "Roboto Slab", serif !important;
+            font-optical-sizing: auto;
+            font-weight: 500;
+            font-style: normal;
+
+        }
+
+        a {
+            color: rgb(184, 244, 255);
+            text-decoration: none;
+        }
+
+        code {
+            color: rgb(186, 242, 255);
+            background-color: rgb(91, 91, 91);
+        }
+
+        pre>code,
+        pre {
+            background-color: rgb(40, 42, 46);
+            color: rgb(225, 228, 232);
+            border-radius: 10px;
+        }
+
+        /* Floral code colours, set by the highlighter script at the end of <body> */
+        .hl-c { color: rgb(130, 138, 145); font-style: italic; }
+        .hl-s { color: rgb(158, 203, 255); }
+        .hl-k { color: rgb(249, 117, 131); }
+        .hl-t { color: rgb(179, 146, 240); }
+        .hl-n { color: rgb(121, 184, 255); }
+        .hl-f { color: rgb(255, 171, 112); }
+
+        pre {
+            padding: 10px;
+            width: 98%;
+        }
+
+        details>summary {
+            list-style-type: none;
+            padding: 0.5rem;
+        }
+
+        details>summary::-webkit-details-marker {
+            display: none;
+        }
+
+        details>summary::before {
+            content: '> ';
+        }
+
+
+        details[open]>summary::before {
+            content: '< ';
+        }
+
+        details[open] {
+            background-color: rgb(91, 91, 91);
+        }
+
+        details>summary:hover {
+            background-color: rgb(150, 150, 150);
+            cursor: pointer;
+        }
+
+        details[open]>summary {
+            margin-bottom: 0.5rem;
+        }
+    </style>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Roboto+Slab:wght@100..900&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lato:wght@400;700&display=swap">
+</head>
+
+<body style="background-color: rgb(72,72,72);">
+
+    <div id="__link_train__"><a href="/Floral">Floral</a> > <a href="/Floral/Classes">Classes</a> > <a href="/Floral/Classes/Classes">Classes</a></div>
+    <div class="sidenav">
+        <a href="https://fisharmnic.github.io/Floral/" style="font-size: larger; background-color:#7a7a7a">Home</a>
+        </details><details><summary>Classes</summary>
+<a href="/Floral/Classes/Classes.html">• Classes</a>
+</details><details><summary>Control</summary>
+<a href="/Floral/Control/Control.html">• Control</a>
+</details><details><summary>Functions</summary>
+<a href="/Floral/Functions/Functions.html">• Functions</a>
+</details><details><summary>Methods</summary>
+<a href="/Floral/Methods/Files.html">• Files</a>
+<a href="/Floral/Methods/Integers.html">• Integers</a>
+<a href="/Floral/Methods/IO.html">• IO</a>
+<a href="/Floral/Methods/Lists.html">• Lists</a>
+<a href="/Floral/Methods/Process.html">• Process</a>
+<a href="/Floral/Methods/Signal.html">• Signal</a>
+<a href="/Floral/Methods/Strings.html">• Strings</a>
+<a href="/Floral/Methods/Timer.html">• Timer</a>
+<a href="/Floral/Methods/Web.html">• Web</a>
+</details><details><summary>Modules</summary>
+<a href="/Floral/Modules/modules.html">• modules</a>
+</details><details><summary>Syntax</summary>
+<a href="/Floral/Syntax/Syntax.html">• Syntax</a>
+</details><details><summary>Threading</summary>
+<a href="/Floral/Threading/Threading.html">• Threading</a>
+</details><details><summary>Types</summary>
+<a href="/Floral/Types/Structs.html">• Structs</a>
+<a href="/Floral/Types/Types.html">• Types</a>
+</details><details><summary>Variables</summary>
+<a href="/Floral/Variables/Variables.html">• Variables</a>
+    </div>
+
+    <div id="__main__"><h1 id="classes">Classes</h1>
+<p>A class groups fields with the methods that use them. Fields are declared with <code>let</code>, <code>shared</code>, <code>unsafe</code> or <code>const</code>. Methods are declared with <code>def</code>.</p>
+<pre><code>class Counter:
+    shared total = 0
+    let name = ""
+
+    def constructor(String label):
+        name = label
+
+    def __log:
+        print("${name}: ${total}")
+
+    def add(Int n):
+        total = total + n
+        __log()
+
+let c = Counter("hits")
+c.add(2)</code></pre>
+<p>Inside a method, fields and other methods are used by name, without a prefix, or as <code>this.name</code> and <code>this.name()</code>. <code>this</code> alone is the object itself, so a method can <code>return this</code> to let calls chain: <code>Box().add(1).add(2)</code>. <code>this.name</code> always means the field, also where a parameter has the same name (<code>this.name = name</code>). <code>constructor</code> is optional and runs when the object is created with <code>Counter(...)</code>.</p>
+<h2 id="visibility">Visibility</h2>
+<p>Methods are called from outside with <code>object.method()</code>. Methods whose names start with <code>__</code> are private: only the class's own code calls them, also on other objects of the class (<code>child.__redraw()</code>), and so do its parent and child classes. Fields are private too: add a method to read or change them.</p>
+<h2 id="references">References</h2>
+<p>Objects are references. Assigning an object, passing it to a function, or passing it to a spawned function never copies it. Make a field <code>shared</code> if more than one thread writes it. A method that changes a plain field (by assigning it, its items, or calling <code>push</code> and similar) gives a warning, except in the constructor. Objects themselves cannot be declared <code>shared</code>.</p>
+<p>A <code>shared</code> <code>Int</code>, <code>Float</code>, <code>Bool</code> or <code>Byte</code> field is lock-free, see <a href="/Floral/Variables/Variables.html">shared</a>, so a flag or counter costs almost nothing, and <code>count = count + 1</code> in a method loses no change when threads call it at once.</p>
+<h2 id="const-fields">Const fields</h2>
+<p>A <code>const</code> field without a value is set by the constructor, once, and is read-only after that. It needs no lock, so it is the best choice for anything that does not change after the object is made.</p>
+<pre><code>class Dog:
+    const String name
+
+    def constructor(String name):
+        this.name = name</code></pre>
+<h2 id="exposed-fields">Exposed fields</h2>
+<p><code>exposes</code> turns operations on a field into public methods, instead of writing getters and setters by hand:</p>
+<pre><code>class Dog:
+    shared Int age exposes(get: getAge, set: setAge, update: updateAge)
+    shared List&lt;String&gt; places exposes(
+        get: getPlaces,
+        push: addPlace,
+    )
+
+rio.updateAge(lambda(Int a) -&gt; Int: a + 1)</code></pre>
+<p>The operations are <code>get</code> (returns a copy), <code>set</code>, <code>update</code> (takes a function from the old value to the new one), <code>length</code> on lists and strings, and <code>push</code> and <code>pushFront</code> on lists. On a shared field each runs under the field's lock, and <code>update</code> reads and writes in one step, so <code>updateAge(f)</code> from two threads never loses a change, unlike <code>setAge(getAge() + 1)</code>. Exposing a write on a field that is not shared warns. A const field can only expose <code>get</code> and <code>length</code>.</p>
+<h2 id="local-classes">Local classes</h2>
+<p>A <code>local class</code> keeps its objects on the thread that made them. Its fields need no lock and give no warnings. The compiler checks that no object of it reaches another thread: it cannot be passed to or returned from <code>spawn</code>, stored in something <code>shared</code>, held by a class that is not local, or used by a function through a global. Passing one to a normal function call is fine, the call runs on the same thread.</p>
+<pre><code>local class Path:
+    let List&lt;Int&gt; steps = []
+    def add(Int s):
+        steps.push(s)</code></pre>
+<h2 id="threads">Threads</h2>
+<p>A method can be spawned from outside (<code>spawn c.add(1)</code>) or from inside the class (<code>spawn __log()</code>). The thread keeps the object alive while it runs.</p>
+<p>There is no automatic destructor. If a class starts threads that loop, give it a method that tells them to stop and call it, otherwise the program waits for them at exit.</p>
+<pre><code>class Worker:
+    shared stop = false
+    let List&lt;Handler&lt;None&gt;&gt; handlers = []
+
+    def __run:
+        while(!stop):
+            sleep_ms(1)
+
+    def constructor:
+        handlers.push(spawn __run())
+
+    def destroy:
+        stop = true
+        await handlers[0]
+
+let w = Worker()
+w.destroy()</code></pre>
+<h2 id="generic-classes">Generic classes</h2>
+<p>Type parameters go after the class name. The last one may be variadic (<code>...Args</code>), for use inside <code>Function&lt;...&gt;</code> or another generic class's type arguments.</p>
+<pre><code>class Box&lt;T&gt;:
+    let List&lt;T&gt; items = []
+
+    def add(T item):
+        items.push(item)
+
+class Runner&lt;R,...Args&gt;:
+    let List&lt;Function&lt;R,...Args&gt;&gt; jobs = []
+
+    def add(Function&lt;R,...Args&gt; job):
+        jobs.push(job)
+
+let b = Box&lt;Int&gt;()
+b.add(1)
+let r = Runner&lt;None&gt;()</code></pre>
+<p>Type arguments are always written out, and cannot be shared types. Generic classes compile to C++ templates, so misuse of a value of type <code>T</code> inside the class (such as <code>item + 1</code> when <code>T</code> cannot be added) is reported by the C++ compiler. If the class calls a variadic function, for example <code>job()</code>, the number of types given for <code>...Args</code> must match the number of arguments in that call.</p>
+<h2 id="inheritance">Inheritance</h2>
+<p>A class can extend one other class, declared above it in the same file. It gets the parent's fields and methods, and can replace a method by declaring one with the same name, parameter types and return type.</p>
+<pre><code>class Animal:
+    const String name
+
+    def constructor(String name):
+        this.name = name
+
+    def sound -&gt; String:
+        return "..."
+
+    def describe -&gt; String:
+        return "${name} says ${sound()}"
+
+class Dog extends Animal:
+    def constructor(String name):
+        super(name)
+
+    def sound -&gt; String:
+        return "woof"
+
+def show(Animal a):
+    print(a.describe())
+
+show(Dog("rex"))</code></pre>
+<p><code>show</code> prints <code>rex says woof</code>: a method called on an <code>Animal</code> runs the version of the object's own class. A <code>Dog</code> can be passed or stored wherever an <code>Animal</code> is expected, also in a <code>List&lt;Animal&gt;</code> (a literal <code>[Dog(...), Cat(...)]</code> is one), but a <code>List&lt;Dog&gt;</code> cannot be passed as a <code>List&lt;Animal&gt;</code>. An <code>Animal</code> cannot go where a <code>Dog</code> is expected.</p>
+<p>Inside a child, <code>super.name(...)</code> calls the parent's version of a method, also one the child overrides: <code>return "${super.sound()}!"</code>.</p>
+<p>If the parent has a constructor, a child's constructor must call it with <code>super(...)</code>. A child without a constructor of its own is created with the parent's arguments. A child cannot reuse a parent's field or method name for a field. A <code>local class</code> can only extend, or be extended by, another <code>local class</code>.</p>
+<h2 id="not-supported-yet">Not supported yet</h2>
+<p>Using a method as a value. Inheritance from or by generic classes or classes of other modules, and turning an <code>Animal</code> back into a <code>Dog</code>.</p></div>
+
+    <div id="__right__"></div>
+
+    <script>
+        // Lightweight Floral highlighter; keyword list mirrors vscode-floral-highlight/syntaxes/daisy.tmLanguage.json
+        (() => {
+            const KW = "if|elif|else|while|repeat|break|continue|return|end|try|catch|spawn|await|import|export|as|lock|let|def|class|type|lambda|declare|exposes|local|extends|const|shared|unsafe|this|true|false|None"
+            const re = new RegExp([
+                "(\\/\\/.*)",                    // comment
+                "(\"(?:\\\\.|[^\"\\\\])*\")",     // string
+                "\\b(" + KW + ")\\b",            // keyword
+                "\\b([A-Z]\\w*)\\b",             // type
+                "\\b(\\d+(?:\\.\\d+)?)\\b",      // number
+                "\\b([a-z_]\\w*)(?=\\s*\\()",    // call
+            ].join("|"), "g")
+            const cls = [, "c", "s", "k", "t", "n", "f"]
+            const esc = s => s.replace(/[&<>]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c])
+            document.querySelectorAll("pre code").forEach(el => {
+                const src = el.textContent
+                let out = "", last = 0
+                for (const m of src.matchAll(re)) {
+                    const g = m.findIndex((v, i) => i > 0 && v !== undefined)
+                    out += esc(src.slice(last, m.index)) + `<span class="hl-${cls[g]}">${esc(m[0])}</span>`
+                    last = m.index + m[0].length
+                }
+                el.innerHTML = out + esc(src.slice(last))
+            })
+        })()
+    </script>
+
+
+</body>
+
+</html>

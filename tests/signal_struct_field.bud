@@ -1,0 +1,19 @@
+// a Signal can be a struct field, and copies of the struct share it
+type Gate = {Signal<Int> sig, String name}
+
+shared g = Gate { name: "a" }
+
+def waiter -> Int:
+    return g.sig.wait()
+
+let h = spawn waiter()
+while(!h.done()):
+    g.sig.notify(7)
+    sleep_ms(5)
+print(await h)
+
+/*
+@@@EXPECTS@@@
+7
+@@@END@@@
+*/

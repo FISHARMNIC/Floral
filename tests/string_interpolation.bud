@@ -1,0 +1,14 @@
+// ${...} accepts any expression, including method calls
+let x = 10
+let name = "Bo"
+print("double is ${x * 2}")
+print("${name} has ${name.length()} letters")
+print("first: ${name.at(0)} sum: ${x + 5}")
+
+/*
+@@@EXPECTS@@@
+double is 20
+Bo has 2 letters
+first: B sum: 15
+@@@END@@@
+*/

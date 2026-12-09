@@ -29,14 +29,31 @@ print(alice.age)    // 30
 alice.age = 31
 ```
 
+## Printing
+
+`print` shows the type name and every field. Nested structs and lists work too, and a shared struct is read under its lock.
+
+```
+print(alice)   // Person {name: "Alice", age: 31}
+```
+
+## Comparing
+
+`==` and `!=` compare every field: nested structs, lists and `T?` fields by their contents, class objects by whether they are the same object. A shared struct is read under its lock. A struct holding a `Function` cannot be compared. `<` and the other orderings do not work on structs.
+
+```
+let a = Person {name: "Alice", age: 31}
+print(a == alice)   // true, the same fields
+```
+
 ## Shared structs
 
-Prefix with `$` or `shared` to make the whole struct shared across threads.
+Declare with `shared` to make the whole struct shared across threads.
 
 ```
 shared bob = Person { name: "Bob", age: 25 }
 
-def birthday($Person p):
+def birthday(shared Person p):
     p.age = p.age + 1
 
 spawn birthday(bob)

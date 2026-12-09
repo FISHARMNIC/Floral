@@ -12,19 +12,22 @@
       "include": "#numbers"
     },
     {
-      "include": "#keywords"
+      "include": "#declarations"
     },
     {
       "include": "#types"
     },
     {
+      "include": "#keywords"
+    },
+    {
       "include": "#constants"
     },
     {
-      "include": "#operators"
+      "include": "#functions"
     },
     {
-      "include": "#functions"
+      "include": "#operators"
     },
     {
       "include": "#variables"
@@ -48,22 +51,47 @@
       ]
     },
     "interpolation": {
-      "name": "meta.interpolation.floral",
+      "name": "meta.interpolation.floral meta.embedded",
       "begin": "\\$\\{",
       "end": "\\}",
-      "beginCaptures": { "0": { "name": "punctuation.definition.template-expression.begin.floral" } },
-      "endCaptures":   { "0": { "name": "punctuation.definition.template-expression.end.floral" } },
-      "patterns": [{ "include": "#keywords" }, { "include": "#types" }, { "include": "#functions" }, { "include": "#variables" }]
+      "beginCaptures": {
+        "0": {
+          "name": "punctuation.definition.template-expression.begin.floral"
+        }
+      },
+      "endCaptures": {
+        "0": {
+          "name": "punctuation.definition.template-expression.end.floral"
+        }
+      },
+      "patterns": [
+        {
+          "include": "#braces"
+        },
+        {
+          "include": "$self"
+        }
+      ]
     },
     "strings": {
       "patterns": [
+        {
+          "comment": "import <name>: a library from the .bconfig's libs",
+          "name": "string.quoted.other.lt-gt.floral",
+          "match": "(?<=\\bimport\\s)\\s*<\\w+>"
+        },
         {
           "name": "string.quoted.double.floral",
           "begin": "\"",
           "end": "\"",
           "patterns": [
-            { "include": "#interpolation" },
-            { "name": "constant.character.escape.floral", "match": "\\\\." }
+            {
+              "name": "constant.character.escape.floral",
+              "match": "\\\\."
+            },
+            {
+              "include": "#interpolation"
+            }
           ]
         },
         {
@@ -71,7 +99,13 @@
           "begin": "'",
           "end": "'",
           "patterns": [
-            { "name": "constant.character.escape.floral", "match": "\\\\." }
+            {
+              "name": "constant.character.escape.floral",
+              "match": "\\\\."
+            },
+            {
+              "include": "#interpolation"
+            }
           ]
         }
       ]
@@ -79,66 +113,46 @@
     "numbers": {
       "patterns": [
         {
-          "name": "constant.numeric.floral",
-          "match": "\\b\\d+(\\.\\d+)?\\b"
+          "name": "constant.numeric.floral.floral",
+          "match": "\\b\\d+(\\.\\d+|f)?\\b"
         }
       ]
     },
     "keywords": {
       "patterns": [
         {
-          "comment": "type keyword followed by the defined type name",
-          "match": "\\b(type)\\s+([A-Z][a-zA-Z0-9_]*)",
-          "captures": {
-            "1": { "name": "keyword.control.floral" },
-            "2": { "name": "entity.name.type.floral" }
-          }
+          "name": "keyword.control.floral",
+          "match": "\\b(if|elif|else|while|repeat|break|continue|return|end|try|catch|spawn|await|import|export|as)\\b|\\block(?=\\s*\\(.*\\)\\s*:)"
         },
         {
-          "name": "keyword.control.floral",
-          "match": "\\b(if|elif|else|while|for|break|return|function|def|end|let|restricted|spawn|await|match|shared|cpp|include|lam|lambda|const|import|export|as)\\b"
+          "name": "storage.type.floral",
+          "match": "\\b(let|def|function|class|type|struct|lam|lambda|declare|exposes)\\b|\\blocal(?=\\s+class\\b)|\\bextends(?=\\s+\\w+\\s*:)"
+        },
+        {
+          "name": "storage.modifier.floral",
+          "match": "\\b(const|shared|unsafe)\\b"
         }
       ]
     },
     "types": {
       "patterns": [
         {
-          "comment": "Shared generic type $List<Integer>",
-          "match": "(\\$)([A-Z][a-zA-Z0-9_]*)(<)([A-Z][a-zA-Z0-9_]*)(>)",
-          "captures": {
-            "1": { "name": "storage.modifier.shared.floral" },
-            "2": { "name": "support.type.floral" },
-            "3": { "name": "punctuation.floral" },
-            "4": { "name": "support.type.floral" },
-            "5": { "name": "punctuation.floral" }
-          }
-        },
-        {
-          "comment": "Generic type List<Integer>",
-          "match": "\\b([A-Z][a-zA-Z0-9_]*)(<)([A-Z][a-zA-Z0-9_]*)(>)",
-          "captures": {
-            "1": { "name": "support.type.floral" },
-            "2": { "name": "punctuation.floral" },
-            "3": { "name": "support.type.floral" },
-            "4": { "name": "punctuation.floral" }
-          }
-        },
-        {
-          "comment": "Shared type prefix $Type - $ gets storage.type color, TypeName gets type color",
-          "match": "(\\$)(Integer|Int|String|Float|Boolean|Handler|[A-Z][a-zA-Z0-9_]*)",
-          "captures": {
-            "1": { "name": "storage.modifier.shared.floral" },
-            "2": { "name": "support.type.floral" }
-          }
+          "name": "storage.modifier.shared.floral",
+          "match": "\\$(?=[A-Za-z_])"
         },
         {
           "name": "support.type.floral",
-          "match": "\\b(None|Bool|Integer|Int|String|Float|Handler)\\b"
+          "match": "\\b(None|Bool|Boolean|Integer|Int|String|Float|Byte|Complex|List|Handler|Future|Signal|Timer|Function|TimeoutResponse|Optional|cppType)\\b"
         },
         {
-          "comment": "User-defined type names (PascalCase) used as values e.g. struct literals",
+          "comment": "capitals in type positions (inside <...>, after ->, before a name) so `T` is a type but `const N` stays a constant",
           "name": "entity.name.type.floral",
-          "match": "\\b[A-Z][a-zA-Z0-9_]*\\b"
+          "match": "(?<=<|<\\s|,\\s|,)[A-Z]\\w*\\b(?=[\\w\\s,<>|\\[\\]]*>)|(?<=->\\s|->)[A-Z]\\w*\\b|\\b[A-Z]\\w*\\b(?=\\??\\s+(?!(?:if|else|as)\\b)[a-z_]\\w*\\s*(?:[=,):};]|$|exposes\\b))"
+        },
+        {
+          "comment": "a mixed-case capital is a type, also when called: `Widget()` constructs one. ALL_CAPS stays a constant",
+          "name": "entity.name.type.floral",
+          "match": "\\b[A-Z]\\w*[a-z]\\w*\\b"
         }
       ]
     },
@@ -154,19 +168,41 @@
       "patterns": [
         {
           "name": "keyword.operator.floral",
-          "match": "(->|==|!=|<=|>=|<|>|=|\\+|-|\\*|/|%|&&|\\|\\||!(?!=))"
+          "match": "->|\\.\\.\\.|==|!=|<=|>=|&&|\\|\\||\\*\\*|[<>=+\\-*/%!?]"
         }
       ]
     },
     "functions": {
       "patterns": [
         {
+          "match": "\\bthis\\b|\\bsuper(?=\\s*[(.])",
+          "name": "variable.language.this.floral"
+        },
+        {
+          "match": "\\b(thread)(\\.)(parent|children|id|cancelled)\\b",
+          "captures": {
+            "1": {
+              "name": "variable.language.floral"
+            },
+            "2": {
+              "name": "punctuation.floral"
+            },
+            "3": {
+              "name": "variable.language.floral"
+            }
+          }
+        },
+        {
+          "name": "support.class.floral",
+          "match": "\\b(io|file|web|process|math)(?=\\.)"
+        },
+        {
           "name": "support.function.floral",
-          "match": "\\b(send|receive|print)\\s*(?=\\()"
+          "match": "(?<!\\.)\\b(print|sleep_ms|waitUntil|timeout|toInteger|toFloat|toString|complex|send|receive|canReceive|pending|genlist|cpp|cppInclude|cppFlags|cppFlagsFrom|cppCall|cppFunction)\\b(?=\\s*[(<])"
         },
         {
           "name": "entity.name.function.floral",
-          "match": "\\b[a-zA-Z_][a-zA-Z0-9_]*\\s*(?=\\()"
+          "match": "\\b[A-Za-z_]\\w*(?=\\s*\\()"
         }
       ]
     },
@@ -183,6 +219,55 @@
         {
           "name": "punctuation.floral",
           "match": "[\\{\\}\\[\\]().,;:]"
+        }
+      ]
+    },
+    "braces": {
+      "begin": "\\{",
+      "end": "\\}",
+      "patterns": [
+        {
+          "include": "#braces"
+        },
+        {
+          "include": "$self"
+        }
+      ]
+    },
+    "declarations": {
+      "patterns": [
+        {
+          "match": "\\b(def|function)\\s+([A-Za-z_]\\w*)",
+          "captures": {
+            "1": {
+              "name": "storage.type.function.floral"
+            },
+            "2": {
+              "name": "entity.name.function.floral"
+            }
+          }
+        },
+        {
+          "match": "\\b(class)\\s+([A-Za-z_]\\w*)",
+          "captures": {
+            "1": {
+              "name": "storage.type.class.floral"
+            },
+            "2": {
+              "name": "entity.name.type.class.floral"
+            }
+          }
+        },
+        {
+          "match": "\\b(type|struct)\\s+([A-Za-z_]\\w*)",
+          "captures": {
+            "1": {
+              "name": "storage.type.floral"
+            },
+            "2": {
+              "name": "entity.name.type.floral"
+            }
+          }
         }
       ]
     }

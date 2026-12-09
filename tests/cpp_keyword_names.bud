@@ -1,0 +1,42 @@
+// names that are reserved in C++ are ordinary names in Floral
+type union = {Int new, String default}
+
+local class template:
+    let List<Int> delete = [1, 2, 3]
+
+    def register(Int this) -> Int:
+        delete.delete(0)
+        return delete.length() + this
+    end
+end
+
+def do(Int int, Int double) -> Int:
+    return int * double
+end
+
+let void = union{new: 1, default: "a"}
+let List<Int> xor = [1, 2]
+xor.delete(0)
+let operator = template()
+print(void, void.new, xor, operator.register(10))
+print(do(double = 5, int = 3), "${do(1, 2)}")
+repeat(let auto = 0, 2):
+    let f = lambda(Int char): char + auto
+    print(f(1))
+end
+try:
+    let List<Int> short
+    short.pop()
+catch(namespace):
+    print(namespace)
+end
+
+/*
+@@@EXPECTS@@@
+union {new: 1, default: "a"} 1 [2] 12
+15 2
+1
+2
+pop from empty list
+@@@END@@@
+*/

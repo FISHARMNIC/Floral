@@ -12,30 +12,101 @@ The spawned function runs concurrently. The handler is used to communicate with 
 
 ## await
 
-Blocks until the thread finishes and returns its return value.
+Blocks until the thread finishes and returns its return value. `await` also takes a receive future (see send / receive below).
 
 ```
 let result = await handle
 ```
 
+Several handlers can be awaited in one statement. They are awaited in order and their results are discarded, so use separate `let ... = await` statements to keep values:
+
+```
+await a, b, c
+```
+
+A list of handlers can be awaited as a whole. A `List<Handler<T>>` gives a `List<T>` in the same order, a `List<Handler<None>>` gives nothing:
+
+```
+let List<Handler<Int>> workers = []
+repeat(let i = 0, 4):
+    workers.push(spawn square(i))
+end
+let results = await workers
+```
+
+The handlers are awaited in list order and the first error is thrown. A shared list is copied first, so other threads can use it during the wait.
+
+## await thread.children
+
+`await thread.children` blocks until every thread spawned by the current thread has finished, skipping the ones already awaited or cancelled by `timeout`. Results are discarded.
+
+```
+repeat(let i = 0, 4):
+    spawn worker(i)
+end
+await thread.children
+```
+
+Threads are awaited in the order they were spawned. If one failed, its error is thrown here and using `await thread.children` again waits for the rest. Threads spawned by a child belong to that child.
+
+`thread.children.pending()` returns how many threads spawned by the current thread are still running, without waiting. A thread cancelled by `timeout` is counted until it has actually stopped.
+
+## next
+
+`list.next()` waits until any thread in a list of handlers has finished, removes its handle from the list and returns it. Use `await` on it to get the result. This handles results in the order the threads finish:
+
+```
+while(workers.length() > 0):
+    const result = await workers.next()
+    print(result)
+```
+
+If several threads have already finished, the first of them in the list is taken. If the thread failed, `await` throws its error. Calling `next` on an empty list is an error. It cannot be called on a `const` or `shared` list.
+
+## thread.id
+
+`thread.id` is an `Integer` that is different for every thread. The main thread is 0. It can be read anywhere, including top level code and class methods.
+
+## waitUntil
+
+`waitUntil(condition)` blocks until the condition is true. The condition is re-checked after every write to a shared variable.
+
+```
+shared finished = 0
+
+def worker:
+    finished = finished + 1
+end
+
+spawn worker()
+spawn worker()
+waitUntil(finished == 2)
+```
+
+The condition should only read shared variables. Changes to anything else, including `unsafe` variables, messages (`thread.parent.canReceive()`) and `handle.done()`, do not wake it. A `waitUntil` inside a thread cancelled by `timeout` stops waiting.
+
+## What cannot be spawned
+
+These only make sense on the calling thread, so `spawn` on them is a compile error: the `thread.parent` methods and their short forms, `thread.children.pending`, `sleep_ms`, `timeout`, `waitUntil`, `Timer` methods, and the methods of handlers and signals.
+
 ## send / receive
 
 Threads communicate with their parent through a message channel. Messages are strings.
 
-Inside a spawned function, `send` sends a message to the parent:
+Inside a spawned function, `thread.parent` is the channel to the thread that spawned it. `thread.parent.send` sends a message to the parent:
 
 ```
 def worker(Int n) -> Int:
-    send("halfway")
+    thread.parent.send("halfway")
     return n * 2
 end
 ```
 
-The parent calls `.receive()` on the handler to block until a message arrives:
+`.receive()` on the handler, or `thread.parent.receive()` in the thread, gives a `Future<String>`: the next message, once it is there. `await` it to block until it arrives:
 
 ```
 let handle = spawn worker(5)
-let msg = handle.receive()   // blocks until worker calls send()
+let msg = await handle.receive()   // blocks until worker sends
 let val = await handle
 ```
 
@@ -43,7 +114,7 @@ The same also works vice-versa:
 
 ```
 def worker:
-    let res = receive()
+    let res = await thread.parent.receive()
     print("Got:", res)
 end
 
@@ -52,44 +123,98 @@ handle.send("okay")
 await handle
 ```
 
+Inside a function, `send`, `receive`, `canReceive` and `pending` are short for the `thread.parent` methods. A function of your own with one of these names takes precedence.
+
+```
+def worker:
+    send("ready")
+    print(await receive())
+end
+```
+
+### Receive futures
+
+- A message is taken only when a future is successfully awaited. A future that is never awaited, or that times out, loses nothing.
+- A future is not tied to one message when it is made: it takes the next unread one at the time it is awaited.
+- Awaiting the same future again gives the same string.
+- Futures can be stored in variables and lists (`List<Future<String>>`), and `await list` gives a `List<String>`.
+
+`timeout(future, ms)` waits up to `ms` milliseconds and returns a `TimeoutResponse<String>`. The future stays usable afterwards:
+
+```
+def worker:
+    let msg = timeout(thread.parent.receive(), 50)
+    if(msg.fail):
+        print("no message in 50 ms")
+    else:
+        print(msg.res)
+    end
+end
+
+await spawn worker()
+```
+
+`thread.parent.canReceive()` and `thread.parent.pending()` check for unread messages from the parent. `thread.parent` and the short forms can only be used inside a function. In a function that was called normally there is no parent: `send` does nothing, awaiting `receive()` gives `"__DT_NO_SPAWN"` and `pending` returns 0. `thread` is a reserved name.
+
 ## done / pending
 
 ```
 while(!handle.done() || handle.pending()):
-    let msg = handle.receive()
+    let msg = await handle.receive()
     print(msg)
 end
 ```
 
 `done()` returns true once the thread has finished. `pending()` returns the number of unread messages.
 
-## timeout_ms
+## timeout
 
-`timeout_ms(ms, handle)` waits up to `ms` milliseconds for a thread to finish and returns a `TimeoutResponse<T>` (see [Types](/Floral/Types/Types.html)).
+`timeout(handle, ms)` waits up to `ms` milliseconds for a thread to finish and returns a `TimeoutResponse<T>` (see [Types](/Floral/Types/Types.html)). It also takes a receive future, which is not cancelled when the time runs out.
 
 ```
 def worker() -> Integer:
     sleep_ms(100)
     return 42
 
-let result = timeout_ms(500, spawn worker())
+let result = timeout(spawn worker(), 500)
 
-if result.fail:
+if(result.fail):
     print("timed out")
 else:
     print(result.res)
 ```
 
-If the timeout fires, the child thread is signalled to stop. Any call to `await` inside that thread will throw. You cannot await a handler after its timeout has expired.
+If the timeout fires, the child thread is signalled to stop. It is stopped at its next runtime operation, such as printing, using a shared variable or a pass through a loop (checked every 1024 passes), unless it reads `thread.cancelled`. A `sleep_ms` in it wakes right away. Any call to `await` inside that thread will throw. You cannot await a handler after its timeout has expired.
 
 ```
 let h = spawn worker()
-let result = timeout_ms(100, h)
+let result = timeout(h, 100)
 
-if result.fail:
+if(result.fail):
     // h is no longer usable here, do not await it
     print("gave up")
 ```
+
+## thread.cancelled
+
+`thread.cancelled` is `true` once the current thread has been cancelled by `timeout`. A thread that reads it, whatever the value, takes over stopping itself from then on: printing, shared variables, method calls, `spawn` and the like keep working, so it can leave its loop and clean up. Read it before the thread does anything that could stop it, typically as a loop condition:
+
+```
+shared stopped = false
+
+def worker -> Int:
+    while(!thread.cancelled):
+        sleep_ms(1)
+    end
+    stopped = true   // cleanup
+    return 0
+end
+
+timeout(spawn worker(), 50)
+waitUntil(stopped)
+```
+
+A cancelled thread is still stopped by `await` (including `await thread.children`), and by `waitUntil`, a signal `wait` or `thread.parent.receive` if they would have to wait. Its `sleep_ms` returns early instead of stopping it, so a `while(!thread.cancelled):` loop that sleeps leaves at once. A thread that reads `thread.cancelled` but ignores it keeps running, and the program waits for it before exiting.
 
 ## Shared variables
 
@@ -108,3 +233,58 @@ print(total)   // 42
 ```
 
 All accesses to a shared variable are atomic.
+Each statement is one step: `total = total + amount` reads and writes `total` without another thread getting in between. Two statements are two steps. Here another thread can take the last item between the check and the `pop`:
+
+```
+shared List<Int> jobs = [1, 2, 3]
+
+if(jobs.length() > 0):
+    jobs.pop()      // warning: 'jobs' is read on line 3 and changed here in a separate step
+```
+
+The compiler warns when a shared value is changed using something read from it in an earlier statement, through a local variable or an `if`/`while` condition. Fix it by writing the change as one statement, or by holding the lock for the whole block with `lock`. For a queue, `tryPop` and `tryPopFront` check and take in one step: `while(let job = jobs.tryPopFront()):`.
+
+Top level code runs only on the main thread, so a shared global that no function writes has a single writer and does not warn there.
+
+## lock
+
+`lock(x):` holds the lock of a shared variable or field until the block ends, so every read and write of `x` inside it is one step. Other threads using `x` wait. The lock is let go at the end of the block, and also on `return`, `break` or an error.
+
+```
+shared List<Int> seen = []
+
+def add():
+    lock(seen):
+        let n = seen.length()
+        seen.push(n)
+```
+
+Keep the block short, and do not `await` inside it. A shared `Int`, `Float`, `Bool` or `Byte` has no lock (it is atomic), so `lock` refuses it: write its update as one statement, like `count = count - 1 if count > 0 else count`. Taking two locks in opposite orders in two threads deadlocks; the compiler does not check this.
+
+## setIfChanged / compareSet
+
+Two methods on a shared variable or field do a check and a set as one step, without a `lock` block. On a shared `Int`, `Float`, `Bool` or `Byte` they take no lock at all. Structs, lists and `T?` compare by their contents, as with `==`.
+
+`x.setIfChanged(new)` sets `x` to `new` if it differs, and returns whether it did:
+
+```
+shared Size size = Size {w: 0, h: 0}
+
+def resize(const Size next):
+    if (size.setIfChanged(next)):
+        relayout(next)   // runs once per change, outside any lock
+```
+
+If two threads resize to the same size at the same moment, only one of them gets `true`.
+
+`x.compareSet(expected, new)` sets `x` to `new` only if it equals `expected`, and returns whether it did. Use it when the new value depends on the old one, and loop until it goes through:
+
+```
+shared Int total = 0
+
+def add():
+    let done = false
+    while(!done):
+        let old = total
+        done = total.compareSet(old, old + 1)
+```

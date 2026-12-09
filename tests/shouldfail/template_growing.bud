@@ -1,0 +1,8 @@
+def deeper(x) -> Int:
+    return deeper([x])
+
+deeper(1)
+
+/*
+@@@FAILS@@@
+*/

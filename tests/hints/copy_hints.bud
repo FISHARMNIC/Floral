@@ -1,0 +1,233 @@
+// Copy hints (`copy` / `ref` in the editor) checked against what the program really does.
+// Each case changes a value on one side and prints whether the other side saw it. The test runner
+// checks that the hint on each line with a case comment names the same thing, and that no other line has a hint.
+// The arrow `=>` lines are probes, they must not produce hints of their own.
+
+type Box = {Int n}
+
+class Dog:
+    shared Int age = 0
+    def birthday():
+        age = age + 1
+    def getAge -> Int:
+        return age
+
+local class Keeper:
+    let List<Int> kept
+    let Bool fieldShares = false
+    def constructor(List<Int> given):
+        kept = given // case assign_field
+        given.push(9)
+        fieldShares = kept.length() == given.length()
+    def add():
+        kept.push(1)
+    def sharesField -> Bool:
+        return fieldShares
+
+def kind(Bool seen) -> String:
+    if (seen):
+        return "ref"
+    return "copy"
+
+// declarations
+let List<Int> l1 = [0]
+let l1b = l1 // case decl_list
+l1b.push(1)
+print("case decl_list:", kind(l1.length() == 2))
+
+let s1 = Box {n: 0}
+let s1b = s1 // case decl_struct
+s1b.n = 1
+print("case decl_struct:", kind(s1.n == 1))
+
+let List<Int>? o1 = [0]
+let o1b = o1 // case decl_optional
+o1b!.push(1)
+print("case decl_optional:", kind(o1!.length() == 2))
+
+let d1 = Dog()
+let d1b = d1 // case decl_object
+d1b.birthday()
+print("case decl_object:", kind(d1.getAge() == 1))
+
+let Dog? od1 = Dog()
+let od1b = od1 // case decl_optional_object
+od1b!.birthday()
+print("case decl_optional_object:", kind(od1!.getAge() == 1))
+
+const List<Int> c1 = [0]
+let c1b = c1 // case decl_from_const
+c1b.push(1)
+print("case decl_from_const:", kind(c1.length() == 2))
+
+let List<Int>? o2 = [0]
+let o2inner = o2! // case decl_unwrapped
+o2inner.push(1)
+print("case decl_unwrapped:", kind(o2!.length() == 2))
+
+let List<Int> l2 = [0]
+const l2c = l2 // case decl_const_from_mutable
+l2.push(1)
+print("case decl_const_from_mutable:", kind(l2c.length() == 2))
+
+let List<Int> l3 = [0]
+shared l3s = l3 // case decl_shared
+l3.push(1)
+print("case decl_shared:", kind(l3s.length() == 2))
+
+let List<List<Int>> nested = [[0]]
+let row = nested[0] // case decl_index
+row.push(1)
+print("case decl_index:", kind(nested[0].length() == 2))
+
+// assignments
+let List<Int> a1 = [0]
+let List<Int> a1b = [5]
+a1b = a1 // case assign_list
+a1b.push(1)
+print("case assign_list:", kind(a1.length() == 2))
+
+let List<Int>? a2 = [0]
+let List<Int>? a2b
+a2b = a2 // case assign_optional
+a2b!.push(1)
+print("case assign_optional:", kind(a2!.length() == 2))
+
+let a3 = Box {n: 0}
+let a3b = Box {n: 5}
+a3b = a3 // case assign_struct
+a3b.n = 1
+print("case assign_struct:", kind(a3.n == 1))
+
+let a4 = Dog()
+let a4b = Dog()
+a4b = a4 // case assign_object
+a4b.birthday()
+print("case assign_object:", kind(a4.getAge() == 1))
+
+// calls
+def pushList(List<Int> xs):
+    xs.push(1)
+def pushShared(shared Int n):
+    n = n + 1
+def pushUnsafe(unsafe List<Int> xs):
+    xs.push(1)
+def setBox(Box b):
+    b.n = 1
+def pushOptional(List<Int>? xs):
+    xs!.push(1)
+def ageDog(Dog d):
+    d.birthday()
+def ageOptionalDog(Dog? d):
+    d!.birthday()
+
+let List<Int> p1 = [0]
+pushList(p1) // case call_list
+print("case call_list:", kind(p1.length() == 2))
+
+shared Int p2 = 0
+pushShared(p2) // case call_shared
+print("case call_shared:", kind(p2 == 1))
+
+unsafe List<Int> p3 = [0]
+pushUnsafe(p3) // case call_unsafe
+print("case call_unsafe:", kind(p3.length() == 2))
+
+let p4 = Box {n: 0}
+setBox(p4) // case call_struct
+print("case call_struct:", kind(p4.n == 1))
+
+let List<Int>? p5 = [0]
+pushOptional(p5) // case call_optional
+print("case call_optional:", kind(p5!.length() == 2))
+
+let p6 = Dog()
+ageDog(p6) // case call_object
+print("case call_object:", kind(p6.getAge() == 1))
+
+let Dog? p7 = Dog()
+ageOptionalDog(p7) // case call_optional_object
+print("case call_optional_object:", kind(p7!.getAge() == 1))
+
+let List<Int> p8 = [0]
+let keeper = Keeper(p8) // case call_constructor
+keeper.add()
+print("case call_constructor:", kind(p8.length() == 2))
+print("case assign_field:", kind(keeper.sharesField()))
+
+class Pusher:
+    def push(List<Int> xs):
+        xs.push(1)
+let pusher = Pusher()
+let List<Int> p9 = [0]
+pusher.push(p9) // case call_method
+print("case call_method:", kind(p9.length() == 2))
+
+// spawn
+let List<Int> t1 = [0]
+await spawn pushList(t1) // case spawn_list
+print("case spawn_list:", kind(t1.length() == 2))
+
+shared Int t2 = 0
+await spawn pushShared(t2) // case spawn_shared
+print("case spawn_shared:", kind(t2 == 1))
+
+unsafe List<Int> t3 = [0]
+await spawn pushUnsafe(t3) // case spawn_unsafe
+print("case spawn_unsafe:", kind(t3.length() == 2))
+
+let List<Int>? t4 = [0]
+await spawn pushOptional(t4) // case spawn_optional
+print("case spawn_optional:", kind(t4!.length() == 2))
+
+let t5 = Dog()
+await spawn ageDog(t5) // case spawn_object
+print("case spawn_object:", kind(t5.getAge() == 1))
+
+let Dog? t6 = Dog()
+await spawn ageOptionalDog(t6) // case spawn_optional_object
+print("case spawn_optional_object:", kind(t6!.getAge() == 1))
+
+// values stored into list literals, struct literals and push
+type Holder = {List<Int> inner}
+
+let List<Int> i1 = [0]
+let i1list = [i1] // case item_list_literal
+i1list[0].push(1)
+print("case item_list_literal:", kind(i1.length() == 2))
+
+let List<Int> i2 = [0]
+let i2holder = Holder {inner: i2} // case item_struct_literal
+i2holder.inner.push(1)
+print("case item_struct_literal:", kind(i2.length() == 2))
+
+let List<Int> i3 = [0]
+let List<List<Int>> i3outer = []
+i3outer.push(i3) // case item_push
+i3outer[0].push(1)
+print("case item_push:", kind(i3.length() == 2))
+
+let List<Int> i4 = [0]
+shared List<List<Int>> i4shared = [[5]]
+i4shared.push(i4) // case item_push_shared
+i4.push(1)
+print("case item_push_shared:", kind(i4shared[1].length() == 2))
+
+const List<Int> i5 = [0]
+let i5list = [i5] // case item_const
+i5list[0].push(1)
+print("case item_const:", kind(i5.length() == 2))
+
+let i6 = Dog()
+let i6list = [i6] // case item_object
+i6list[0].birthday()
+print("case item_object:", kind(i6.getAge() == 1))
+
+let List<Int>? i7 = [0]
+let i7list = [i7] // case item_optional
+i7list[0]!.push(1)
+print("case item_optional:", kind(i7!.length() == 2))
+
+/*
+@@@HINTS@@@
+*/

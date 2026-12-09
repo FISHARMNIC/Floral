@@ -104,10 +104,18 @@
 
         pre>code,
         pre {
-            background-color: rgb(106, 106, 106);
-            color: rgb(255, 255, 255);
+            background-color: rgb(40, 42, 46);
+            color: rgb(225, 228, 232);
             border-radius: 10px;
         }
+
+        /* Floral code colours, set by the highlighter script at the end of <body> */
+        .hl-c { color: rgb(130, 138, 145); font-style: italic; }
+        .hl-s { color: rgb(158, 203, 255); }
+        .hl-k { color: rgb(249, 117, 131); }
+        .hl-t { color: rgb(179, 146, 240); }
+        .hl-n { color: rgb(121, 184, 255); }
+        .hl-f { color: rgb(255, 171, 112); }
 
         pre {
             padding: 10px;
@@ -156,7 +164,9 @@
     <div id="__link_train__"><a href="/Floral">Floral</a> > <a href="/Floral/Threading">Threading</a> > <a href="/Floral/Threading/Threading">Threading</a></div>
     <div class="sidenav">
         <a href="https://fisharmnic.github.io/Floral/" style="font-size: larger; background-color:#7a7a7a">Home</a>
-        </details><details><summary>Control</summary>
+        </details><details><summary>Classes</summary>
+<a href="/Floral/Classes/Classes.html">• Classes</a>
+</details><details><summary>Control</summary>
 <a href="/Floral/Control/Control.html">• Control</a>
 </details><details><summary>Functions</summary>
 <a href="/Floral/Functions/Functions.html">• Functions</a>
@@ -168,6 +178,7 @@
 <a href="/Floral/Methods/Process.html">• Process</a>
 <a href="/Floral/Methods/Signal.html">• Signal</a>
 <a href="/Floral/Methods/Strings.html">• Strings</a>
+<a href="/Floral/Methods/Timer.html">• Timer</a>
 <a href="/Floral/Methods/Web.html">• Web</a>
 </details><details><summary>Modules</summary>
 <a href="/Floral/Modules/modules.html">• modules</a>
@@ -188,53 +199,131 @@
 <pre><code>let handle = spawn myFunction(arg1, arg2)</code></pre>
 <p>The spawned function runs concurrently. The handler is used to communicate with it and retrieve its return value.</p>
 <h2 id="await">await</h2>
-<p>Blocks until the thread finishes and returns its return value.</p>
+<p>Blocks until the thread finishes and returns its return value. <code>await</code> also takes a receive future (see send / receive below).</p>
 <pre><code>let result = await handle</code></pre>
+<p>Several handlers can be awaited in one statement. They are awaited in order and their results are discarded, so use separate <code>let ... = await</code> statements to keep values:</p>
+<pre><code>await a, b, c</code></pre>
+<p>A list of handlers can be awaited as a whole. A <code>List&lt;Handler&lt;T&gt;&gt;</code> gives a <code>List&lt;T&gt;</code> in the same order, a <code>List&lt;Handler&lt;None&gt;&gt;</code> gives nothing:</p>
+<pre><code>let List&lt;Handler&lt;Int&gt;&gt; workers = []
+repeat(let i = 0, 4):
+    workers.push(spawn square(i))
+end
+let results = await workers</code></pre>
+<p>The handlers are awaited in list order and the first error is thrown. A shared list is copied first, so other threads can use it during the wait.</p>
+<h2 id="await-threadchildren">await thread.children</h2>
+<p><code>await thread.children</code> blocks until every thread spawned by the current thread has finished, skipping the ones already awaited or cancelled by <code>timeout</code>. Results are discarded.</p>
+<pre><code>repeat(let i = 0, 4):
+    spawn worker(i)
+end
+await thread.children</code></pre>
+<p>Threads are awaited in the order they were spawned. If one failed, its error is thrown here and using <code>await thread.children</code> again waits for the rest. Threads spawned by a child belong to that child.</p>
+<p><code>thread.children.pending()</code> returns how many threads spawned by the current thread are still running, without waiting. A thread cancelled by <code>timeout</code> is counted until it has actually stopped.</p>
+<h2 id="next">next</h2>
+<p><code>list.next()</code> waits until any thread in a list of handlers has finished, removes its handle from the list and returns it. Use <code>await</code> on it to get the result. This handles results in the order the threads finish:</p>
+<pre><code>while(workers.length() &gt; 0):
+    const result = await workers.next()
+    print(result)</code></pre>
+<p>If several threads have already finished, the first of them in the list is taken. If the thread failed, <code>await</code> throws its error. Calling <code>next</code> on an empty list is an error. It cannot be called on a <code>const</code> or <code>shared</code> list.</p>
+<h2 id="threadid">thread.id</h2>
+<p><code>thread.id</code> is an <code>Integer</code> that is different for every thread. The main thread is 0. It can be read anywhere, including top level code and class methods.</p>
+<h2 id="waituntil">waitUntil</h2>
+<p><code>waitUntil(condition)</code> blocks until the condition is true. The condition is re-checked after every write to a shared variable.</p>
+<pre><code>shared finished = 0
+
+def worker:
+    finished = finished + 1
+end
+
+spawn worker()
+spawn worker()
+waitUntil(finished == 2)</code></pre>
+<p>The condition should only read shared variables. Changes to anything else, including <code>unsafe</code> variables, messages (<code>thread.parent.canReceive()</code>) and <code>handle.done()</code>, do not wake it. A <code>waitUntil</code> inside a thread cancelled by <code>timeout</code> stops waiting.</p>
+<h2 id="what-cannot-be-spawned">What cannot be spawned</h2>
+<p>These only make sense on the calling thread, so <code>spawn</code> on them is a compile error: the <code>thread.parent</code> methods and their short forms, <code>thread.children.pending</code>, <code>sleep_ms</code>, <code>timeout</code>, <code>waitUntil</code>, <code>Timer</code> methods, and the methods of handlers and signals.</p>
 <h2 id="send--receive">send / receive</h2>
 <p>Threads communicate with their parent through a message channel. Messages are strings.</p>
-<p>Inside a spawned function, <code>send</code> sends a message to the parent:</p>
+<p>Inside a spawned function, <code>thread.parent</code> is the channel to the thread that spawned it. <code>thread.parent.send</code> sends a message to the parent:</p>
 <pre><code>def worker(Int n) -&gt; Int:
-    send("halfway")
+    thread.parent.send("halfway")
     return n * 2
 end</code></pre>
-<p>The parent calls <code>.receive()</code> on the handler to block until a message arrives:</p>
+<p><code>.receive()</code> on the handler, or <code>thread.parent.receive()</code> in the thread, gives a <code>Future&lt;String&gt;</code>: the next message, once it is there. <code>await</code> it to block until it arrives:</p>
 <pre><code>let handle = spawn worker(5)
-let msg = handle.receive()   // blocks until worker calls send()
+let msg = await handle.receive()   // blocks until worker sends
 let val = await handle</code></pre>
 <p>The same also works vice-versa:</p>
 <pre><code>def worker:
-    let res = receive()
+    let res = await thread.parent.receive()
     print("Got:", res)
 end
 
 let handle = spawn worker()
 handle.send("okay")
 await handle</code></pre>
+<p>Inside a function, <code>send</code>, <code>receive</code>, <code>canReceive</code> and <code>pending</code> are short for the <code>thread.parent</code> methods. A function of your own with one of these names takes precedence.</p>
+<pre><code>def worker:
+    send("ready")
+    print(await receive())
+end</code></pre>
+<h3 id="receive-futures">Receive futures</h3>
+<ul>
+<li>A message is taken only when a future is successfully awaited. A future that is never awaited, or that times out, loses nothing.</li>
+<li>A future is not tied to one message when it is made: it takes the next unread one at the time it is awaited.</li>
+<li>Awaiting the same future again gives the same string.</li>
+<li>Futures can be stored in variables and lists (<code>List&lt;Future&lt;String&gt;&gt;</code>), and <code>await list</code> gives a <code>List&lt;String&gt;</code>.</li>
+</ul>
+<p><code>timeout(future, ms)</code> waits up to <code>ms</code> milliseconds and returns a <code>TimeoutResponse&lt;String&gt;</code>. The future stays usable afterwards:</p>
+<pre><code>def worker:
+    let msg = timeout(thread.parent.receive(), 50)
+    if(msg.fail):
+        print("no message in 50 ms")
+    else:
+        print(msg.res)
+    end
+end
+
+await spawn worker()</code></pre>
+<p><code>thread.parent.canReceive()</code> and <code>thread.parent.pending()</code> check for unread messages from the parent. <code>thread.parent</code> and the short forms can only be used inside a function. In a function that was called normally there is no parent: <code>send</code> does nothing, awaiting <code>receive()</code> gives <code>"__DT_NO_SPAWN"</code> and <code>pending</code> returns 0. <code>thread</code> is a reserved name.</p>
 <h2 id="done--pending">done / pending</h2>
 <pre><code>while(!handle.done() || handle.pending()):
-    let msg = handle.receive()
+    let msg = await handle.receive()
     print(msg)
 end</code></pre>
 <p><code>done()</code> returns true once the thread has finished. <code>pending()</code> returns the number of unread messages.</p>
-<h2 id="timeout_ms">timeout_ms</h2>
-<p><code>timeout_ms(ms, handle)</code> waits up to <code>ms</code> milliseconds for a thread to finish and returns a <code>TimeoutResponse&lt;T&gt;</code> (see <a href="/Floral/Types/Types.html">Types</a>).</p>
+<h2 id="timeout">timeout</h2>
+<p><code>timeout(handle, ms)</code> waits up to <code>ms</code> milliseconds for a thread to finish and returns a <code>TimeoutResponse&lt;T&gt;</code> (see <a href="/Floral/Types/Types.html">Types</a>). It also takes a receive future, which is not cancelled when the time runs out.</p>
 <pre><code>def worker() -&gt; Integer:
     sleep_ms(100)
     return 42
 
-let result = timeout_ms(500, spawn worker())
+let result = timeout(spawn worker(), 500)
 
-if result.fail:
+if(result.fail):
     print("timed out")
 else:
     print(result.res)</code></pre>
-<p>If the timeout fires, the child thread is signalled to stop. Any call to <code>await</code> inside that thread will throw. You cannot await a handler after its timeout has expired.</p>
+<p>If the timeout fires, the child thread is signalled to stop. It is stopped at its next runtime operation, such as printing, using a shared variable or a pass through a loop (checked every 1024 passes), unless it reads <code>thread.cancelled</code>. A <code>sleep_ms</code> in it wakes right away. Any call to <code>await</code> inside that thread will throw. You cannot await a handler after its timeout has expired.</p>
 <pre><code>let h = spawn worker()
-let result = timeout_ms(100, h)
+let result = timeout(h, 100)
 
-if result.fail:
+if(result.fail):
     // h is no longer usable here, do not await it
     print("gave up")</code></pre>
+<h2 id="threadcancelled">thread.cancelled</h2>
+<p><code>thread.cancelled</code> is <code>true</code> once the current thread has been cancelled by <code>timeout</code>. A thread that reads it, whatever the value, takes over stopping itself from then on: printing, shared variables, method calls, <code>spawn</code> and the like keep working, so it can leave its loop and clean up. Read it before the thread does anything that could stop it, typically as a loop condition:</p>
+<pre><code>shared stopped = false
+
+def worker -&gt; Int:
+    while(!thread.cancelled):
+        sleep_ms(1)
+    end
+    stopped = true   // cleanup
+    return 0
+end
+
+timeout(spawn worker(), 50)
+waitUntil(stopped)</code></pre>
+<p>A cancelled thread is still stopped by <code>await</code> (including <code>await thread.children</code>), and by <code>waitUntil</code>, a signal <code>wait</code> or <code>thread.parent.receive</code> if they would have to wait. Its <code>sleep_ms</code> returns early instead of stopping it, so a <code>while(!thread.cancelled):</code> loop that sleeps leaves at once. A thread that reads <code>thread.cancelled</code> but ignores it keeps running, and the program waits for it before exiting.</p>
 <h2 id="shared-variables">Shared variables</h2>
 <p>Pass shared variables into a spawned function to share state between threads.</p>
 <pre><code>shared total = 0
@@ -246,9 +335,69 @@ end
 let h = spawn accumulate(total, 42)
 await h
 print(total)   // 42</code></pre>
-<p>All accesses to a shared variable are atomic.</p></div>
+<p>All accesses to a shared variable are atomic.<br />
+Each statement is one step: <code>total = total + amount</code> reads and writes <code>total</code> without another thread getting in between. Two statements are two steps. Here another thread can take the last item between the check and the <code>pop</code>:</p>
+<pre><code>shared List&lt;Int&gt; jobs = [1, 2, 3]
+
+if(jobs.length() &gt; 0):
+    jobs.pop()      // warning: 'jobs' is read on line 3 and changed here in a separate step</code></pre>
+<p>The compiler warns when a shared value is changed using something read from it in an earlier statement, through a local variable or an <code>if</code>/<code>while</code> condition. Fix it by writing the change as one statement, or by holding the lock for the whole block with <code>lock</code>. For a queue, <code>tryPop</code> and <code>tryPopFront</code> check and take in one step: <code>while(let job = jobs.tryPopFront()):</code>.</p>
+<p>Top level code runs only on the main thread, so a shared global that no function writes has a single writer and does not warn there.</p>
+<h2 id="lock">lock</h2>
+<p><code>lock(x):</code> holds the lock of a shared variable or field until the block ends, so every read and write of <code>x</code> inside it is one step. Other threads using <code>x</code> wait. The lock is let go at the end of the block, and also on <code>return</code>, <code>break</code> or an error.</p>
+<pre><code>shared List&lt;Int&gt; seen = []
+
+def add():
+    lock(seen):
+        let n = seen.length()
+        seen.push(n)</code></pre>
+<p>Keep the block short, and do not <code>await</code> inside it. A shared <code>Int</code>, <code>Float</code>, <code>Bool</code> or <code>Byte</code> has no lock (it is atomic), so <code>lock</code> refuses it: write its update as one statement, like <code>count = count - 1 if count &gt; 0 else count</code>. Taking two locks in opposite orders in two threads deadlocks; the compiler does not check this.</p>
+<h2 id="setifchanged--compareset">setIfChanged / compareSet</h2>
+<p>Two methods on a shared variable or field do a check and a set as one step, without a <code>lock</code> block. On a shared <code>Int</code>, <code>Float</code>, <code>Bool</code> or <code>Byte</code> they take no lock at all. Structs, lists and <code>T?</code> compare by their contents, as with <code>==</code>.</p>
+<p><code>x.setIfChanged(new)</code> sets <code>x</code> to <code>new</code> if it differs, and returns whether it did:</p>
+<pre><code>shared Size size = Size {w: 0, h: 0}
+
+def resize(const Size next):
+    if (size.setIfChanged(next)):
+        relayout(next)   // runs once per change, outside any lock</code></pre>
+<p>If two threads resize to the same size at the same moment, only one of them gets <code>true</code>.</p>
+<p><code>x.compareSet(expected, new)</code> sets <code>x</code> to <code>new</code> only if it equals <code>expected</code>, and returns whether it did. Use it when the new value depends on the old one, and loop until it goes through:</p>
+<pre><code>shared Int total = 0
+
+def add():
+    let done = false
+    while(!done):
+        let old = total
+        done = total.compareSet(old, old + 1)</code></pre></div>
 
     <div id="__right__"></div>
+
+    <script>
+        // Lightweight Floral highlighter; keyword list mirrors vscode-floral-highlight/syntaxes/daisy.tmLanguage.json
+        (() => {
+            const KW = "if|elif|else|while|repeat|break|continue|return|end|try|catch|spawn|await|import|export|as|lock|let|def|class|type|lambda|declare|exposes|local|extends|const|shared|unsafe|this|true|false|None"
+            const re = new RegExp([
+                "(\\/\\/.*)",                    // comment
+                "(\"(?:\\\\.|[^\"\\\\])*\")",     // string
+                "\\b(" + KW + ")\\b",            // keyword
+                "\\b([A-Z]\\w*)\\b",             // type
+                "\\b(\\d+(?:\\.\\d+)?)\\b",      // number
+                "\\b([a-z_]\\w*)(?=\\s*\\()",    // call
+            ].join("|"), "g")
+            const cls = [, "c", "s", "k", "t", "n", "f"]
+            const esc = s => s.replace(/[&<>]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c])
+            document.querySelectorAll("pre code").forEach(el => {
+                const src = el.textContent
+                let out = "", last = 0
+                for (const m of src.matchAll(re)) {
+                    const g = m.findIndex((v, i) => i > 0 && v !== undefined)
+                    out += esc(src.slice(last, m.index)) + `<span class="hl-${cls[g]}">${esc(m[0])}</span>`
+                    last = m.index + m[0].length
+                }
+                el.innerHTML = out + esc(src.slice(last))
+            })
+        })()
+    </script>
 
 
 </body>

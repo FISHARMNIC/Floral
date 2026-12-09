@@ -1,0 +1,27 @@
+class Dog:
+    let Int age
+    let String name
+    let List<String> favPlaces
+
+    def constructor(String myName, Int myAge):
+        name = myName
+        age = myAge
+        favPlaces.push("Bathroom")
+    
+    def getPlaces() -> const List<String>:
+        return favPlaces
+
+let rio = Dog("Rio", 123)
+
+let rplaces = rio.getPlaces()
+rplaces.push("Kitchen")
+
+print(rplaces)
+print(rio.getPlaces())
+
+/*
+["Bathroom", "Kitchen"]
+["Bathroom"]
+
+Output is right, but shouldnt be allowed to modify since its a const? Doing this on a normal const list gives error
+*/

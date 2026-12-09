@@ -1,0 +1,6 @@
+// a cppFlagsFrom() program that fails stops the build
+cppFlagsFrom("false")
+
+/*
+@@@FAILS@@@
+*/

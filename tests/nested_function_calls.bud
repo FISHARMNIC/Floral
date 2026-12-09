@@ -1,0 +1,17 @@
+// functions call other functions and pass their return values along
+def square(Int x) -> Int:
+    return x * x
+
+def sum_of_squares(Int a, Int b) -> Int:
+    return square(a) + square(b)
+
+def report(Int a, Int b) -> Int:
+    return sum_of_squares(a, b) + 1
+
+print(report(2, 3))
+
+/*
+@@@EXPECTS@@@
+14
+@@@END@@@
+*/

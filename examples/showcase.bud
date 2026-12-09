@@ -1,41 +1,37 @@
-// shared variables are references that can be used by any thread
-shared counter = 0
+// declare a basic struct
+type Report = {String name, List<String> expenses}
 
-// $ indicates a shared variable, can be used on anything, i.e. $List<Integer>
-// Can also just write "shared"
-def incrementer(shared Int n, Int steps) -> List<String>:
-    let halfway = n + (steps / 2)
-    while(n < steps):
-        print("counter:", n);
-        if(n == halfway):
-            // send a message over to the parent 
-            send("Halfway there!")
-        sleep_ms(50)
-        n = n + 1
-    return ["hi", "bye"]
+// shared variables maintain reference across threads
+def calculator(const Report report, shared Int total) -> Int:
+    // perform some calculations
+    let nums    = report.expenses.map(toInteger) 
+    let sum     = nums.reduce(lambda(Int acc, Int x) -> Int: acc + x)
+    total       = total + sum
+    // send a status update to our parent
+    thread.parent.send("About to do some more work...")
+    sleep_ms(50) // simulate some heavy job
+    print("Worker", report.name, "is done!")
+    // return this persons contribution
+    return sum
+ 
+// Run calculator on two new threads and get a handle to them
+shared household = 0
+let a = spawn calculator(Report{name: "Nico", expenses: ["100", "20",  "35"]}, household)
+let b = spawn calculator(Report{name: "Rio",  expenses: ["15",  "150", "25"]}, household)
 
-// launch on a new thread
-let handler = spawn incrementer(counter, 10)
+// * to instead run on the active thread (like a normal function), just call it
+// * (thread.parent.send() and thread.parent.receive() will be noops)
+// let res = calculator(Report{name: "Mila",  expenses: ["40",  "50", "105"]}, household)
+// print("Mila:", res)
 
-// main keeps running while incrementer works concurrently
-print("doing work on the main thread...")
+// main does real work while threads run
+print("waiting for notifications...")
+print("from a:", await a.receive())
+print("from b:", await b.receive())
 
-// waits until incrementer sends a message
-let notification = handler.receive()
-print("Got notification:", notification)
+// wait for threads to finish
+let ra = await a
+let rb = await b
 
-// waits until thread exits and yields the return value of the thread
-let res = await handler
-print("Returned:", res)
-
-// Should be 10, as incrementer was given this shared variable
-print("final counter:", counter)
-
-// it can also be run without spawn, and send() and receive() do nothing
-counter = 0
-res = incrementer(counter, 10)
-print(res)
-
-/*
-@@@PRINT@@@
-*/
+// string interpolation
+print("Nico: ${ra} | Rio: ${rb} | Total: ${household}")

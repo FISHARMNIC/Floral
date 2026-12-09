@@ -1,0 +1,79 @@
+// if (let n = x): reads the optional once and names its value, also after elif; n is not reassignable
+shared Int? count = 3
+if(let n = count):
+    print("has", n + 1)
+else:
+    print("empty")
+count = None
+if(let n = count):
+    print("has", n)
+elif(let m = count):
+    print("never", m)
+else:
+    print("empty")
+
+def find(Int k) -> String?:
+    if(k > 0):
+        return "found ${k}"
+    return None
+if(let r = find(0)):
+    print(r)
+elif(let r2 = find(2)):
+    print("elif", r2)
+
+let List<Int>? local = [1]
+if(let l = local):
+    l.push(2)
+print(local!)
+
+class Node:
+    shared Int value
+    shared Node? next
+    def constructor(Int v):
+        value = v
+    def link(Node n):
+        next = n
+    def nextValue() -> Int:
+        if(let n = next):
+            return n.getValue()
+        return -1
+    def getValue() -> Int:
+        return value
+let a = Node(1)
+print(a.nextValue())
+a.link(Node(5))
+print(a.nextValue())
+
+// while (let n = x): reads x before each pass, stops when it is empty; continue rereads it
+let List<Int> queue = [1, 2, 3, 4]
+def take() -> Int?:
+    if(queue.length() == 0):
+        return None
+    return queue.popFront()
+let Int? next = take()
+while(let n = next):
+    next = take()
+    if(n == 2):
+        continue
+    print("took", n)
+shared List<Int>? box = [7]
+// the read and the write are separate steps, so hold box's lock across them
+lock(box):
+    while(let b = box):
+        print("box", b)
+        box = None
+
+/*
+@@@EXPECTS@@@
+has 4
+empty
+elif found 2
+[1, 2]
+-1
+5
+took 1
+took 3
+took 4
+box [7]
+@@@END@@@
+*/

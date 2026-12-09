@@ -1,0 +1,35 @@
+// a shared parameter sees the caller's later changes, a plain one is a copy taken at spawn
+def myChild(shared String sharedVar, Int normalVar) -> String:
+    print(normalVar, sharedVar)
+    thread.parent.send()
+    await thread.parent.receive()
+    print(normalVar, sharedVar)
+    return "All done!"
+
+let someNormal = 123
+shared someShared = "apples" // declare shared like this
+
+let child1 = spawn myChild(someShared, someNormal)
+
+await child1.receive()  // block until child calls thread.parent.send()
+someNormal = 456        // wont be updated across the threads
+someShared = "oranges"  // is updated in myChild
+child1.send()
+
+let res = await child1
+print(res)
+
+// runs like normal function, send and receive do nothing
+let res2 = myChild(someShared, someNormal)
+print(res2)
+
+/*
+@@@EXPECTS@@@
+123 apples
+123 oranges
+All done!
+456 oranges
+456 oranges
+All done!
+@@@END@@@
+*/

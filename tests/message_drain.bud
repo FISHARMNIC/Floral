@@ -1,0 +1,22 @@
+def worker:
+    sleep_ms(10)
+    thread.parent.send("hi")
+    thread.parent.send("okay")
+    thread.parent.send("bye")
+    // @todo hangs if the thread sleeps here (sleep_ms(300)): receive() waits forever once it has finished, see todos
+
+let child = spawn worker()
+
+while(!child.done() || child.pending()):
+    print(await child.receive())
+
+print("All done")
+
+/*
+@@@EXPECTS@@@
+hi
+okay
+bye
+All done
+@@@END@@@
+*/

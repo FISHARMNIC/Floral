@@ -1,0 +1,17 @@
+def joe(Int x) -> Int:
+    if(x > 0):
+        return 1
+
+try:
+    print(joe(0))
+catch(e):
+    print("caught")
+print(joe(1))
+
+/*
+@@@WARNS@@@ can reach its end without a
+@@@EXPECTS@@@
+caught
+1
+@@@END@@@
+*/

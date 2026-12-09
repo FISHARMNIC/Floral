@@ -1,0 +1,8 @@
+// the name bound by if (let n = x) cannot be reassigned in its block
+let Int? x = 1
+if(let n = x):
+    n = 2
+
+/*
+@@@FAILS@@@
+*/
