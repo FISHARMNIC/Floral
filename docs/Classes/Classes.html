@@ -104,10 +104,18 @@
 
         pre>code,
         pre {
-            background-color: rgb(106, 106, 106);
-            color: rgb(255, 255, 255);
+            background-color: rgb(40, 42, 46);
+            color: rgb(225, 228, 232);
             border-radius: 10px;
         }
+
+        /* Floral code colours, set by the highlighter script at the end of <body> */
+        .hl-c { color: rgb(130, 138, 145); font-style: italic; }
+        .hl-s { color: rgb(158, 203, 255); }
+        .hl-k { color: rgb(249, 117, 131); }
+        .hl-t { color: rgb(179, 146, 240); }
+        .hl-n { color: rgb(121, 184, 255); }
+        .hl-f { color: rgb(255, 171, 112); }
 
         pre {
             padding: 10px;
@@ -203,9 +211,9 @@
 
 let c = Counter("hits")
 c.add(2)</code></pre>
-<p>Inside a method, fields and other methods are used by name, without a prefix, or as <code>this.name</code> and <code>this.name()</code>. <code>this.name</code> always means the field, also where a parameter has the same name (<code>this.name = name</code>). <code>constructor</code> is optional and runs when the object is created with <code>Counter(...)</code>.</p>
+<p>Inside a method, fields and other methods are used by name, without a prefix, or as <code>this.name</code> and <code>this.name()</code>. <code>this</code> alone is the object itself, so a method can <code>return this</code> to let calls chain: <code>Box().add(1).add(2)</code>. <code>this.name</code> always means the field, also where a parameter has the same name (<code>this.name = name</code>). <code>constructor</code> is optional and runs when the object is created with <code>Counter(...)</code>.</p>
 <h2 id="visibility">Visibility</h2>
-<p>Methods are called from outside with <code>object.method()</code>. Methods whose names start with <code>__</code> are private. Fields are private too: add a method to read or change them.</p>
+<p>Methods are called from outside with <code>object.method()</code>. Methods whose names start with <code>__</code> are private: only the class's own code calls them, also on other objects of the class (<code>child.__redraw()</code>), and so do its parent and child classes. Fields are private too: add a method to read or change them.</p>
 <h2 id="references">References</h2>
 <p>Objects are references. Assigning an object, passing it to a function, or passing it to a spawned function never copies it. Make a field <code>shared</code> if more than one thread writes it. A method that changes a plain field (by assigning it, its items, or calling <code>push</code> and similar) gives a warning, except in the constructor. Objects themselves cannot be declared <code>shared</code>.</p>
 <p>A <code>shared</code> <code>Int</code>, <code>Float</code>, <code>Bool</code> or <code>Byte</code> field is lock-free, see <a href="/Floral/Variables/Variables.html">shared</a>, so a flag or counter costs almost nothing, and <code>count = count + 1</code> in a method loses no change when threads call it at once.</p>
@@ -226,7 +234,7 @@ c.add(2)</code></pre>
     )
 
 rio.updateAge(lambda(Int a) -&gt; Int: a + 1)</code></pre>
-<p>The operations are <code>get</code> (returns a copy), <code>set</code>, <code>update</code> (takes a function from the old value to the new one), and <code>push</code> and <code>pushFront</code> on lists. On a shared field each runs under the field's lock, and <code>update</code> reads and writes in one step, so <code>updateAge(f)</code> from two threads never loses a change, unlike <code>setAge(getAge() + 1)</code>. Exposing a write on a field that is not shared warns. A const field can only expose <code>get</code>.</p>
+<p>The operations are <code>get</code> (returns a copy), <code>set</code>, <code>update</code> (takes a function from the old value to the new one), <code>length</code> on lists and strings, and <code>push</code> and <code>pushFront</code> on lists. On a shared field each runs under the field's lock, and <code>update</code> reads and writes in one step, so <code>updateAge(f)</code> from two threads never loses a change, unlike <code>setAge(getAge() + 1)</code>. Exposing a write on a field that is not shared warns. A const field can only expose <code>get</code> and <code>length</code>.</p>
 <h2 id="local-classes">Local classes</h2>
 <p>A <code>local class</code> keeps its objects on the thread that made them. Its fields need no lock and give no warnings. The compiler checks that no object of it reaches another thread: it cannot be passed to or returned from <code>spawn</code>, stored in something <code>shared</code>, held by a class that is not local, or used by a function through a global. Passing one to a normal function call is fine, the call runs on the same thread.</p>
 <pre><code>local class Path:
@@ -271,10 +279,65 @@ let b = Box&lt;Int&gt;()
 b.add(1)
 let r = Runner&lt;None&gt;()</code></pre>
 <p>Type arguments are always written out, and cannot be shared types. Generic classes compile to C++ templates, so misuse of a value of type <code>T</code> inside the class (such as <code>item + 1</code> when <code>T</code> cannot be added) is reported by the C++ compiler. If the class calls a variadic function, for example <code>job()</code>, the number of types given for <code>...Args</code> must match the number of arguments in that call.</p>
+<h2 id="inheritance">Inheritance</h2>
+<p>A class can extend one other class, declared above it in the same file. It gets the parent's fields and methods, and can replace a method by declaring one with the same name, parameter types and return type.</p>
+<pre><code>class Animal:
+    const String name
+
+    def constructor(String name):
+        this.name = name
+
+    def sound -&gt; String:
+        return "..."
+
+    def describe -&gt; String:
+        return "${name} says ${sound()}"
+
+class Dog extends Animal:
+    def constructor(String name):
+        super(name)
+
+    def sound -&gt; String:
+        return "woof"
+
+def show(Animal a):
+    print(a.describe())
+
+show(Dog("rex"))</code></pre>
+<p><code>show</code> prints <code>rex says woof</code>: a method called on an <code>Animal</code> runs the version of the object's own class. A <code>Dog</code> can be passed or stored wherever an <code>Animal</code> is expected, also in a <code>List&lt;Animal&gt;</code> (a literal <code>[Dog(...), Cat(...)]</code> is one), but a <code>List&lt;Dog&gt;</code> cannot be passed as a <code>List&lt;Animal&gt;</code>. An <code>Animal</code> cannot go where a <code>Dog</code> is expected.</p>
+<p>Inside a child, <code>super.name(...)</code> calls the parent's version of a method, also one the child overrides: <code>return "${super.sound()}!"</code>.</p>
+<p>If the parent has a constructor, a child's constructor must call it with <code>super(...)</code>. A child without a constructor of its own is created with the parent's arguments. A child cannot reuse a parent's field or method name for a field. A <code>local class</code> can only extend, or be extended by, another <code>local class</code>.</p>
 <h2 id="not-supported-yet">Not supported yet</h2>
-<p>Inheritance and using a method as a value.</p></div>
+<p>Using a method as a value. Inheritance from or by generic classes or classes of other modules, and turning an <code>Animal</code> back into a <code>Dog</code>.</p></div>
 
     <div id="__right__"></div>
+
+    <script>
+        // Lightweight Floral highlighter; keyword list mirrors vscode-floral-highlight/syntaxes/daisy.tmLanguage.json
+        (() => {
+            const KW = "if|elif|else|while|repeat|break|continue|return|end|try|catch|spawn|await|import|export|as|lock|let|def|class|type|lambda|declare|exposes|local|extends|const|shared|unsafe|this|true|false|None"
+            const re = new RegExp([
+                "(\\/\\/.*)",                    // comment
+                "(\"(?:\\\\.|[^\"\\\\])*\")",     // string
+                "\\b(" + KW + ")\\b",            // keyword
+                "\\b([A-Z]\\w*)\\b",             // type
+                "\\b(\\d+(?:\\.\\d+)?)\\b",      // number
+                "\\b([a-z_]\\w*)(?=\\s*\\()",    // call
+            ].join("|"), "g")
+            const cls = [, "c", "s", "k", "t", "n", "f"]
+            const esc = s => s.replace(/[&<>]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c])
+            document.querySelectorAll("pre code").forEach(el => {
+                const src = el.textContent
+                let out = "", last = 0
+                for (const m of src.matchAll(re)) {
+                    const g = m.findIndex((v, i) => i > 0 && v !== undefined)
+                    out += esc(src.slice(last, m.index)) + `<span class="hl-${cls[g]}">${esc(m[0])}</span>`
+                    last = m.index + m[0].length
+                }
+                el.innerHTML = out + esc(src.slice(last))
+            })
+        })()
+    </script>
 
 
 </body>

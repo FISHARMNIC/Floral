@@ -104,10 +104,18 @@
 
         pre>code,
         pre {
-            background-color: rgb(106, 106, 106);
-            color: rgb(255, 255, 255);
+            background-color: rgb(40, 42, 46);
+            color: rgb(225, 228, 232);
             border-radius: 10px;
         }
+
+        /* Floral code colours, set by the highlighter script at the end of <body> */
+        .hl-c { color: rgb(130, 138, 145); font-style: italic; }
+        .hl-s { color: rgb(158, 203, 255); }
+        .hl-k { color: rgb(249, 117, 131); }
+        .hl-t { color: rgb(179, 146, 240); }
+        .hl-n { color: rgb(121, 184, 255); }
+        .hl-f { color: rgb(255, 171, 112); }
 
         pre {
             padding: 10px;
@@ -294,9 +302,51 @@ cpp("#include &lt;ctime&gt;")
 cppFunction(Float, "std::hypot", Float, Float)
 
 let cppType("std::tm") when
-print(hypot(3.0, 4.0))</code></pre></div>
+print(hypot(3.0, 4.0))</code></pre>
+<h2 id="gpu-code-metal">GPU code (Metal)</h2>
+<p><code>bud shaders.bud --metal -o shaders.metal</code> turns a file of functions into Metal Shading Language, so shaders can be written in Floral. The file is type checked like any other, and can import modules that the CPU side also uses (vector math, say).</p>
+<p>GPU code is a subset: <code>Float</code> (32 bit on the GPU), <code>Int</code>, <code>Bool</code>, structs, functions, <code>let</code>/<code>const</code>, <code>if</code>, <code>while</code>, <code>repeat</code>, <code>break</code>/<code>continue</code>, the ternary, <code>math.*</code> and <code>.toFloat()</code>/<code>.toInteger()</code>. Lists, strings, classes, lambdas, optionals, <code>spawn</code>/<code>await</code> and <code>shared</code>/<code>unsafe</code> values are refused with an error. Metal also has no recursion.</p>
+<p>Two things are still written in Metal: <code>declare def</code> names a function from an included <code>.metal</code> file (texture reads, say), and <code>cppInclude("file.metal")</code> pastes a file in place, which is where the entry points that call the Floral functions go. A struct that C++ (or Metal) defines can be named with <code>declare type</code>, the same way <code>declare def</code> names a function:</p>
+<pre><code>declare type Vec = {Float x, Float y, Float z} = "Vec3"   // C++: struct Vec3 { double x, y, z; }; Metal: float3</code></pre>
+<p>Floral checks its fields like any struct (<code>a.x</code>, <code>Vec{x: 1.0, y: 2.0, z: 3.0}</code>), but it is a plain C++ value, copied on assignment like a number: <code>let b = a</code> then <code>b.x = 5.0</code> leaves <code>a</code> alone. An ordinary struct is a shared handle to memory of its own, which is too slow for small math types made millions of times a second. In a module, <code>Vec</code> is that module's name for <code>Vec3</code>.</p>
+<p>Each side takes only its own includes: <code>--metal</code> pastes <code>.metal</code> files and ignores the rest, and a normal build includes the rest and ignores <code>.metal</code> files. So the same file of functions can also be imported and run on the CPU, given a C++ file that defines the same names (<code>examples/longer/water/cpu_only</code> does this). <code>examples/longer/water</code> uses all of this.</p>
+<pre><code>import "vec" as v
+cppInclude("prelude.metal")   // defines sample_red
+declare def sampleRed(cppType("metal::texture2d&lt;float&gt;") t, Float u, Float w) -&gt; Float = "sample_red"
+
+def brightness(const v.Vec n, const v.Vec light) -&gt; Float:
+    return 0.3 + 0.7 * math.max(v.dot(n, light), 0.0)
+
+cppInclude("entry.metal")     // fragment functions that call brightness()</code></pre></div>
 
     <div id="__right__"></div>
+
+    <script>
+        // Lightweight Floral highlighter; keyword list mirrors vscode-floral-highlight/syntaxes/daisy.tmLanguage.json
+        (() => {
+            const KW = "if|elif|else|while|repeat|break|continue|return|end|try|catch|spawn|await|import|export|as|lock|let|def|class|type|lambda|declare|exposes|local|extends|const|shared|unsafe|this|true|false|None"
+            const re = new RegExp([
+                "(\\/\\/.*)",                    // comment
+                "(\"(?:\\\\.|[^\"\\\\])*\")",     // string
+                "\\b(" + KW + ")\\b",            // keyword
+                "\\b([A-Z]\\w*)\\b",             // type
+                "\\b(\\d+(?:\\.\\d+)?)\\b",      // number
+                "\\b([a-z_]\\w*)(?=\\s*\\()",    // call
+            ].join("|"), "g")
+            const cls = [, "c", "s", "k", "t", "n", "f"]
+            const esc = s => s.replace(/[&<>]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c])
+            document.querySelectorAll("pre code").forEach(el => {
+                const src = el.textContent
+                let out = "", last = 0
+                for (const m of src.matchAll(re)) {
+                    const g = m.findIndex((v, i) => i > 0 && v !== undefined)
+                    out += esc(src.slice(last, m.index)) + `<span class="hl-${cls[g]}">${esc(m[0])}</span>`
+                    last = m.index + m[0].length
+                }
+                el.innerHTML = out + esc(src.slice(last))
+            })
+        })()
+    </script>
 
 
 </body>

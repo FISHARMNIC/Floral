@@ -104,10 +104,18 @@
 
         pre>code,
         pre {
-            background-color: rgb(106, 106, 106);
-            color: rgb(255, 255, 255);
+            background-color: rgb(40, 42, 46);
+            color: rgb(225, 228, 232);
             border-radius: 10px;
         }
+
+        /* Floral code colours, set by the highlighter script at the end of <body> */
+        .hl-c { color: rgb(130, 138, 145); font-style: italic; }
+        .hl-s { color: rgb(158, 203, 255); }
+        .hl-k { color: rgb(249, 117, 131); }
+        .hl-t { color: rgb(179, 146, 240); }
+        .hl-n { color: rgb(121, 184, 255); }
+        .hl-f { color: rgb(255, 171, 112); }
 
         pre {
             padding: 10px;
@@ -294,7 +302,7 @@ if(result.fail):
     print("timed out")
 else:
     print(result.res)</code></pre>
-<p>If the timeout fires, the child thread is signalled to stop. It is stopped at its next runtime operation, such as printing or using a shared variable, unless it reads <code>thread.cancelled</code>. Any call to <code>await</code> inside that thread will throw. You cannot await a handler after its timeout has expired.</p>
+<p>If the timeout fires, the child thread is signalled to stop. It is stopped at its next runtime operation, such as printing, using a shared variable or a pass through a loop (checked every 1024 passes), unless it reads <code>thread.cancelled</code>. A <code>sleep_ms</code> in it wakes right away. Any call to <code>await</code> inside that thread will throw. You cannot await a handler after its timeout has expired.</p>
 <pre><code>let h = spawn worker()
 let result = timeout(h, 100)
 
@@ -315,7 +323,7 @@ end
 
 timeout(spawn worker(), 50)
 waitUntil(stopped)</code></pre>
-<p>A cancelled thread is still stopped by <code>await</code> (including <code>await thread.children</code>), and by <code>waitUntil</code>, a signal <code>wait</code> or <code>thread.parent.receive</code> if they would have to wait. A thread that reads <code>thread.cancelled</code> but ignores it keeps running, and the program waits for it before exiting.</p>
+<p>A cancelled thread is still stopped by <code>await</code> (including <code>await thread.children</code>), and by <code>waitUntil</code>, a signal <code>wait</code> or <code>thread.parent.receive</code> if they would have to wait. Its <code>sleep_ms</code> returns early instead of stopping it, so a <code>while(!thread.cancelled):</code> loop that sleeps leaves at once. A thread that reads <code>thread.cancelled</code> but ignores it keeps running, and the program waits for it before exiting.</p>
 <h2 id="shared-variables">Shared variables</h2>
 <p>Pass shared variables into a spawned function to share state between threads.</p>
 <pre><code>shared total = 0
@@ -343,9 +351,53 @@ def add():
     lock(seen):
         let n = seen.length()
         seen.push(n)</code></pre>
-<p>Keep the block short, and do not <code>await</code> inside it. A shared <code>Int</code>, <code>Float</code>, <code>Bool</code> or <code>Byte</code> has no lock (it is atomic), so <code>lock</code> refuses it: write its update as one statement, like <code>count = count - 1 if count &gt; 0 else count</code>. Taking two locks in opposite orders in two threads deadlocks; the compiler does not check this.</p></div>
+<p>Keep the block short, and do not <code>await</code> inside it. A shared <code>Int</code>, <code>Float</code>, <code>Bool</code> or <code>Byte</code> has no lock (it is atomic), so <code>lock</code> refuses it: write its update as one statement, like <code>count = count - 1 if count &gt; 0 else count</code>. Taking two locks in opposite orders in two threads deadlocks; the compiler does not check this.</p>
+<h2 id="setifchanged--compareset">setIfChanged / compareSet</h2>
+<p>Two methods on a shared variable or field do a check and a set as one step, without a <code>lock</code> block. On a shared <code>Int</code>, <code>Float</code>, <code>Bool</code> or <code>Byte</code> they take no lock at all. Structs, lists and <code>T?</code> compare by their contents, as with <code>==</code>.</p>
+<p><code>x.setIfChanged(new)</code> sets <code>x</code> to <code>new</code> if it differs, and returns whether it did:</p>
+<pre><code>shared Size size = Size {w: 0, h: 0}
+
+def resize(const Size next):
+    if (size.setIfChanged(next)):
+        relayout(next)   // runs once per change, outside any lock</code></pre>
+<p>If two threads resize to the same size at the same moment, only one of them gets <code>true</code>.</p>
+<p><code>x.compareSet(expected, new)</code> sets <code>x</code> to <code>new</code> only if it equals <code>expected</code>, and returns whether it did. Use it when the new value depends on the old one, and loop until it goes through:</p>
+<pre><code>shared Int total = 0
+
+def add():
+    let done = false
+    while(!done):
+        let old = total
+        done = total.compareSet(old, old + 1)</code></pre></div>
 
     <div id="__right__"></div>
+
+    <script>
+        // Lightweight Floral highlighter; keyword list mirrors vscode-floral-highlight/syntaxes/daisy.tmLanguage.json
+        (() => {
+            const KW = "if|elif|else|while|repeat|break|continue|return|end|try|catch|spawn|await|import|export|as|lock|let|def|class|type|lambda|declare|exposes|local|extends|const|shared|unsafe|this|true|false|None"
+            const re = new RegExp([
+                "(\\/\\/.*)",                    // comment
+                "(\"(?:\\\\.|[^\"\\\\])*\")",     // string
+                "\\b(" + KW + ")\\b",            // keyword
+                "\\b([A-Z]\\w*)\\b",             // type
+                "\\b(\\d+(?:\\.\\d+)?)\\b",      // number
+                "\\b([a-z_]\\w*)(?=\\s*\\()",    // call
+            ].join("|"), "g")
+            const cls = [, "c", "s", "k", "t", "n", "f"]
+            const esc = s => s.replace(/[&<>]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c])
+            document.querySelectorAll("pre code").forEach(el => {
+                const src = el.textContent
+                let out = "", last = 0
+                for (const m of src.matchAll(re)) {
+                    const g = m.findIndex((v, i) => i > 0 && v !== undefined)
+                    out += esc(src.slice(last, m.index)) + `<span class="hl-${cls[g]}">${esc(m[0])}</span>`
+                    last = m.index + m[0].length
+                }
+                el.innerHTML = out + esc(src.slice(last))
+            })
+        })()
+    </script>
 
 
 </body>
