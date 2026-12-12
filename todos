@@ -1,17 +1,10 @@
 FIX
 * how does it handle div by 0, and fix HStack and VStack
 * audit completeness of a requested "kill" on a timeout - make sure there are no corner cases and side effect things like touching shareds should probably check this if not too expensive?
-* a global named `log` fails in the C++ build (`redefinition of 'log'`): clashes with C's math function, likely other libc names too
-* `const t = Timer()` still allows `t.start()`: start is not marked `mutates` (DTypes.ts), and a thread restarting a global timer while others call elapsed() is a data race
-* `String + Int` (or `Int + String`) passes --check and fails in the C++ build: make it a Floral error on the line, suggesting "${x}" or toString()
-* make sure formatter is only used when --generate not always = useless slowdown
-* not calling a method (making it look like a property) isnt descriptive error, should allow it and return a functional type (or give a proper error if that breaks things)
-* Add proper error to "shared const" since that makes no sense
+* a top level FUNCTION named like a libc function (`def exp()`) still fails in the C++ build; variables are fixed (`_DaisyVar` names)
 * Errors reach you from a call, but disappear from a spawn you never await. 
 * Indexing list isnt bounds checked
 * write a whole dart-style gui system with widget trees and v/h-stack/spacer() style 
-* `unsafe List<Byte> px = [1, 2, 3]` fails in the C++ build: the literal stays List<Int> (`_Local<vector<long long>>` cannot bind to `_Local<vector<unsigned char>>`, Spawn.hpp:215). `genlist<Byte>(3)` works. Found writing lib/sdl checks
-* an empty `[]` in a struct literal is not typed from the field: `State{keys: []}` with `List<Int> keys` fails with "An empty list needs a type". `genlist<Int>(0)` works. Found writing lib/gui
 * audit the safety of auto templated (untyped) function parameters: how each instance gets its parameter types
     -> especially whether they should be shared or not (shared argument stays shared? copied? races across spawn/call), also const, unsafe and restricted
 * ThreadSanitizer finds nothing, even a deliberate race: two spawned `bump()` adding to a plain global Int, built with `--cflags "-fsanitize=thread -O1"`. The tsan runtime is linked. Find out why (runtime locks creating happens-before? spawn order?) before trusting it on the runtime
@@ -31,12 +24,7 @@ FIX
 * plain fields changed by a method race across threads, only a warning
 * returning a shared field as `-> shared` lets callers skip checks in the class's own methods (`r.all().push(...)`)
 * returning a plain field as `-> shared` silently gives a new shared copy, not the field (warn?)
-* `shared e = <shared value>` errors with "remove the 'shared' qualifier", but doing that gives a snapshot, not an alias
-    -> allow it as an alias, or suggest `shared List<String> e = ...`
 * error for mutating a const method result shows generated C++ (`rio->get(Daisy::Threads::activeSlaveChannel)`)
-* Struct types arent highlighted in extension
-* putting a shared list inside another list silently copies it (`shared b = [1]`, `let c = [b]`, c never sees changes to b)
-    -> for now: lean towards a warning. Alternatives: error, or allow shared items. Struct fields and push likely the same, untested
 * still shared across threads uncopied: globals in lambdas, functions in shared containers, cppFunction and cppType spawn args
 * switch cpp backend to lock-free based system i.e. lock free queues and stuff maybe using CAS or best system
 * add a condition variable timeout, like kill if variable ever goes true
@@ -86,7 +74,6 @@ FEATURES:
 * double buffer + lockstep worker library (both new demos repeat it). Lean: write it in Floral first, bake in only if the compiler should check the rule
     -> likely blocked today: functions with unsafe params cannot be stored as values, no -> unsafe returns, no unsafe on generic T
 * stdlib naming is mixed: some names use underscores (`sleep_ms`) and some camelCase (`randomInt`, `listDir`, `valueOr`). Pick one and rename. Units too: `timeout` takes milliseconds but isn't `timeout_ms`, so either rename it `timeout_ms` or make `sleep_ms` just `sleep`
-* leaving out a field in a struct literal (`Job {name: "x"}` without `timeout_ms`) should be an error, unless the field is optional (`T?`)
 * no way to write a literal `${` in a string (`\${` still interpolates)
 * `list.parallelMap(fn)`: spawns `fn(item)` for each item, awaits them all, returns the results in list order (`let res = jobs.parallelMap(watchdog_run)` instead of map + spawn + await). Takes a function name, like `map(toInteger)`; the lambda form stays for extra arguments
 * awaiting `handle.receive()` after the thread finished with nothing left to read waits forever: the `while(!child.done() || child.pending())` loop hangs if the child sleeps after its last send (tests/message_drain.bud). Should fail or return like `__DT_NO_SPAWN`
@@ -164,6 +151,7 @@ DROPPED
 * colon syntax for thread builtins (parent:send, signal:wait). Dot syntax everywhere.
 
 DONE (details in CHANGES.md)
+* todo batch 1 (2026-12-11): String+Int error, shared const error, Timer.start mutates, libc global names, method-as-property message, list literals typed from the target, missing struct field error, shared-in-list warning
 * methods warn when they change an unshared class field: tests/class_field_warning.bud
 * unsafe keyword, call copies match spawn, restricted writes blocked: tests/unsafe_basic.bud, call_copies.bud
 * list.next() on handlers, results in finishing order: tests/next_finished.bud

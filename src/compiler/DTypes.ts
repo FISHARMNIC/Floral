@@ -136,7 +136,7 @@ export namespace DTypes {
                 name: "Daisy::Timer",
                 properties: {},
                 methods: {
-                    "start": { name: "start", noSpawn: true, params: [], returnType: { kind: "primitive", type: Primitive.None } },
+                    "start": { name: "start", noSpawn: true, mutates: true, params: [], returnType: { kind: "primitive", type: Primitive.None } },
                     "elapsed": { name: "elapsed", noSpawn: true, params: [], returnType: { kind: "primitive", type: Primitive.Integer } },
                 }
             }

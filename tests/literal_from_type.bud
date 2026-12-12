@@ -1,0 +1,15 @@
+// a list literal takes its item type from where it is stored
+type State = {List<Int> keys, Int n}
+let s = State{keys: [], n: 1}
+s.keys.push(4)
+print(s.keys)
+
+unsafe List<Byte> px = [1, 2, 3]
+print(px)
+
+/*
+@@@EXPECTS@@@
+[4]
+[1, 2, 3]
+@@@END@@@
+*/

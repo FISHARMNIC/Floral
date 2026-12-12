@@ -1,0 +1,11 @@
+// globals named like libc functions
+let log = 3
+let time = 4
+let exp = 5
+print(log + time + exp)
+
+/*
+@@@EXPECTS@@@
+12
+@@@END@@@
+*/

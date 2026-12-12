@@ -3,13 +3,17 @@ import "state" as S
 export type Padding = {Int left, Int top, Int right, Int bottom}
 export type WidgetInfo = {Int x, Int y, Int width, Int height, const Padding padding}
 
+// render takes only a position and size from the parent, so these infos carry no padding
+export const NO_PADDING = Padding{left: 0, top: 0, right: 0, bottom: 0}
+
 // the area inside a widget's padding, where its children and content go
 def inside(const WidgetInfo looks) -> WidgetInfo:
     return WidgetInfo{
         x: looks.x + looks.padding.left,
         y: looks.y + looks.padding.top,
         width: looks.width - looks.padding.left - looks.padding.right,
-        height: looks.height - looks.padding.top - looks.padding.bottom
+        height: looks.height - looks.padding.top - looks.padding.bottom,
+        padding: NO_PADDING
     }
 
 // the window the widgets draw in, see state.bud: open it before making widgets, then `while(widget.frame()):`
@@ -100,7 +104,8 @@ export class HStack extends Widget:
                 x: area.x + i * widthPerEntry,
                 y: area.y,
                 width: widthPerEntry,
-                height: area.height
+                height: area.height,
+                padding: NO_PADDING
             }
             // Render it
             child.render(childsNewLooks, true)
@@ -126,7 +131,8 @@ export class VStack extends Widget:
                 x: area.x,
                 y: area.y + i * heightPerEntry,
                 width: area.width,
-                height: heightPerEntry
+                height: heightPerEntry,
+                padding: NO_PADDING
             }
             // Render it
             child.render(childsNewLooks, true)
@@ -148,7 +154,8 @@ export class Centererd extends Widget:
                 x: area.x,
                 y: area.y,
                 width: area.width,
-                height: area.height
+                height: area.height,
+                padding: NO_PADDING
             }
             // Render it
             child.render(childsNewLooks, true)

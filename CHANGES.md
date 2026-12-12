@@ -15,6 +15,18 @@ This branch is a code audit of Floral (the language that compiles to C++20). It 
 
 ## Unreleased
 
+### Todo batch 1: clearer errors and literal typing (2026-12-11)
+
+- **`"n = " + n`** (String plus a number) is a Floral error suggesting `"${x}"` or `toString()`, not a C++ error (`checkStringPlusNumber`). Test: `shouldfail/string_plus_int.bud`.
+- **`shared const`** is an error (`shouldfail/shared_const.bud`). `shared e = <shared value>` now says to spell out the type (`shouldfail/shared_alias_of_shared.bud`).
+- **`Timer.start()` mutates**: `const t = Timer(); t.start()` is rejected, builtin class methods now go through the const check (`shouldfail/const_timer_start.bud`). `examples/watchdog.bud` uses `let timer`.
+- **A top level variable named like a libc function** (`log`, `time`, `exp`, ...) built to `redefinition of 'log'`. The main file's globals now get a `_DaisyVar` C++ name (`LIBC_NAMES`; modules are namespaced already). Top level *functions* with such names are still not fixed. Test: `libc_global_names.bud`.
+- **`list.length` for `list.length()`** says it is a method (`shouldfail/method_as_property.bud`).
+- **A list literal takes its item type from where it is stored**: `State{keys: []}` and `List<Byte> px = [1, 2, 3]` now build (`visitExpected`). Test: `literal_from_type.bud`.
+- **A struct literal must give every field** unless it is `T?` or a `Signal`: it was left zeroed (a null pointer for structs). Found two real cases in `lib/widget` (`padding`), now `NO_PADDING`. Test: `shouldfail/struct_missing_field.bud`.
+- **Warning** when a shared list or struct is put or pushed in a list, since it is copied.
+- Not changed: the formatter already runs only for `--generate`; struct names are already coloured by the syntax rule for mixed-case capitals.
+
 ### Extra closing bracket is reported where it is (2026-12-10)
 
 - **A stray `)`, `]` or `}` gave `Unexpected indentation` lines later**: it threw off the bracket count that finds where statements start. It is now an error on its own line (`addEnds` in `src/parser/indent.ts`). Test: `shouldfail/unmatched_bracket.bud`.

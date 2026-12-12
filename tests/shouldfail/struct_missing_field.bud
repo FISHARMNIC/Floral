@@ -1,0 +1,4 @@
+// @@@FAILS@@@
+type Job = {String name, Int timeout_ms}
+let j = Job{name: "x"}
+print(j.name)

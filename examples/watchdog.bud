@@ -3,7 +3,7 @@ type ExitStatus = {const Job job, String message, Int status}
 type LogEntry   = {String text, Int time}
 
 // Start a new timer
-const timer = Timer()
+let timer = Timer()  // started once before any thread reads it
 timer.start()
 
 // Store a global log that everyone can access

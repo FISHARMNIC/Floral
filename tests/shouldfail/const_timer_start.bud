@@ -1,0 +1,3 @@
+// @@@FAILS@@@
+const t = Timer()
+t.start()
