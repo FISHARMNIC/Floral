@@ -183,14 +183,16 @@ template <typename T> struct _SharedData {
         return deepCopy(value);
     }
 
+    // returns the new value, so `x += 1` works inside an expression
     template <typename F>
-    void modify(F fn)
+    T modify(F fn)
     {
         Threads::checkAlive();
         _WriteNotice notice;
         std::lock_guard<std::recursive_mutex> lock(mtx);
 
         value = deepCopy(fn(value));
+        return deepCopy(value);
     }
 
     // `x.compareSet(expected, new)`: sets new and returns true only if the value equals expected, in one step
@@ -281,12 +283,13 @@ template <typename T> requires _LockFree<T> struct _SharedData<T> {
     }
 
     template <typename F>
-    void modify(F fn)
+    T modify(F fn)
     {
         Threads::checkAlive();
         _WriteNotice notice;
-        T old = value.load();
-        while (!value.compare_exchange_weak(old, static_cast<T>(fn(old)))) {}
+        T old = value.load(), next;
+        do next = static_cast<T>(fn(old)); while (!value.compare_exchange_weak(old, next));
+        return next;
     }
 
     // a Float compares by its bits here, so a NaN can match itself

@@ -1,0 +1,18 @@
+// `void x` runs x and discards its value, so a lambda can return None
+def double(Int x) -> Int:
+    print(x * 2)
+    return x * 2
+end
+
+let f = lambda(): void double(4)
+f()
+let g = lambda(): void spawn double(5)
+let List<Function<None>> fs = [f, g]
+fs[1]()
+
+/*
+@@@EXPECTS@@@
+8
+10
+@@@END@@@
+*/

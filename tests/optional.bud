@@ -25,7 +25,7 @@ def describe(String name, Int? age) -> String:
 
 print(describe("Rio"))
 print(describe("Rio", 4))
-print(describe("Rio", age = 5))
+print(describe("Rio", age: 5))
 
 def find(const List<Int> xs, Int target) -> Int?:
     repeat(let i = 0, xs.length()):
@@ -80,7 +80,7 @@ print(Dog())
 def named(Int? a, Int? b, Int c) -> String:
     return "${a} ${b} ${c}"
 
-print(named(c = 1, b = 2))
+print(named(c: 1, b: 2))
 
 /*
 @@@EXPECTS@@@

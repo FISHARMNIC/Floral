@@ -1,0 +1,6 @@
+// @@@FAILS@@@
+def f():
+    print("a"))
+    print("b")
+
+f()

@@ -72,7 +72,7 @@ const METHOD_DOCS = {
         send: 'Sends a message to the thread.', receive: 'Next message from the thread: `await` it.', pending: 'Messages waiting.',
         done: 'Whether the thread has finished.',
     },
-    Timer: { start: 'Starts the stopwatch.', finish: 'Milliseconds since `start`.' },
+    Timer: { start: 'Starts the stopwatch.', elapsed: 'Milliseconds since `start`.' },
     Signal: { wait: 'Blocks until `notify`.', notify: 'Wakes all waiting threads.' },
 };
 const { exposes: EXPOSES, ...signatureGroups } = require('./methods.json');
@@ -85,7 +85,7 @@ const THREAD = {
     'thread.children': table(['pending() -> Int|Spawned threads still running.']),
 };
 
-const KEYWORDS = 'let const shared unsafe def function return if elif else while repeat break continue try catch spawn await lambda type class import export as declare end true false this exposes lock extends super'.split(' ');
+const KEYWORDS = 'let const shared unsafe def function return if elif else while repeat break continue try catch spawn await void lambda type class import export as declare end true false this exposes lock extends super'.split(' ');
 const TYPES = 'Int Integer Float String Bool Byte Complex None List Handler Future Signal Timer Function TimeoutResponse Optional'.split(' ');
 
 // Blanks comments and string contents, keeping every column; `${...}` stays code
@@ -148,6 +148,7 @@ function inferType(value = '') {
     if (/^(true|false)$/.test(v)) return 'Bool';
     if (/^(\[|genlist\b)/.test(v)) return 'List';
     if (/^spawn\b/.test(v)) return 'Handler';
+    if (/^void\s+[A-Za-z_]/.test(v)) return 'None';
     // construction: Name(...), Name {...}, m.Name<T>(...)
     return v.match(/^((?:\w+\.)?[A-Z]\w*)\s*(?:<.*>)?\s*[({]/)?.[1];
 }
@@ -431,7 +432,7 @@ function callAt(prefix) {
             if (depth > 0) { depth--; continue; }
             if (c !== '(') { commas = 0; continue; }
             const call = code.slice(0, i).match(new RegExp(String.raw`(?:(${CHAIN})\.)?(\w+)\s*(?:<[^()]*>)?\s*$`));
-            return call && { qualifier: call[1], name: call[2], argument: commas };
+            return call && { qualifier: call[1], name: call[2], argument: commas, open: i };
         } else if (c === ',' && depth === 0) commas++;
     }
 }

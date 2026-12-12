@@ -3,7 +3,7 @@
 
 def knock -> String:
     thread.parent.send("knock knock")       // signal main thread
-    let question = await thread.parent.receive()  // wait for reply
+    const question = await thread.parent.receive()  // wait for reply
     print("child got: ${question}")
     return "its me!"
 

@@ -59,7 +59,8 @@ export function CompareTypes(actual: DTypes.Type, expected: DTypes.Type): boolea
     if (actual.kind !== expected.kind) return false;
     if (actual.kind === "function" && expected.kind === "function") {
         const ap = actual.type.params, ep = expected.type.params;
-        if (ap.length !== ep.length) return false;
+        // a lambda may leave off trailing parameters it does not use: its C++ ends in `auto...` to take them
+        if (ap.length > ep.length || (ap.length < ep.length && actual.type.name !== "lambda")) return false;
         if (!ap.every((p, i) => CompareTypes(p.type, ep[i].type))) return false;
         return CompareTypes(actual.type.returnType, expected.type.returnType);
     }
@@ -337,16 +338,17 @@ ${construct}return __obj;
             const raw = Unwrap(value);
             if (targetType.wrapType === "shared") {
                 const lambdaBody = raw.replaceAll(`${target}->get()`, `__v`);
-                return TypeString(value.type, `${target}->modify([&](auto __v){ return ${lambdaBody}; });\n`);
+                return TypeString(value.type, `${target}->modify([&](auto __v){ return ${lambdaBody}; })`);
             }
             // `b = a` makes b refer to a's list or struct, as `let b = a` does
             if (!targetType.pureCppClass && (DTypes.isStruct(targetType) || DTypes.isList(targetType)) && isLocalValue(value)) {
-                return TypeString(value.type, `${target} = ${value.name};\n`);
+                return TypeString(value.type, `${target} = ${value.name}`);
             }
             if (targetType.wrapType === "local" && (DTypes.isStruct(targetType) || DTypes.isList(targetType))) {
-                return TypeString(value.type, `${target}.get() = ${raw};\n`);
+                return TypeString(value.type, `${target}.get() = ${raw}`);
             }
-            return TypeString(value.type, `${target} = ${raw};\n`);
+            // no `;`: expressionStatement adds it, and an assignment can sit inside an expression
+            return TypeString(value.type, `${target} = ${raw}`);
         }
 
         // A loop checks for a cancel, so timeout() stops a thread whose loop does only local work. That also
@@ -501,7 +503,7 @@ ${construct}return __obj;
         }
 
         export function lambda(params: { name: string; type?: DTypes.Type }[], body: DTypes.TypedValue, capture: string, returnType?: DTypes.Type): DTypes.TypedValue {
-            const paramList = params.map(p => `${p.type?.const ? "const " : ""}auto ${p.name}`).join(', ');
+            const paramList = [...params.map(p => `${p.type?.const ? "const " : ""}auto ${p.name}`), "auto..."].join(', ');
             const fnType: DTypes.Type = {
                 kind: "function",
                 type: {

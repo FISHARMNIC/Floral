@@ -1,25 +1,52 @@
 import <widget> as W
 
-let WINDOW_WIDTH  = 400
-let WINDOW_HEIGHT = 300
+const WINDOW_WIDTH  = 400
+const WINDOW_HEIGHT = 300
 const gap = W.Padding{left: 6, top: 6, right: 6, bottom: 6}
 
 // before any widget: they draw as soon as they get a size
 W.window("Widgets", WINDOW_WIDTH, WINDOW_HEIGHT)
 
+shared counter = 0
+shared sliderValue = 0.5
+
 const status = W.Label("Drag the slider", gap)
-const bar = W.Progress(0.5, gap)
+const bar = W.Progress(sliderValue, gap)
+
+def showBar(Float value, Bool on):
+    bar.setFraction(value if on else 0.0)
+
+const checkbox = W.Checkbox(
+    text: "Show bar",
+    on: true,
+    padding: gap,
+    onChange: lambda(Bool on): showBar(sliderValue, on)
+)
+
+const slider = W.Slider(
+    low: 0.0,
+    high: 1.0,
+    value: sliderValue,
+    padding: gap,
+    onChange: lambda(Float v): showBar(sliderValue = v, checkbox.isOn())
+)
 
 const view = W.Widget(
     W.Panel(
         W.VStack([
         status,
             W.HStack([
-                W.Button("Hi", gap, lambda(): status.setText("Hi clicked")),
-                W.Button("Hello", gap, lambda(): status.setText("Hello clicked"))
+                W.Button(
+                    text: "${counter}", 
+                    padding: gap, 
+                    onClick: lambda(W.Button button): button.setText("${counter += 1}")),
+                W.Button(
+                    text: "Hello", 
+                    padding: gap, 
+                    onClick: lambda(): status.setText("Hello clicked"))
             ]),
-            W.Checkbox("Show bar", true, gap, lambda(Bool on): bar.setFraction(0.5 if on else 0.0)),
-            W.Slider(0.0, 1.0, 0.5, gap, lambda(Float v): bar.setFraction(v)),
+            checkbox,
+            slider,
         bar
     ]), gap)
     , W.WidgetInfo{

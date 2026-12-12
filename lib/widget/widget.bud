@@ -36,16 +36,19 @@ export class Widget:
     shared List<Widget> children   exposes(length: getLength)
     shared WidgetInfo currentLooks
 
-    def constructor(const Widget? newChild, const WidgetInfo? looks):
-        if(let ch = newChild):
+    def constructor(const Widget? child, const WidgetInfo? looks):
+        if(let ch = child):
             children.push(ch)
-            render(currentLooks, true)
+            setState()
         if(let look = looks):
             currentLooks.padding = look.padding
             render(look, true)
 
     def append(const Widget child):
         children.push(child)
+        setState()
+
+    def setState():
         render(currentLooks, true)
 
     // Default render handler, just update the children
@@ -78,11 +81,11 @@ export class Widget:
 
 export class HStack extends Widget:
 
-    def constructor(const List<Widget>? newChildren, const Padding? padding):
+    def constructor(const List<Widget>? children, const Padding? padding):
         if(let pa = padding):
             currentLooks.padding = pa
-        if(let ch = newChildren):
-            ch.forEach(lambda(Widget child): children.push(child))
+        if(let ch = children):
+            ch.forEach(lambda(Widget child): this.children.push(child))
         super()
 
     def __update_self(const WidgetInfo newLooks):
@@ -104,11 +107,11 @@ export class HStack extends Widget:
 
 export class VStack extends Widget:
 
-    def constructor(const List<Widget>? newChildren, const Padding? padding):
+    def constructor(const List<Widget>? children, const Padding? padding):
         if(let pa = padding):
             currentLooks.padding = pa
-        if(let ch = newChildren):
-            ch.forEach(lambda(Widget child): children.push(child))
+        if(let ch = children):
+            ch.forEach(lambda(Widget child): this.children.push(child))
         super()
 
     def __update_self(const WidgetInfo newLooks):
@@ -130,10 +133,10 @@ export class VStack extends Widget:
 
 export class Centererd extends Widget:
 
-    def constructor(const Widget newChild, const Padding? padding):
+    def constructor(const Widget child, const Padding? padding):
         if(let pa = padding):
             currentLooks.padding = pa
-        super(newChild)
+        super(child)
 
     def __update_self(const WidgetInfo newLooks):
         const area = inside(newLooks)
@@ -154,18 +157,22 @@ export class Button extends Widget:
 
     let scale = S.DEF_SCALE
     let textHeight = S.DEF_THEIGHT
-    let String text
-    let Function<None>? onClick
+    shared String text
+    let Function<None, Button>? onClick
     // 0 idle, 1 mouse over, 2 pressed: it redraws only when this changes
     shared Int look = 0
     shared Bool held = false
 
-    def constructor(String myText, const Padding? padding, Function<None>? clicked):
+    def constructor(String text, const Padding? padding, Function<None, Button>? onClick):
         if(let pa = padding):
             currentLooks.padding = pa
         super()
-        text = myText
-        onClick = clicked
+        this.text = text
+        this.onClick = onClick
+
+    def setText(String newText):
+        text = newText
+        setState()
 
     // a click counts when the press starts and ends over the button
     def interact():
@@ -175,7 +182,7 @@ export class Button extends Widget:
         if(!S.ui.down):
             if(held && isOver):
                 if(let f = onClick):
-                    f()
+                    f(this)
             held = false
         if(look.setIfChanged(2 if held && isOver else (1 if isOver else 0))):
             __draw()
@@ -191,11 +198,11 @@ export class Label extends Widget:
 
     shared String text = ""
 
-    def constructor(String myText, const Padding? padding):
+    def constructor(String text, const Padding? padding):
         if(let pa = padding):
             currentLooks.padding = pa
         super()
-        text = myText
+        this.text = text
 
     def setText(String newText):
         if(text.setIfChanged(newText)):
@@ -222,22 +229,31 @@ export class Panel extends Widget:
 // A box that flips when clicked, with a label after it
 export class Checkbox extends Widget:
 
-    let String text
+    shared String text
     let Function<None, Bool>? onChange
     shared Bool on = false
     shared Int look = 0
     shared Bool held = false
 
-    def constructor(String myText, Bool startOn, const Padding? padding, Function<None, Bool>? changed):
+    def constructor(String text, Bool on, const Padding? padding, Function<None, Bool>? onChange):
         if(let pa = padding):
             currentLooks.padding = pa
         super()
-        text = myText
-        on = startOn
-        onChange = changed
+        this.text = text
+        this.on = on
+        this.onChange = onChange
 
     def isOn -> Bool:
         return on
+
+    def setText(String newText):
+        if(text.setIfChanged(newText)):
+            __draw()
+
+    // does not call onChange: that is for clicks
+    def setOn(Bool newOn):
+        if(on.setIfChanged(newOn)):
+            __draw()
 
     def interact():
         const isOver = __mouseOver()
@@ -274,17 +290,22 @@ export class Slider extends Widget:
     shared Int look = 0
     shared Bool held = false
 
-    def constructor(Float from, Float to, Float start, const Padding? padding, Function<None, Float>? changed):
+    def constructor(Float low, Float high, Float value, const Padding? padding, Function<None, Float>? onChange):
         if(let pa = padding):
             currentLooks.padding = pa
         super()
-        low = from
-        high = to
-        value = start
-        onChange = changed
+        this.low = low
+        this.high = high
+        this.value = value
+        this.onChange = onChange
 
     def getValue -> Float:
         return value
+
+    // kept between low and high; does not call onChange: that is for drags
+    def setValue(Float newValue):
+        if(value.setIfChanged(math.min(math.max(newValue, low), high))):
+            __draw()
 
     def interact():
         const isOver = __mouseOver()
@@ -318,11 +339,11 @@ export class Progress extends Widget:
 
     shared Float fraction = 0.0
 
-    def constructor(Float start, const Padding? padding):
+    def constructor(Float fraction, const Padding? padding):
         if(let pa = padding):
             currentLooks.padding = pa
         super()
-        fraction = start
+        this.fraction = fraction
 
     def setFraction(Float f):
         if(fraction.setIfChanged(math.min(math.max(f, 0.0), 1.0))):

@@ -19,7 +19,7 @@ let List<Int> xor = [1, 2]
 xor.delete(0)
 let operator = template()
 print(void, void.new, xor, operator.register(10))
-print(do(double = 5, int = 3), "${do(1, 2)}")
+print(do(double: 5, int: 3), "${do(1, 2)}")
 repeat(let auto = 0, 2):
     let f = lambda(Int char): char + auto
     print(f(1))

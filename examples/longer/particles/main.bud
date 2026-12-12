@@ -336,7 +336,7 @@ while(running):
 
     frames = frames + 1
     if(frames == 120):
-        const ms = timer.finish()
+        const ms = timer.elapsed()
         print("fps:", frames * 1000 / ms, " bounces so far:", bounces)
         frames = 0
         timer.start()

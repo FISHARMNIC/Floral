@@ -1,0 +1,21 @@
+// a lambda may leave off trailing parameters it does not use
+def run(Function<None, Bool, Int> f):
+    f(true, 3)
+end
+
+run(lambda(): print("none"))
+run(lambda(Bool b): print(b))
+run(lambda(Bool b, Int n): print(b, n))
+let Function<Int, Int> g = lambda(): 7
+print(g(1))
+print([1, 2].map(lambda(Int x): x * 10))
+
+/*
+@@@EXPECTS@@@
+none
+true
+true 3
+7
+[10, 20]
+@@@END@@@
+*/

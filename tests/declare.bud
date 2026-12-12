@@ -8,7 +8,7 @@ declare def hypot(Float a, Float b) -> Float = "std::hypot"
 
 import "declare_helper" as h
 
-print(INT_MAX, smallest, hypot(b = 4.0, a = 3.0) == 5.0)
+print(INT_MAX, smallest, hypot(b: 4.0, a: 3.0) == 5.0)
 print(h.biggest, h.byteMax, h.absolute(0 - 3))
 
 /*

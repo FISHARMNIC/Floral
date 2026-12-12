@@ -15,6 +15,26 @@ This branch is a code audit of Floral (the language that compiles to C++20). It 
 
 ## Unreleased
 
+### Extra closing bracket is reported where it is (2026-12-10)
+
+- **A stray `)`, `]` or `}` gave `Unexpected indentation` lines later**: it threw off the bracket count that finds where statements start. It is now an error on its own line (`addEnds` in `src/parser/indent.ts`). Test: `shouldfail/unmatched_bracket.bud`.
+
+### `push` checks every item type (2026-12-10)
+
+- **A String pushed into a list of structs (or a wrong list into a list of lists) passed `--check` and failed in the C++ build** (`no matching function for call to 'listpush'`). The item check only covered numbers, strings, objects and optionals. Everything but number-to-number now has to match the item type (`checkItem` in `src/compiler/walker.ts`). Test: `shouldfail/push_wrong_struct.bud`.
+
+### `Timer.finish()` is now `elapsed()` (2026-12-10)
+
+- **Breaking:** `t.finish()` is renamed to `t.elapsed()`, with no alias: it never stopped the timer, each call gives the milliseconds since `start()`. Files: `cpp/runtime/util/methods.hpp`, `src/compiler/DTypes.ts`, the editor, Timer docs, examples. Test: `timer.bud`.
+
+### Language: named arguments with `:`, `void`, shorter lambdas, assignments as values (2026-12-08)
+
+- **Named arguments are written `f(size: 2)`**, not `f(size = 2)`: `=` in an argument is now an assignment, which gives the new value. The parser has an `argument` rule and a `NamedArg` node, so a named argument is no longer mistaken for an assignment to that name. Files: `src/parser/*`, `src/compiler/walker.ts`, every test that named arguments. Tests: `named_args.bud`.
+- **`void expr`** runs `expr` and gives None, e.g. `lambda(): void spawn work()`. `void` is a keyword only before a name, `spawn` or `await`, so it stays usable as a variable name. Test: `void_expr.bud`.
+- **A lambda may leave off trailing parameters** of the `Function` type it is passed as: its C++ ends in `auto...`. Test: `lambda_fewer_params.bud`, `shouldfail/lambda_too_many_params.bud`.
+- **An assignment gives the new value**: `"${counter += 1}"` failed to build. The assignment code ended in `;`, and a shared variable's `modify()` returned nothing; it now returns the new value (`cpp/runtime/types/Shared.hpp`). Test: `assignment_in_expression.bud`.
+- Editor: `name:` completions for the parameters of the call the cursor is in, shown on `(` and `,`; signature help highlights a named parameter; `void` is a keyword.
+
 ### Tests moved to `tests/` (2026-12-08)
 
 - **`examples/tests` is now `tests/`** at the repo root, so `examples/` holds only programs that show the language. Same subfolders (`shouldfail`, `memory`, `hints`, `bench`). Updated: `src/test.ts` (names and the filter are now `tests/...` or `examples/...`), `src/bench.ts`, `.githooks/pre-commit`, `vscode-floral-highlight/test.js`, `PICKUP.md`, `todos`. Older entries below still say `examples/tests`.

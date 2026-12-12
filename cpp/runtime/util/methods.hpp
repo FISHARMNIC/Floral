@@ -34,9 +34,9 @@ struct Timer {
     void start() { started = std::chrono::steady_clock::now(); }
 
     // milliseconds since start()
-    Integer finish() const
+    Integer elapsed() const
     {
-        if (!started) throw std::runtime_error("finish() called on a Timer before start()");
+        if (!started) throw std::runtime_error("elapsed() called on a Timer before start()");
         return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - *started).count();
     }
 };

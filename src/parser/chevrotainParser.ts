@@ -5,6 +5,7 @@ import {
   Comma, Colon, Semicolon, Arrow, Equals, EqualEqual, NotEqual, Less, Greater, LessEqual, GreaterEqual, Plus, Minus, Power, Star, Slash, Percent, Bang, Question, PlusEquals, Const, AndAnd, OrOr, Lambda, Int,
   StringLiteral, IntegerLiteral, FloatLiteral, Identifier, While, Repeat, Break, Continue, Try, Catch, Shared, Restricted, Unsafe, Type, Struct, None, End, Import, Export, As, Class, Declare, Exposes, Ellipsis, allTokens
 } from './lexer';
+import { cppName } from './cppNames';
 
 export class DaisyLangParser extends CstParser {
   // names of this file's generic classes and types, so `Name<...>(` parses as a construction and not a comparison
@@ -298,6 +299,11 @@ export class DaisyLangParser extends CstParser {
   });
 
   // `lock(x):` holds x's lock for the whole block (lock is only a keyword here)
+  // `void x` discards a value; `void` stays usable as a name
+  startsVoid(): boolean {
+    return this.LA(1).image === cppName('void') && [Identifier, Spawn, Await].includes(this.LA(2).tokenType);
+  }
+
   lockStatement = this.RULE('lockStatement', () => {
     this.CONSUME(Identifier);
     this.CONSUME(LParen);
@@ -479,6 +485,10 @@ export class DaisyLangParser extends CstParser {
 
   unaryExpr = this.RULE('unaryExpr', () => {
     this.OR([
+      { GATE: () => this.startsVoid(), ALT: () => {
+        this.CONSUME(Identifier);
+        this.SUBRULE5(this.unaryExpr);
+      }},
       { ALT: () => {
         this.CONSUME(Spawn);
         this.SUBRULE(this.unaryExpr);
@@ -543,11 +553,16 @@ export class DaisyLangParser extends CstParser {
   });
 
   argList = this.RULE('argList', () => {
+    this.AT_LEAST_ONE_SEP({ SEP: Comma, DEF: () => this.SUBRULE(this.argument) });
+  });
+
+  // `f(x, size: 2)`: a name and `:` before an argument give it to that parameter
+  argument = this.RULE('argument', () => {
+    this.OPTION({ GATE: () => this.LA(2).tokenType === Colon, DEF: () => {
+      this.CONSUME(Identifier);
+      this.CONSUME(Colon);
+    }});
     this.SUBRULE(this.expression);
-    this.MANY(() => {
-      this.CONSUME(Comma);
-      this.SUBRULE2(this.expression);
-    });
   });
 
   structLiteral = this.RULE('structLiteral', () => {

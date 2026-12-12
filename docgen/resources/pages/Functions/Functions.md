@@ -69,15 +69,17 @@ add(1, "b")    // error: Operator '+' cannot be used with 'Integer' and 'String'
 
 ## Named arguments
 
-Arguments can be passed by parameter name. Positional arguments come first, and every parameter without a default must be given. Function values, `print` and other variadic builtins, and `cppFunction` declarations only take positional arguments.
+Arguments can be passed by parameter name, written `name: value`. Positional arguments come first, and every parameter without a default must be given. Function values, `print` and other variadic builtins, and `cppFunction` declarations only take positional arguments.
 
 ```
 def box(Int width, Int height):
     print(width, height)
 
-box(height = 2, width = 1)
-box(1, height = 2)
+box(height: 2, width: 1)
+box(1, height: 2)
 ```
+
+`x = 5` in an argument is an assignment, and passes the new value: `print(x = 5)`.
 
 ## Function types
 

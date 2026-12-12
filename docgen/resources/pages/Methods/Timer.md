@@ -6,7 +6,7 @@ A stopwatch. Declare one, start it, and `finish` gives the milliseconds since `s
 let Timer t
 t.start()
 sleep_ms(100)
-let ms = t.finish()   // elapsed milliseconds as an Int
+let ms = t.elapsed()   // elapsed milliseconds as an Int
 ```
 
 `let t = Timer()` makes one too.

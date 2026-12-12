@@ -48,8 +48,9 @@ export function addEnds(content: string): ProcessedLine[] {
     let depth = 0;
     const starts: number[] = [];
     lines.forEach((line, i) => {
-        if (depth <= 0 && line.trim() !== '') starts.push(i);
+        if (depth === 0 && line.trim() !== '') starts.push(i);
         depth += bracketDelta(line);
+        if (depth < 0) throw new DSError(`Unmatched ')', ']' or '}'`, i + 1);
     });
 
     const result: ProcessedLine[] = [];

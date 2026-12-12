@@ -100,7 +100,7 @@ def draw():
         drawPixel(fullImage, center_x, center_y + i - 5, sdl.Color{red: 0, green: 0, blue: 0})
     sdl.show(fullImage.pixels, fullImage.width)
     // it only redraws on input, so this is how fast one frame renders
-    const ms = math.maxInt(frame.finish(), 1)
+    const ms = math.maxInt(frame.elapsed(), 1)
     print("Z = (${start_re} + ${start_im}i), View Size = ${zoom}, Iterations = ${iters}, ${1000 / ms} FPS (${ms}ms)")
 
     

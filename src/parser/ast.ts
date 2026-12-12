@@ -170,6 +170,7 @@ export type Expression =
   | SpawnExpr
   | AwaitExpr
   | NotExpr
+  | VoidExpr
   | TernaryExpr
   | NegExpr
   | NoneExpr
@@ -190,12 +191,14 @@ export type Expression =
   | GenList
   | GroupExpr
   | StructLiteral
-  | AssignmentExpr;
+  | AssignmentExpr
+  | NamedArg;
 
 export interface BinaryOp extends Base { type: 'BinaryOp'; left: Expression; op: string; right: Expression }
 export interface SpawnExpr extends Base { type: 'SpawnExpr'; expression: Expression }
 export interface AwaitExpr extends Base { type: 'AwaitExpr'; expression: Expression }
 export interface NotExpr extends Base { type: 'NotExpr'; expression: Expression }
+export interface VoidExpr extends Base { type: 'VoidExpr'; expression: Expression }
 export interface TernaryExpr extends Base { type: 'TernaryExpr'; condition: Expression; then: Expression; otherwise: Expression }
 export interface NegExpr extends Base { type: 'NegExpr'; expression: Expression }
 export interface NoneExpr extends Base { type: 'NoneExpr' }
@@ -235,6 +238,9 @@ export interface StructLiteral extends Base {
   instance?: DTypes.Type;
   fields: { name: string; value: Expression }[];
 }
+
+// `size: 2` in a call's arguments
+export interface NamedArg extends Base { type: 'NamedArg'; name: string; value: Expression }
 
 export interface AssignmentExpr extends Base {
   type: 'AssignmentExpr';

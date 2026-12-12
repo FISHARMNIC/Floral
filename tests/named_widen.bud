@@ -7,18 +7,18 @@ def sum(const List<Float> l, Float k) -> Float:
 def run:
     shared n = 3
     const Float half = 2
-    print(m.area(h = 3, w = 1), m.SCALE / 4)
-    print(sum(k = 2, l = [n, 4]), await spawn sum(k = half, l = [1, 2]))
+    print(m.area(h: 3, w: 1), m.SCALE / 4)
+    print(sum(k: 2, l: [n, 4]), await spawn sum(k: half, l: [1, 2]))
     let List<Float> l = [1]
-    l.push(item = n)
+    l.push(item: n)
     print(l[1] / 2)
-    let f = lambda(Int x) -> Float: m.area(h = x, w = n)
+    let f = lambda(Int x) -> Float: m.area(h: x, w: n)
     n = 5
     print(f(1))
-    print(l.map(fn = lambda(Float x) -> Float: x + n))
+    print(l.map(fn: lambda(Float x) -> Float: x + n))
 
 run()
-print(m.area(w = 5, h = 1))
+print(m.area(w: 5, h: 1))
 
 /*
 @@@EXPECTS@@@

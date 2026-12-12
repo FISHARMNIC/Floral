@@ -4,8 +4,8 @@ type Report = {String name, List<String> expenses}
 // shared variables maintain reference across threads
 def calculator(const Report report, shared Int total) -> Int:
     // perform some calculations
-    let nums    = report.expenses.map(toInteger) 
-    let sum     = nums.reduce(lambda(Int acc, Int x) -> Int: acc + x)
+    const nums    = report.expenses.map(toInteger) 
+    const sum     = nums.reduce(lambda(Int acc, Int x) -> Int: acc + x)
     total       = total + sum
     // send a status update to our parent
     thread.parent.send("About to do some more work...")
@@ -16,8 +16,8 @@ def calculator(const Report report, shared Int total) -> Int:
  
 // Run calculator on two new threads and get a handle to them
 shared household = 0
-let a = spawn calculator(Report{name: "Nico", expenses: ["100", "20",  "35"]}, household)
-let b = spawn calculator(Report{name: "Rio",  expenses: ["15",  "150", "25"]}, household)
+const a = spawn calculator(Report{name: "Nico", expenses: ["100", "20",  "35"]}, household)
+const b = spawn calculator(Report{name: "Rio",  expenses: ["15",  "150", "25"]}, household)
 
 // * to instead run on the active thread (like a normal function), just call it
 // * (thread.parent.send() and thread.parent.receive() will be noops)
@@ -30,8 +30,8 @@ print("from a:", await a.receive())
 print("from b:", await b.receive())
 
 // wait for threads to finish
-let ra = await a
-let rb = await b
+const ra = await a
+const rb = await b
 
 // string interpolation
 print("Nico: ${ra} | Rio: ${rb} | Total: ${household}")

@@ -1,0 +1,16 @@
+// an assignment gives the new value, also on a shared variable
+shared counter = 0
+let plain = 0
+print("${counter += 1} ${counter += 1}")
+print(plain = 5, plain)
+let f = lambda(): counter += 10
+f()
+print(counter)
+
+/*
+@@@EXPECTS@@@
+1 2
+5 5
+12
+@@@END@@@
+*/

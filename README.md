@@ -126,7 +126,7 @@ int main()
     timer.start();
     wd_handles = Daisy::util::listmap(Daisy::deepCopy(jobs).get(), [&](auto job) { return Daisy::Threads::spawn(watchdog_run, job.get()); });
     res = Daisy::Threads::awaitAll(wd_handles.get());
-    Daisy::builtin::io::print((Daisy::String("All tasks exited in ") + Daisy::util::toString(timer.finish()) + Daisy::String("ms\n")));
+    Daisy::builtin::io::print((Daisy::String("All tasks exited in ") + Daisy::util::toString(timer.elapsed()) + Daisy::String("ms\n")));
     Daisy::builtin::io::print(Daisy::util::listjoin(Daisy::util::listmap(res.get(), [&](auto status) { return (Daisy::String("JOB[") + Daisy::util::toString(status.get().job.get().name) + Daisy::String("] EXIT[") + Daisy::util::toString(status.get().message) + Daisy::String("] ")); }).get(), Daisy::String("\n")));
     Daisy::builtin::io::print((Daisy::String("\n") + Daisy::util::toString(Daisy::util::listjoin(task_log->with([&](auto &__self) { return Daisy::deepCopy(Daisy::util::listmap(__self, [&](auto s, auto i) { return (Daisy::String("(") + Daisy::util::toString(Daisy::util::strpadend(Daisy::util::toString(i), static_cast<Daisy::Integer>(3))) + Daisy::String(") : ") + Daisy::util::toString(s)); })); }).get(), Daisy::String("\n")))));
 

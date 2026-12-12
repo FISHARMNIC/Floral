@@ -1,8 +1,8 @@
 // reduce, sort and map accept their callback by name
 let l = [3, 1, 2]
-print(l.reduce(fn = lambda(Int a, Int b) -> Int: a + b))
-l.sort(fn = lambda(Int a, Int b) -> Int: a - b)
-print(l, l.map(fn = lambda(Int x) -> Int: x * 2))
+print(l.reduce(fn: lambda(Int a, Int b) -> Int: a + b))
+l.sort(fn: lambda(Int a, Int b) -> Int: a - b)
+print(l, l.map(fn: lambda(Int x) -> Int: x * 2))
 
 /*
 @@@EXPECTS@@@

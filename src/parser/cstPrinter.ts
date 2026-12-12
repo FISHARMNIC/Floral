@@ -395,11 +395,18 @@ export class CSTPrinter {
     return this.foldBinaryExpr(children, 'unaryExpr', c => this.visitUnaryExpr(c), ['Star', 'Slash', 'Percent']);
   }
 
+  private visitArgList(argList: any): ast.Expression[] {
+    return (argList?.[0].children.argument ?? []).map((a: any): ast.Expression => {
+      const value = this.visitExpression(a.children.expression[0].children);
+      return a.children.Identifier ? { type: 'NamedArg', name: a.children.Identifier[0].image, value, line: value.line } : value;
+    });
+  }
+
   private visitUnaryExpr(children: any): ast.Expression {
     const line = this.lineOf(children);
     if (children.powerExpr) return this.visitPowerExpr(children.powerExpr[0].children);
     const expression = this.visitUnaryExpr(children.unaryExpr[0].children);
-    const type = children.Spawn ? 'SpawnExpr' : children.Await ? 'AwaitExpr' : children.Bang ? 'NotExpr' : 'NegExpr';
+    const type = children.Identifier ? 'VoidExpr' : children.Spawn ? 'SpawnExpr' : children.Await ? 'AwaitExpr' : children.Bang ? 'NotExpr' : 'NegExpr';
     return { type, expression, line };
   }
 
@@ -428,7 +435,7 @@ export class CSTPrinter {
         const label = expr.type === 'Identifier' ? expr.name : expr.type === 'FieldAccess' ? expr.field : 'value';
         expr = { type: 'MethodCall', object: expr, method: 'get', args: [{ type: 'StringLiteral', value: label, line }], line };
       } else {
-        const args = (suffix.argList?.[0].children.expression ?? []).map((e: any) => this.visitExpression(e.children));
+        const args = this.visitArgList(suffix.argList);
         if (expr.type === 'Identifier' && this.generics.has(expr.name)) throw new DSError(`Generic class '${expr.name}' needs type arguments: ${expr.name}<...>(...)`, line);
         if (expr.type === 'Identifier')       expr = { type: 'FunctionCall', name: expr.name, args, line, self: expr.self };
         else if (expr.type === 'FieldAccess') expr = { type: 'MethodCall', object: expr.object, method: expr.field, args, line };
@@ -465,7 +472,7 @@ export class CSTPrinter {
       const instance = this.instance(name, gen.type, line);
       if (!!gen.LBrace !== (instance.kind === 'struct')) throw new DSError(instance.kind === 'struct' ? `'${name}' is a type, create it with ${name}<...>{...}` : `'${name}' is a class, construct it with ${name}<...>(...)`, line);
       if (gen.LBrace) return { type: 'StructLiteral', structName: name, instance, fields: this.structFields(gen), line };
-      const args = (gen.argList?.[0].children.expression ?? []).map((e: any) => this.visitExpression(e.children));
+      const args = this.visitArgList(gen.argList);
       return { type: 'FunctionCall', name, args, instance, line };
     }
     if (children.genList) {

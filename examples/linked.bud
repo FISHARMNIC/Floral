@@ -10,9 +10,7 @@ This example showcases a couple of useful things:
     * Shared locking
         * Shared read then writes can cause issues if you arent updating it in one line
         * locking it solves this issue
-
 */
-
 
 class LinkedNode<T>:
     shared LinkedNode<T>? next exposes(get: getNext)

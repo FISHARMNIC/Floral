@@ -1,0 +1,9 @@
+// a lambda cannot take more parameters than the Function type gives it
+def run(Function<None, Bool> f):
+    f(true)
+end
+run(lambda(Bool b, Int n): print(b, n))
+
+/*
+@@@FAILS@@@
+*/

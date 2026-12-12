@@ -94,8 +94,8 @@ assert.strictEqual(work.returns, 'List<String>');
 assert.strictEqual(lang.docComment(source, 2), 'counts things');
 assert.strictEqual(lang.lookup(symbols, 22, 'm', 'hello', load).file, 'lib');
 
-assert.deepStrictEqual(lang.callAt('work(a, [1, 2], f(x'), { qualifier: undefined, name: 'f', argument: 0 });
-assert.deepStrictEqual(lang.callAt('math.pow(f(1, 2), '), { qualifier: 'math', name: 'pow', argument: 1 });
+assert.deepStrictEqual(lang.callAt('work(a, [1, 2], f(x'), { qualifier: undefined, name: 'f', argument: 0, open: 17 });
+assert.deepStrictEqual(lang.callAt('math.pow(f(1, 2), '), { qualifier: 'math', name: 'pow', argument: 1, open: 8 });
 assert.deepStrictEqual(lang.parameters('f(Function<Int,Int> g, Int n) -> Int'), ['Function<Int,Int> g', 'Int n']);
 assert(lang.inText('let a = "x') && lang.inText('// x') && lang.inText('/* x'));
 assert(!lang.inText('let a = "x ${y') && !lang.inText('let a = "x" '));

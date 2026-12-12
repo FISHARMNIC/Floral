@@ -1,0 +1,4 @@
+// @@@FAILS@@@
+type Entry = {String text}
+shared List<Entry> log
+log.push("not an Entry")

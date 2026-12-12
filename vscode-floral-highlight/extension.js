@@ -101,6 +101,8 @@ const completions = {
     provideCompletionItems(document, position, token, context) {
         const prefix = prefixOf(document, position);
         if (lang.inText(prefix)) return;
+        const named = namedArgCompletions(document, position, prefix);
+        if (context?.triggerCharacter === '(' || context?.triggerCharacter === ',') return named;
         const line = document.lineAt(position).text.slice(0, position.character);
         const { symbols, load } = analyse(document);
         const exposed = lang.exposeCompletions(document.getText().split(/\r?\n/), position.line, position.character);
@@ -123,7 +125,7 @@ const completions = {
         for (const s of lang.visible(symbols, position.line)) if (!items.has(s.name)) items.set(s.name, completionItem(s));
         for (const [name, f] of Object.entries(lang.FUNCTIONS)) if (!items.has(name)) items.set(name, completionItem({ name, kind: 'function', detail: f.signature, doc: f.doc }));
         const plain = (names, kind) => names.map(n => new vscode.CompletionItem(n, vscode.CompletionItemKind[kind]));
-        return [...items.values(), ...plain(lang.KEYWORDS, 'Keyword'), ...plain(lang.TYPES, 'Class'), ...plain([...Object.keys(lang.OBJECTS), 'thread'], 'Module')];
+        return [...named, ...items.values(), ...plain(lang.KEYWORDS, 'Keyword'), ...plain(lang.TYPES, 'Class'), ...plain([...Object.keys(lang.OBJECTS), 'thread'], 'Module')];
     }
 };
 
@@ -157,27 +159,51 @@ const definitions = {
     }
 };
 
+// The call the cursor is inside, the function or constructor it calls, and its parameters
+function callInfo(document, position, prefix) {
+    const call = lang.callAt(prefix);
+    let found = call && find(document, position, call.qualifier, call.name);
+    if (!found) return;
+    if (found.kind === 'class') {
+        const symbols = found.file ? analyse(document).load(found.file) : lang.parseSymbols(document.getText());
+        found = symbols.find(s => s.name === 'constructor' && s.container?.name === found.name);
+        if (!found) return;
+    }
+    const params = lang.parameters(found.detail);
+    return { call, found, params, names: params.map(p => p.match(/(\w+)\s*$/)?.[1]) };
+}
+
 const signatures = {
     provideSignatureHelp(document, position) {
-        const call = lang.callAt(prefixOf(document, position));
-        let found = call && find(document, position, call.qualifier, call.name);
-        if (!found) return;
-        if (found.kind === 'class') {
-            const symbols = found.file ? analyse(document).load(found.file) : lang.parseSymbols(document.getText());
-            const ctor = symbols.find(s => s.name === 'constructor' && s.container?.name === found.name);
-            if (!ctor) return;
-            found = ctor;
-        }
-        const label = found.detail;
-        const params = lang.parameters(label);
-        const info = new vscode.SignatureInformation(label, found.doc);
-        info.parameters = params.map(p => new vscode.ParameterInformation(p));
+        const prefix = prefixOf(document, position);
+        const info = callInfo(document, position, prefix);
+        if (!info) return;
+        const { call, found, params, names } = info;
+        const signature = new vscode.SignatureInformation(found.detail, found.doc);
+        signature.parameters = params.map(p => new vscode.ParameterInformation(p));
         const help = new vscode.SignatureHelp();
-        help.signatures = [info];
-        help.activeParameter = params.at(-1)?.endsWith('...') ? Math.min(call.argument, params.length - 1) : call.argument;
+        help.signatures = [signature];
+        // `f(1, size: |`: the named parameter, not the position
+        const named = names.indexOf(prefix.match(/[(,]\s*(\w+)\s*:[^,]*$/)?.[1]);
+        help.activeParameter = named >= 0 ? named : params.at(-1)?.endsWith('...') ? Math.min(call.argument, params.length - 1) : call.argument;
         return help;
     }
 };
+
+// At the start of an argument: `name:` for each parameter not given by name yet
+function namedArgCompletions(document, position, prefix) {
+    if (!/[(,]\s*\w*$/.test(prefix)) return [];
+    const info = callInfo(document, position, prefix);
+    if (!info) return [];
+    const given = new Set([...lang.mask(prefix.slice(info.call.open)).matchAll(/[(,]\s*(\w+)\s*:/g)].map(m => m[1]));
+    return info.names.filter(n => n && !given.has(n)).map((name, i) => {
+        const item = new vscode.CompletionItem(`${name}:`, vscode.CompletionItemKind.Field);
+        item.insertText = `${name}: `;
+        item.detail = info.params[info.names.indexOf(name)];
+        item.sortText = `0${i}`;
+        return item;
+    });
+}
 
 const outline = {
     provideDocumentSymbols(document) {
@@ -201,7 +227,7 @@ const outline = {
 const copyHints = new Map(); // file -> Map(key -> hint)
 const hintsChanged = new vscode.EventEmitter();
 
-// Column where argument `arg` (or the one named `param =`) of the first `call(` on the line starts
+// Column where argument `arg` (or the one named `param:`) of the first `call(` on the line starts
 // shortcut: only the first call of that name on the line, and only calls that start on that line
 // generics: in a declaration `<...>` holds types, whose commas do not split parameters
 function argumentColumn(text, call, arg, param, generics = false) {
@@ -220,10 +246,10 @@ function argumentColumn(text, call, arg, param, generics = false) {
         } else if ((generics ? '([{<' : '([{').includes(c)) depth++;
         else if ((generics ? ')]}>' : ')]}').includes(c)) depth--;
     }
-    const named = starts.find(s => new RegExp(`^${param}\\s*=(?!=)`).test(code.slice(s)));
+    const named = starts.find(s => new RegExp(`^${param}\\s*:`).test(code.slice(s)));
     if (named !== undefined) return named;
     // a positional argument cannot come after a named one
-    return starts.slice(0, arg + 1).some(s => /^\w+\s*=(?!=)/.test(code.slice(s))) ? undefined : starts[arg];
+    return starts.slice(0, arg + 1).some(s => /^\w+\s*:/.test(code.slice(s))) ? undefined : starts[arg];
 }
 
 function registerCopyHints(context) {
@@ -541,7 +567,7 @@ function registerBconfigView(context) {
 function activate(context) {
     const floral = { language: 'floral' };
     context.subscriptions.push(
-        vscode.languages.registerCompletionItemProvider(floral, completions, '.', '{'),
+        vscode.languages.registerCompletionItemProvider(floral, completions, '.', '{', '(', ','),
         vscode.languages.registerHoverProvider(floral, hovers),
         vscode.languages.registerDefinitionProvider(floral, definitions),
         vscode.languages.registerSignatureHelpProvider(floral, signatures, '(', ','),

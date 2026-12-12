@@ -55,7 +55,7 @@
   ],
   "Timer": [
     "start()",
-    "finish() -> Int"
+    "elapsed() -> Int"
   ],
   "Complex": [
     "real() -> Float",

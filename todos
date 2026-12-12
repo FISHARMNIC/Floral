@@ -1,8 +1,17 @@
 FIX
+* how does it handle div by 0, and fix HStack and VStack
+* audit completeness of a requested "kill" on a timeout - make sure there are no corner cases and side effect things like touching shareds should probably check this if not too expensive?
+* a global named `log` fails in the C++ build (`redefinition of 'log'`): clashes with C's math function, likely other libc names too
+* `const t = Timer()` still allows `t.start()`: start is not marked `mutates` (DTypes.ts), and a thread restarting a global timer while others call elapsed() is a data race
+* `String + Int` (or `Int + String`) passes --check and fails in the C++ build: make it a Floral error on the line, suggesting "${x}" or toString()
+* make sure formatter is only used when --generate not always = useless slowdown
+* not calling a method (making it look like a property) isnt descriptive error, should allow it and return a functional type (or give a proper error if that breaks things)
+* Add proper error to "shared const" since that makes no sense
+* Errors reach you from a call, but disappear from a spawn you never await. 
+* Indexing list isnt bounds checked
 * write a whole dart-style gui system with widget trees and v/h-stack/spacer() style 
 * `unsafe List<Byte> px = [1, 2, 3]` fails in the C++ build: the literal stays List<Int> (`_Local<vector<long long>>` cannot bind to `_Local<vector<unsigned char>>`, Spawn.hpp:215). `genlist<Byte>(3)` works. Found writing lib/sdl checks
 * an empty `[]` in a struct literal is not typed from the field: `State{keys: []}` with `List<Int> keys` fails with "An empty list needs a type". `genlist<Int>(0)` works. Found writing lib/gui
-* maybe "import <sdl> as sdl" should be "import lib "sdl" as sdl"
 * audit the safety of auto templated (untyped) function parameters: how each instance gets its parameter types
     -> especially whether they should be shared or not (shared argument stays shared? copied? races across spawn/call), also const, unsafe and restricted
 * ThreadSanitizer finds nothing, even a deliberate race: two spawned `bump()` adding to a plain global Int, built with `--cflags "-fsanitize=thread -O1"`. The tsan runtime is linked. Find out why (runtime locks creating happens-before? spawn order?) before trusting it on the runtime
@@ -49,6 +58,7 @@ TOOLING (CLI and extension):
 * `--watch` only watches the source's folder: also watch imports from other folders
 
 FEATURES:
+* add js : LogEntry {text: text, time: time} becomes LogEntry {text, time}
 * add generators for example useful for walking linked list example and toString calls that
 * Why is this okay again??? make sure its being promoted correctly:
     class Dog:
@@ -139,9 +149,13 @@ FEATURES:
     -> result: a `R?` (None when func is empty), probably better than an "empty R" default: it works for every R and chains with valueOr (`f?.(x).valueOr(0)`)
     -> for Function<None, ...> the result is just None, so it is usable as a statement
     -> careful: `func?` already means "has a value" (Bool), so `func?(a)` may be ambiguous to parse, `?.` is clearer
+* `if (const n = x):` and `while (const n = x):`, so const works wherever let does there
+    -> list/struct: n is a read-only ref (a shared x is still copied); no difference for class objects (const doesnt protect them)
+    -> catch: storing n in a list or struct, returning it or passing it to a non-const parameter deep copies it, where let would share it
+    -> needs parser, binding type, docs (Types.md) and editor support
 
 OPEN ISSUES FROM AUDIT
-* timeout() does not cancel the cancelled thread's own children, so one waiting on its parent hangs the exit - should cancel cascade?
+* timeout() does not cancel the cancelled thread's own children, so one waiting on its parent hangs the exit - should cancel cascade? YES
 * Handler done() before spawn returns false - decide if this should be an error - Spawn.hpp
 * Handler held in a global and never awaited: fixed in DONE, but the exit now waits for it, so a long thread delays exit. Confirm that is the intended behaviour
 

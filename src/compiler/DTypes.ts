@@ -129,7 +129,7 @@ export namespace DTypes {
         "Float": { kind: "primitive", type: Primitive.Float },
         "Bool": { kind: "primitive", type: Primitive.Bool },
         "None": { kind: "primitive", type: Primitive.None },
-        // a stopwatch: `let Timer t`, `t.start()`, `t.finish()` gives the milliseconds since
+        // a stopwatch: `let Timer t`, `t.start()`, `t.elapsed()` gives the milliseconds since
         "Timer": {
             kind: "class",
             type: {
@@ -137,7 +137,7 @@ export namespace DTypes {
                 properties: {},
                 methods: {
                     "start": { name: "start", noSpawn: true, params: [], returnType: { kind: "primitive", type: Primitive.None } },
-                    "finish": { name: "finish", noSpawn: true, params: [], returnType: { kind: "primitive", type: Primitive.Integer } },
+                    "elapsed": { name: "elapsed", noSpawn: true, params: [], returnType: { kind: "primitive", type: Primitive.Integer } },
                 }
             }
         },

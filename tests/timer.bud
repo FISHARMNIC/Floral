@@ -1,18 +1,18 @@
-// t.finish returns the milliseconds since t.start, and two timers run on their own; Timer() makes one too
+// t.elapsed returns the milliseconds since t.start, and two timers run on their own; Timer() makes one too
 let Timer t
 let inner = Timer()
 t.start()
 sleep_ms(30)
 inner.start()
 sleep_ms(30)
-let ms = t.finish()
-let ims = inner.finish()
+let ms = t.elapsed()
+let ims = inner.elapsed()
 print(ms >= 60)
 print(ms < 5000)
 print(ims >= 30 && ims < ms)
 let Timer never
 try:
-    never.finish()
+    never.elapsed()
 catch(e):
     print("caught")
 

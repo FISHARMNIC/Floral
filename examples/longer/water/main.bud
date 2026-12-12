@@ -159,7 +159,7 @@ let dt = 1.0 / 60.0
 
 while(running):
     // seconds per frame, smoothed: the clock only counts whole milliseconds
-    const now_ms = sim_clock.finish()
+    const now_ms = sim_clock.elapsed()
     dt = dt * 0.9 + math.min((now_ms - last_ms).toFloat() / 1000.0, 0.1) * 0.1
     last_ms = now_ms
     const forward = v.vec(math.sin(yaw) * math.cos(pitch), math.sin(pitch), -math.cos(yaw) * math.cos(pitch))
@@ -258,7 +258,7 @@ while(running):
 
     frames = frames + 1
     if(frames % 120 == 0):
-        print("${120000 / math.maxInt(fps_clock.finish(), 1)} FPS")
+        print("${120000 / math.maxInt(fps_clock.elapsed(), 1)} FPS")
         fps_clock.start()
 
 repeat(let i = 0, num_workers):

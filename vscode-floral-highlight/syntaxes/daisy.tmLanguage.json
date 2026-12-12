@@ -122,7 +122,7 @@
       "patterns": [
         {
           "name": "keyword.control.floral",
-          "match": "\\b(if|elif|else|while|repeat|break|continue|return|end|try|catch|spawn|await|import|export|as)\\b|\\block(?=\\s*\\(.*\\)\\s*:)"
+          "match": "\\b(if|elif|else|while|repeat|break|continue|return|end|try|catch|spawn|await|import|void(?=\\s+[A-Za-z_])|export|as)\\b|\\block(?=\\s*\\(.*\\)\\s*:)"
         },
         {
           "name": "storage.type.floral",

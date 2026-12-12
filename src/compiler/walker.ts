@@ -237,17 +237,12 @@ type Template = {
 // bounds a function that calls itself with an ever deeper type, `f([x])`
 const MAX_INSTANCES = 64;
 
-// shortcut: catches a String or non-primitive going into a primitive list, a wrong object going into a list of
-// objects, and a T? going where a T is; the rest is left to C++
+// numbers convert between each other in C++, everything else must match the item type
 function checkItem(item: DTypes.Type, value: DTypes.Type, method: string) {
     if (DTypes.isAny(value) || value.pureCppClass) return;
-    const fail = () => { throw new DSError(`'${method}' expects the list's item type '${StringifyType(item)}', got '${StringifyType(value)}'${DTypes.isOptional(value) ? ", unwrap it first with `if (let v = x):` or x!" : ""}`); };
-    if ((DTypes.isUserClass(item) || (DTypes.isOptional(value) && !DTypes.isOptional(item))) && !CompareTypes(value, item)) fail();
-    if (!DTypes.isPrimitive(item)) return;
-    const isString = (t: DTypes.Type) => DTypes.isPrimitive(t) && t.type === DTypes.Primitive.String;
-    if (!DTypes.isPrimitive(value) || isString(item) !== isString(value)) {
-        throw new DSError(`'${method}' expects the list's item type '${StringifyType(item)}', got '${StringifyType(value)}'`);
-    }
+    const isNumber = (t: DTypes.Type) => DTypes.isPrimitive(t) && t.type !== DTypes.Primitive.String;
+    if ((isNumber(item) && isNumber(value)) || CompareTypes(value, item)) return;
+    throw new DSError(`'${method}' expects the list's item type '${StringifyType(item)}', got '${StringifyType(value)}'${DTypes.isOptional(value) ? ", unwrap it first with `if (let v = x):` or x!" : ""}`);
 }
 
 function alwaysReturns(body: ast.Statement[]): boolean {
@@ -327,12 +322,14 @@ export class Walker {
                 if (DTypes.isOptional(expr.type)) throw new DSError(`Operator '!' cannot be used on '${StringifyType(expr.type)}', check that it is empty with !x?`);
                 return TypeString(DTypes.resolve("Bool"), `!${Unwrap(expr)}`);
             }
+            case 'VoidExpr': return TypeString(NONE, `(void)(${Unwrap(this.visit(node.expression))})`);
             case 'NegExpr': {
                 const expr = Plain(this.visit(node.expression));
                 return TypeString(expr.type, `-(${Unwrap(expr)})`); // `- -x` must not become `--x`
             }
             case 'NoneExpr': return noneValue();
             case 'AssignmentExpr': return this.visitAssignmentExpr(node);
+            case 'NamedArg': throw new DSError(`'${sourceName(node.name)}:' names an argument, and only goes in a call`);
             case 'ListLiteral': return this.visitListLiteral(node);
             case 'GenList': return this.visitGenList(node);
             case 'IndexAccess': return this.visitIndexAccess(node);
@@ -1518,12 +1515,10 @@ export class Walker {
         return noneValue();
     }
 
-    // `f(x, b = 2)`: an assignment in argument position names the parameter, see orderArgs
+    // `f(x, b: 2)` names the parameter, see orderArgs
     private visitArgs(nodes: ast.Expression[], immediate = false): DTypes.TypedValue[] {
         const visit = (node: ast.Expression) => immediate && node.type === 'LambdaExpr' ? this.visitLambdaExpr(node, true) : this.visit(node);
-        return nodes.map(node => node.type === 'AssignmentExpr' && node.target.type === 'Identifier'
-            ? { ...visit(node.value), label: node.target.name }
-            : visit(node));
+        return nodes.map(node => node.type === 'NamedArg' ? { ...visit(node.value), label: node.name } : visit(node));
     }
 
     private callFunction(func: DTypes.Function, args: DTypes.TypedValue[]): DTypes.TypedValue {
