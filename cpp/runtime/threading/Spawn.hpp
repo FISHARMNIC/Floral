@@ -177,6 +177,7 @@ auto spawn(FuncT &&function, ArgsT &&...args)
         std::invoke_result_t<std::decay_t<FuncT>, Daisy::Threads::SlaveChannel,
                              std::decay_t<decltype(prepare_arg(std::forward<ArgsT>(args)))>...>>;
     auto parent = activeSlaveChannel.channel;
+    parent->addChild(master.channel);
     auto run = [parent](auto fn, SlaveChannel channel, auto... a) -> ReturnType {
         activeSlaveChannel = channel; // lambdas and builtins do not set it themselves
         struct Running {
@@ -184,6 +185,7 @@ auto spawn(FuncT &&function, ArgsT &&...args)
             ~Running()
             {
                 --parent->childrenRunning;
+                _markEnded(*self);
                 {
                     std::lock_guard<std::mutex> lock(_finished_mtx);
                     self->finished = true;

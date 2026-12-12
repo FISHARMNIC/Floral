@@ -15,6 +15,13 @@ This branch is a code audit of Floral (the language that compiles to C++20). It 
 
 ## Unreleased
 
+### Runtime batch: cancel cascade, finished receive, index bounds (2026-12-11)
+
+- **`timeout()` cancels the thread's children too** (`_Channel::kids`, `addChild`, `Channel.hpp`/`Spawn.hpp`): a child waiting on its parent used to hang the exit. A thread spawned by an already cancelled one is cancelled at once. Test: `timeout_cascade.bud` (hung before).
+- **`await child.receive()` on a finished thread with nothing left** throws a catchable error (with `timeout(...)` it gives `fail`), instead of waiting forever (`_markEnded`). A loop like `while(!child.done() || child.pending())` that blocks in `receive()` just before the child ends now fails instead of hanging. Test: `receive_finished.bud`.
+- **List indexing is bounds checked**: `list[i]` is `Daisy::at(list, i)`, reads and writes, also on shared lists. An out of range index (negative too) is a catchable error. Test: `index_bounds.bud`.
+- Not done: errors from a spawn that is never awaited still vanish (needs a decision: log at exit, or rethrow).
+
 ### Todo batch 1: clearer errors and literal typing (2026-12-11)
 
 - **`"n = " + n`** (String plus a number) is a Floral error suggesting `"${x}"` or `toString()`, not a C++ error (`checkStringPlusNumber`). Test: `shouldfail/string_plus_int.bud`.

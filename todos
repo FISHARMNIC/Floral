@@ -3,7 +3,6 @@ FIX
 * audit completeness of a requested "kill" on a timeout - make sure there are no corner cases and side effect things like touching shareds should probably check this if not too expensive?
 * a top level FUNCTION named like a libc function (`def exp()`) still fails in the C++ build; variables are fixed (`_DaisyVar` names)
 * Errors reach you from a call, but disappear from a spawn you never await. 
-* Indexing list isnt bounds checked
 * write a whole dart-style gui system with widget trees and v/h-stack/spacer() style 
 * audit the safety of auto templated (untyped) function parameters: how each instance gets its parameter types
     -> especially whether they should be shared or not (shared argument stays shared? copied? races across spawn/call), also const, unsafe and restricted
@@ -76,7 +75,6 @@ FEATURES:
 * stdlib naming is mixed: some names use underscores (`sleep_ms`) and some camelCase (`randomInt`, `listDir`, `valueOr`). Pick one and rename. Units too: `timeout` takes milliseconds but isn't `timeout_ms`, so either rename it `timeout_ms` or make `sleep_ms` just `sleep`
 * no way to write a literal `${` in a string (`\${` still interpolates)
 * `list.parallelMap(fn)`: spawns `fn(item)` for each item, awaits them all, returns the results in list order (`let res = jobs.parallelMap(watchdog_run)` instead of map + spawn + await). Takes a function name, like `map(toInteger)`; the lambda form stays for extra arguments
-* awaiting `handle.receive()` after the thread finished with nothing left to read waits forever: the `while(!child.done() || child.pending())` loop hangs if the child sleeps after its last send (tests/message_drain.bud). Should fail or return like `__DT_NO_SPAWN`
 * message queues only carry String (boids sends the flock index through toString/toInteger)
     -> not thought through yet, maybe something along the lines of templates
 * add some method to shorten:
@@ -142,7 +140,6 @@ FEATURES:
     -> needs parser, binding type, docs (Types.md) and editor support
 
 OPEN ISSUES FROM AUDIT
-* timeout() does not cancel the cancelled thread's own children, so one waiting on its parent hangs the exit - should cancel cascade? YES
 * Handler done() before spawn returns false - decide if this should be an error - Spawn.hpp
 * Handler held in a global and never awaited: fixed in DONE, but the exit now waits for it, so a long thread delays exit. Confirm that is the intended behaviour
 
@@ -151,6 +148,7 @@ DROPPED
 * colon syntax for thread builtins (parent:send, signal:wait). Dot syntax everywhere.
 
 DONE (details in CHANGES.md)
+* runtime batch (2026-12-11): timeout() cancels children, receive() on a finished thread fails, list index bounds check
 * todo batch 1 (2026-12-11): String+Int error, shared const error, Timer.start mutates, libc global names, method-as-property message, list literals typed from the target, missing struct field error, shared-in-list warning
 * methods warn when they change an unshared class field: tests/class_field_warning.bud
 * unsafe keyword, call copies match spawn, restricted writes blocked: tests/unsafe_basic.bud, call_copies.bud

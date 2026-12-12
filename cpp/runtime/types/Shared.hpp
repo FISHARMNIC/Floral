@@ -235,7 +235,7 @@ template <typename T> struct _SharedData {
         _WriteNotice notice;
         std::lock_guard<std::recursive_mutex> lock(mtx);
 
-        value[i] = deepCopy(fn(value[i]));
+        Daisy::at(value, i) = deepCopy(fn(Daisy::at(value, i)));
     }
 
     template <typename MemberPtr, typename F>

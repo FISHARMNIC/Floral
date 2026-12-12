@@ -1,0 +1,26 @@
+// an index outside a list is a catchable error
+let List<Int> a = [1, 2, 3]
+try:
+    print(a[3])
+catch (e):
+    print("read out of range")
+try:
+    a[-1] = 5
+catch (e):
+    print("write out of range")
+shared List<Int> s = [1]
+try:
+    s[4] = 1
+catch (e):
+    print("shared out of range")
+a[2] = 9
+print(a[2])
+
+/*
+@@@EXPECTS@@@
+read out of range
+write out of range
+shared out of range
+9
+@@@END@@@
+*/

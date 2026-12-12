@@ -10,6 +10,8 @@
 #include <optional>
 #include <queue>
 #include <stdexcept>
+#include <vector>
+#include <algorithm>
 
 #include "../types/Types.hpp"
 
@@ -41,19 +43,41 @@ struct _Channel {
     Daisy::Integer id = 0; // thread.id, set before the thread starts. 0 is the main thread
     std::atomic<Daisy::Integer> childrenRunning{0};
     bool finished = false; // the thread has ended. Guarded by _finished_mtx
+    std::atomic<bool> ended{false}; // same, readable by a parent waiting in receive(), see _markEnded
 
     // where the thread is blocked. Guarded by mtx_wake, see _CancelWake
     std::mutex mtx_wake;
     std::mutex *wake_mtx = nullptr;
     std::condition_variable *wake_cv = nullptr;
 
+    // the threads this one spawned: cancelling it cancels them too, or one waiting on its parent would hang the exit
+    std::mutex mtx_kids;
+    std::vector<std::weak_ptr<_Channel>> kids;
+
     _Channel() : killchild(std::make_shared<std::atomic<bool>>(false)) {}
 
     // Sets the kill flag and wakes the thread out of a blocking wait.
     // The waiter's mutex is taken before notifying, so a thread about to sleep cannot miss it
+    void addChild(const std::shared_ptr<_Channel> &kid)
+    {
+        {
+            std::lock_guard<std::mutex> lock(mtx_kids);
+            std::erase_if(kids, [](auto &k) { return k.expired(); });
+            kids.push_back(kid);
+        }
+        if (killchild->load()) kid->cancel(); // spawned by a thread that was just cancelled
+    }
+
     void cancel()
     {
         killchild->store(true);
+        std::vector<std::weak_ptr<_Channel>> copy;
+        {
+            std::lock_guard<std::mutex> lock(mtx_kids);
+            copy = kids;
+        }
+        for (auto &k : copy)
+            if (auto kid = k.lock()) kid->cancel();
         std::lock_guard<std::mutex> lock(mtx_wake);
         if (wake_cv) {
             std::lock_guard<std::mutex> waiter(*wake_mtx);
@@ -185,6 +209,14 @@ struct _CancelWake {
     }
 };
 
+// the thread has ended: wakes a parent waiting for its messages
+inline void _markEnded(_Channel &ch)
+{
+    ch.ended.store(true);
+    { std::lock_guard<std::mutex> lock(ch.mtx_s2m); } // a waiter between its check and its sleep cannot miss the notify
+    ch.cv_s2m.notify_all();
+}
+
 inline std::optional<Daisy::String> ReceiveFuture::get(std::optional<Daisy::Integer> timeoutMs) const
 {
     checkAlive();
@@ -199,10 +231,15 @@ inline std::optional<Daisy::String> ReceiveFuture::get(std::optional<Daisy::Inte
     _CancelWake wake(mtx, cv);
     auto &killed = activeSlaveChannel.channel->killchild;
     std::unique_lock<std::mutex> lock(mtx);
-    auto ready = [&] { return state->msg || !queue.empty() || killed->load(); };
+    // a child that has ended and left nothing in the queue will never send again
+    auto ready = [&] { return state->msg || !queue.empty() || killed->load() || (state->fromChild && ch.ended.load()); };
     if (!timeoutMs) cv.wait(lock, ready);
     else if (!cv.wait_for(lock, std::chrono::milliseconds(*timeoutMs), ready)) return std::nullopt;
     if (killed->load()) throw _CancelledException();
+    if (!state->msg && queue.empty()) {
+        if (timeoutMs) return std::nullopt;
+        throw std::runtime_error("receive() on a thread that has finished with nothing left to send");
+    }
     if (!state->msg) {
         state->msg = std::move(queue.front());
         queue.pop();

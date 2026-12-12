@@ -561,7 +561,7 @@ ${construct}return __obj;
             const shared = object.type.wrapType === "shared";
             if (object.locked || (shared && !setterValue && isNested(itemType))) {
                 const list = object.locked ? Unwrap({ ...object, name: object.locked.expr }) : "__s";
-                const locked = { root: object.locked?.root ?? object.name, expr: `${list}[${Unwrap(index)}]` };
+                const locked = { root: object.locked?.root ?? object.name, expr: `Daisy::at(${list}, ${Unwrap(index)})` };
                 if (!setterValue) return lockedRead(locked, itemType);
                 return TypeString(DTypes.resolve("None"), `${underLock(locked, `${locked.expr} = ${IntoShared(setterValue).name};`)};`);
             }
@@ -572,14 +572,14 @@ ${construct}return __obj;
                     return TypeString(DTypes.resolve("None"), code);
                 }
                 else {
-                    const code = `${Unwrap(object)}[${Unwrap(index)}] = ${RemoveType(setterValue)};`;
+                    const code = `Daisy::at(${Unwrap(object)}, ${Unwrap(index)}) = ${RemoveType(setterValue)};`;
                     return TypeString(DTypes.resolve("None"), code);
                 }
             }
             else {
                 const objectCode = Unwrap(object);
                 const indexCode = Unwrap(index);
-                const code = `${objectCode}[${indexCode}]`;
+                const code = `Daisy::at(${objectCode}, ${indexCode})`;
 
                 return TypeString(itemType, code);
             }
