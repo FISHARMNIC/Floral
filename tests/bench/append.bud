@@ -1,0 +1,16 @@
+// Building one long string a piece at a time
+let s = ""
+repeat(let i = 0, 100000):
+    s += "ab"
+
+let report = ""
+repeat(let i = 0, 30000):
+    report = report + "line ${i}\n"
+
+print("len:", s.length(), report.length())
+
+/*
+@@@EXPECTS@@@
+len: 200000 318890
+@@@END@@@
+*/

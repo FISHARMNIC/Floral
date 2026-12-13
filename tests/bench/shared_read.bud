@@ -1,0 +1,27 @@
+// Indexed reads and writes of shared lists and a shared struct's list field, from several threads
+type Table = {List<Int> items}
+
+shared List<Int> table = genlist<Int>(10000)
+shared Table boxed = Table{items: genlist<Int>(10000)}
+shared List<Int> out = genlist<Int>(4)
+
+def reader(Int id, Int n):
+    let s = 0
+    repeat(let i = 0, n):
+        s = s + table[i % 10000] + boxed.items[i % 10000] + 1
+    out[id] = s
+
+let List<Handler<None>> readers = []
+repeat(let i = 0, 4):
+    readers.push(spawn reader(i, 20000))
+await readers
+repeat(let i = 0, 10000):
+    table[i] = table[i] + i
+
+print("read:", out[0] + out[1] + out[2] + out[3], "last:", table[9999])
+
+/*
+@@@EXPECTS@@@
+read: 80000 last: 9999
+@@@END@@@
+*/

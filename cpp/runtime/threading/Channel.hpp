@@ -128,6 +128,7 @@ struct _Channel {
     // the threads this one spawned: cancelling it cancels them too, or one waiting on its parent would hang the exit
     std::mutex mtx_kids;
     std::vector<std::weak_ptr<_Channel>> kids;
+    size_t pruneAt = 16; // next size of kids at which addChild drops the finished ones
 
     // handler.onFinish() callbacks: run by the thread once its function ends, so before any await does.
     // status: 0 returned, 1 error, 2 cancelled. result points at the thread's value, only with status 0
@@ -155,7 +156,17 @@ struct _Channel {
     {
         {
             std::lock_guard<std::mutex> lock(mtx_kids);
-            std::erase_if(kids, [](auto &k) { return k.expired(); });
+            // only when the list has doubled: a scan on every spawn is quadratic. A finished child stays
+            // while it has children of its own, cancelling must still reach them
+            if (kids.size() >= pruneAt) {
+                std::erase_if(kids, [](auto &k) {
+                    auto child = k.lock();
+                    if (!child) return true;
+                    std::lock_guard<std::mutex> inner(child->mtx_kids);
+                    return child->ended.load() && child->kids.empty();
+                });
+                pruneAt = std::max<size_t>(16, 2 * kids.size());
+            }
             kids.push_back(kid);
         }
         if (killchild->load()) kid->cancel(); // spawned by a thread that was just cancelled

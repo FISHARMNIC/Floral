@@ -2117,7 +2117,16 @@ export class Walker {
         if (this.checking) checkOperands(left.type, node.op, right.type);
         else checkStringPlusNumber(left.type, node.op, right.type);
         checkComparable(left.type, node.op);
-        return Generator.Expressions.binaryOp(left, node.op, right);
+        const result = Generator.Expressions.binaryOp(left, node.op, right);
+        // `x + n` or `x - n` on a shared Int, see Statements.assignment
+        const isInt = (t: DTypes.Type) => DTypes.isPrimitive(t) && t.type === DTypes.Primitive.Integer;
+        if ((node.op === '+' || node.op === '-') && left.type.wrapType === 'shared' && isInt(left.type) && isInt(right.type) &&
+            !right.type.wrapType && (node.right.type === 'IntegerLiteral' || node.right.type === 'Identifier')) {
+            return { ...result, step: { head: left.name, by: node.op === '+' ? right.name : `-${right.name}` } };
+        }
+        if (node.op !== '+' || !DTypes.isPrimitive(left.type) || left.type.type !== DTypes.Primitive.String) return result;
+        // the parts of a String chain `a + b + c`, see Statements.assignment
+        return { ...result, concat: [...(left.concat ?? [left.name]), right.name] };
     }
 
     // `task()` where task is a variable holding a function

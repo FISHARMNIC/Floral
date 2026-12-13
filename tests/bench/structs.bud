@@ -1,0 +1,38 @@
+// Structs: many small ones made in a loop, nested field updates through a reference, const struct parameters
+type Vec = {Float x, Float y}
+type Body = {Vec pos, Vec vel}
+
+def make(Int i) -> Body:
+    const f = i.toFloat()
+    return Body{pos: Vec{x: f, y: 0.0}, vel: Vec{x: 1.0, y: f / 1000.0}}
+
+def dot(const Vec a, const Vec b) -> Float:
+    return a.x * b.x + a.y * b.y
+
+let List<Body> bodies = []
+repeat(let i = 0, 100000):
+    bodies.push(make(i))
+
+repeat(let s = 0, 200):
+    repeat(let i = 0, bodies.length()):
+        let b = bodies[i]
+        b.pos.x = b.pos.x + b.vel.x
+        b.pos.y = b.pos.y + b.vel.y
+
+let Float d = 0.0
+repeat(let i = 0, 30000000):
+    const f = (i % 100).toFloat()
+    d = d + dot(Vec{x: f, y: 1.0}, Vec{x: 2.0, y: f})
+
+let Float sx = 0.0
+let Float sy = 0.0
+repeat(let i = 0, bodies.length()):
+    sx = sx + bodies[i].pos.x
+    sy = sy + bodies[i].pos.y
+print("sx:", (sx).toInteger(), "sy:", (sy).toInteger(), "dot:", (d).toInteger())
+
+/*
+@@@EXPECTS@@@
+sx: 5019950000 sy: 999990000 dot: 4455000000
+@@@END@@@
+*/

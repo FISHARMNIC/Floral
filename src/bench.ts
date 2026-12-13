@@ -3,7 +3,7 @@ import os from "os";
 import path from "path";
 import { spawnSync } from "child_process";
 
-// Benchmarks in tests/bench: each is built once (-O2, like `bud -o`), run RUNS times, and its output
+// Benchmarks in tests/bench: each is built once (like `bud -o`), run RUNS times, and its output
 // must match its @@@EXPECTS@@@ block. The best time of each is appended as one line to bench.log, with the
 // change from the previous line. Exits 1 if any benchmark fails to build or gives wrong output, so the
 // pre-commit hook (.githooks/pre-commit) stops the commit. Slower times are logged, not failed.

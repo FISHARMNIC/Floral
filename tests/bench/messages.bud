@@ -1,0 +1,35 @@
+// Messages: a ping-pong round trip per message, then a child streaming to its parent
+def echo:
+    while(true):
+        const m = (await receive())!
+        if(m == "quit"):
+            break
+        send(m)
+
+def stream(Int n):
+    repeat(let i = 0, n):
+        send("${i}")
+
+const h = spawn echo()
+let n = 0
+repeat(let i = 0, 100000):
+    h.send("ping")
+    n = n + (await h.receive())!.length()
+h.send("quit")
+await h
+
+const s = spawn stream(1000000)
+let got = 0
+let sum = 0
+while(let m = await s.receive()):
+    got = got + 1
+    sum = sum + m.toInteger()
+await s
+
+print("echoed:", n, "streamed:", got, "sum:", sum)
+
+/*
+@@@EXPECTS@@@
+echoed: 400000 streamed: 1000000 sum: 499999500000
+@@@END@@@
+*/

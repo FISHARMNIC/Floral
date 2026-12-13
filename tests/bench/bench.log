@@ -16,3 +16,6 @@
 2026-12-11 17:29  after 5d60d3f  counter 1782ms  lists 1446ms  particles 1254ms
 2026-12-12 22:37  after 04e2320  counter 1842ms  lists 1457ms  particles 1230ms
 2026-12-12 23:30  after 4d6c07f  counter 2168ms  lists 1462ms  particles 1158ms
+2026-12-12 23:42  after 3f87474  append 214ms  calls 1143ms  chain 638ms  copies 854ms  counter 2178ms  lists 1420ms  mandelbrot 527ms  messages 519ms  particles 1420ms  shared 424ms  shared_read 697ms  spawn 1823ms  strings 272ms  structs 1074ms
+2026-12-12 23:54  after 3f87474  append 4ms  calls 240ms  chain 171ms  copies 151ms  counter 214ms  lists 254ms  mandelbrot 283ms  messages 485ms  particles 476ms  shared 56ms  shared_read 8ms  spawn 373ms  strings 124ms  structs 908ms
+2026-12-12 23:55  after 3f87474  append 3ms  calls 239ms  chain 173ms  copies 149ms  counter 245ms  lists 256ms  mandelbrot 337ms  messages 503ms  particles 475ms  shared 58ms  shared_read 6ms  spawn 377ms  strings 123ms  structs 942ms

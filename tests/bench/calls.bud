@@ -1,0 +1,31 @@
+// Function calls: recursion, many small calls, methods of a plain class
+def fib(Int n) -> Int:
+    if(n < 2):
+        return n
+    return fib(n - 1) + fib(n - 2)
+
+def add3(Int a, Int b, Int c) -> Int:
+    return a + b + c
+
+class Counter:
+    let count = 0
+    def bump(Int by):
+        count = count + by
+    def value -> Int:
+        return count
+
+let total = 0
+repeat(let i = 0, 50000000):
+    total = add3(total, i, 1) % 1000000007
+
+let c = Counter()
+repeat(let i = 0, 50000000):
+    c.bump(i % 7)
+
+print("fib:", fib(35), "total:", total, "count:", c.value())
+
+/*
+@@@EXPECTS@@@
+fib: 9227465 total: 16250000 count: 149999997
+@@@END@@@
+*/

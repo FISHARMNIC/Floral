@@ -1,0 +1,23 @@
+// Deep copies of number lists: copy(), plain spawn arguments, shared reads of a whole list
+let List<Int> nums = genlist<Int>(100000)
+shared List<Int> pool = genlist<Int>(100000)
+
+def size(const List<Int> xs) -> Int:
+    let mine = copy(xs)
+    mine.push(1)
+    return mine.length()
+
+let total = 0
+repeat(let i = 0, 3000):
+    let c = copy(nums)
+    c[i] = 1
+    let d = copy(pool)
+    total = total + c[i] + d.length() + size(nums)
+
+print("total:", total, "nums:", nums.length())
+
+/*
+@@@EXPECTS@@@
+total: 600006000 nums: 100000
+@@@END@@@
+*/

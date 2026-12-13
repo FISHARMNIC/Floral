@@ -84,11 +84,16 @@ template <typename T> struct Optional; // see Optional.hpp
 template <typename T> struct _IsOptional : std::false_type {};
 template <typename T> struct _IsOptional<Optional<T>> : std::true_type {};
 
+// holds no handle, so a plain copy is already a deep one (a list of numbers is then one memcpy)
+template <typename T> inline constexpr bool _isFlat = std::is_arithmetic_v<T> || std::is_same_v<T, String> || std::is_same_v<T, Complex>;
+template <typename T> inline constexpr bool _isFlat<List<T>> = _isFlat<T>;
+
 // Copies a value together with every list and struct nested in it
 // `seen` maps an original handle to its copy, so a struct that contains itself terminates
 template <typename T> T deepCopy(const T &v, std::map<const void *, std::shared_ptr<void>> &seen)
 {
-    if constexpr (_IsLocal<T>::value) {
+    if constexpr (_isFlat<T>) return v;
+    else if constexpr (_IsLocal<T>::value) {
         auto found = seen.find(&v.get());
         if (found != seen.end()) return *std::static_pointer_cast<T>(found->second);
         auto copy = std::make_shared<T>();
@@ -122,6 +127,7 @@ template <typename T> T deepCopy(const T &v, std::map<const void *, std::shared_
 
 template <typename T> T deepCopy(const T &v)
 {
+    if constexpr (_isFlat<T>) return v;
     std::map<const void *, std::shared_ptr<void>> seen;
     return deepCopy(v, seen);
 }

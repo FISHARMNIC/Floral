@@ -1,0 +1,48 @@
+// Shared values: indexed reads of a shared list, a shared struct's fields, a shared object's methods, from several threads
+type Stats = {Int hits, Int misses}
+
+class Account:
+    let balance = 0
+    def deposit(Int n):
+        balance = balance + n
+    def total -> Int:
+        return balance
+
+shared List<Int> table = genlist<Int>(1000)
+shared Stats stats = Stats{hits: 0, misses: 0}
+shared acct = Account()
+
+def reader(Int n) -> Int:
+    let s = 0
+    repeat(let i = 0, n):
+        s = s + table[i % 1000] + 1
+    return s
+
+def counter(Int n):
+    repeat(let i = 0, n):
+        if(i % 3 == 0):
+            stats.misses = stats.misses + 1
+        else:
+            stats.hits = stats.hits + 1
+
+def depositor(shared Account a, Int n):
+    repeat(let i = 0, n):
+        a.deposit(1)
+
+let List<Handler<Int>> readers = []
+repeat(let i = 0, 4):
+    readers.push(spawn reader(50000))
+let List<Handler<None>> others = []
+repeat(let i = 0, 4):
+    others.push(spawn counter(300000))
+    others.push(spawn depositor(acct, 300000))
+const read = await readers
+await others
+
+print("read:", read.reduce(lambda(Int a, Int b) -> Int: a + b), "hits:", stats.hits, "misses:", stats.misses, "balance:", acct.total())
+
+/*
+@@@EXPECTS@@@
+read: 200000 hits: 800000 misses: 400000 balance: 1200000
+@@@END@@@
+*/

@@ -186,6 +186,14 @@ template <typename T> struct _SharedData {
         return deepCopy(value);
     }
 
+    // `list[i]` read: copies the one item, not the whole list
+    auto at(long long i) const requires is_std_vector<T>::value
+    {
+        Threads::checkAlive();
+        std::lock_guard<std::recursive_mutex> lock(mtx);
+        return deepCopy(static_cast<typename T::value_type>(Daisy::at(value, i)));
+    }
+
     // returns the new value, so `x += 1` works inside an expression
     template <typename F>
     T modify(F fn)
@@ -293,6 +301,14 @@ template <typename T> requires _LockFree<T> struct _SharedData<T> {
         T old = value.load(), next;
         do next = static_cast<T>(fn(old)); while (!value.compare_exchange_weak(old, next));
         return next;
+    }
+
+    // `x = x + n` on a shared Int: one atomic add, which contending threads do not have to retry
+    T add(T n) requires std::is_same_v<T, Integer>
+    {
+        Threads::checkAlive();
+        _WriteNotice notice;
+        return static_cast<T>(static_cast<uint64_t>(value.fetch_add(n)) + static_cast<uint64_t>(n));
     }
 
     // a Float compares by its bits here, so a NaN can match itself

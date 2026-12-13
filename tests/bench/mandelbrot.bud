@@ -1,0 +1,74 @@
+// examples/longer/mandlebrot without the window: 16 workers spawned per frame, complex math,
+// a small struct per pixel, all writing into one unsafe image
+type ImageFrame = {List<Byte> pixels, Int width, Int height}
+type Color = {Byte red, Byte green, Byte blue}
+
+shared iters = 50
+shared start_re = -2.0
+shared start_im = -1.5
+shared zoom = 3.0
+
+const out_width = 512
+const out_height = 512
+const num_workers = 16
+const worker_height = out_height / num_workers
+const frames = 200
+
+let List<Byte> pixels
+pixels.resize(out_width * out_height * 3)
+unsafe fullImage = ImageFrame{pixels: pixels, width: out_width, height: out_height}
+
+def drawPixel(unsafe ImageFrame image, Int x, Int y, const Color col):
+    image.pixels[(y * image.width + x) * 3 + 0] = col.red
+    image.pixels[(y * image.width + x) * 3 + 1] = col.green
+    image.pixels[(y * image.width + x) * 3 + 2] = col.blue
+
+def compute_point(Float x, Float y) -> Int:
+    const start = complex(x, y)
+    let z = complex(0.0 , 0.0)
+    let n = iters
+    repeat(let i = 0, n):
+        z = z * z + start
+        const re = z.real()
+        const im = z.imag()
+        if((re * re + im * im) > 4):
+            return i
+    return 255
+
+def computer(Int start_y, Int height, Float start_im, Float sx, Float sy):
+    const fin = start_y + height
+    let draw_y = start_y
+    let compute_y = draw_y * sy + start_im
+    while(draw_y < fin):
+        let draw_x = 0
+        let compute_x = start_re
+        while(draw_x < out_width):
+            const res = compute_point(compute_x, compute_y)
+            drawPixel(fullImage, draw_x, draw_y, Color{red: ((res % 32) * 8).toByte(), green: ((res % 64) * 4).toByte(), blue: ((res % 128) * 2).toByte()})
+            compute_x = compute_x + sx
+            draw_x = draw_x + 1
+        compute_y = compute_y + sy
+        draw_y = draw_y + 1
+
+def draw():
+    const sx = zoom/out_width
+    const sy = zoom/out_height
+    let List<Handler<None>> workers
+    repeat(let i = 0, num_workers):
+        workers.push(spawn computer(worker_height * i, worker_height, start_im, sx, sy))
+    await workers
+
+repeat(let f = 0, frames):
+    draw()
+    zoom = zoom * 0.98
+    iters = iters + 2
+
+const low = fullImage.pixels.filter(lambda(Byte b) -> Bool: b < (64).toByte()).length()
+const high = fullImage.pixels.filter(lambda(Byte b) -> Bool: b >= (192).toByte()).length()
+print("frames:", frames, "low:", low, "high:", high)
+
+/*
+@@@EXPECTS@@@
+frames: 200 low: 786432 high: 0
+@@@END@@@
+*/

@@ -364,8 +364,14 @@ ${construct}return __obj;
         export function assignment(target: string, value: DTypes.TypedValue, targetType: DTypes.Type): DTypes.TypedValue {
             const raw = Unwrap(value);
             if (targetType.wrapType === "shared") {
+                if (value.step?.head === target) return TypeString(value.type, `${target}->add(${value.step.by})`);
                 const lambdaBody = raw.replaceAll(`${target}->get()`, `__v`);
                 return TypeString(value.type, `${target}->modify([&](auto __v){ return ${lambdaBody}; })`);
+            }
+            // `s = s + a + b` appends to s in place, building a new string each time is quadratic in a loop
+            const [head, ...rest] = value.concat ?? [];
+            if (head === target) {
+                return TypeString(value.type, `${target} += ${rest.length === 1 ? rest[0] : `(${rest.join(" + ")})`}`);
             }
             // `b = a` makes b refer to a's list or struct, as `let b = a` does
             if (!targetType.pureCppClass && (DTypes.isStruct(targetType) || DTypes.isList(targetType)) && isLocalValue(value)) {
@@ -604,6 +610,8 @@ ${construct}return __obj;
                 }
             }
             else {
+                // not get(), which would copy the whole list to read one item
+                if (shared) return TypeString(itemType, `${object.name}->at(${Unwrap(index)})`);
                 const objectCode = Unwrap(object);
                 const indexCode = Unwrap(index);
                 const code = `Daisy::at(${objectCode}, ${indexCode})`;
@@ -626,8 +634,8 @@ ${construct}return __obj;
 
         // virtual: the class has a parent or children, so an override is found through a parent's handle
         export function method(func: DTypes.Function, virtual = false): string {
-            const params = ["Daisy::Threads::SlaveChannel __DAISY_channel", ...func.params.map(p => DTypes.toCppTypedValue(p))];
-            return `${virtual ? "virtual " : ""}${DTypes.toCpp(func.returnType)} ${func.name}(${params.join(", ")}) {\nDaisy::Threads::activeSlaveChannel = __DAISY_channel;\nDaisy::Threads::checkAlive();\nDaisy::_ObjectGuard __object(this->_daisyLock);\n`;
+            const params = ["const Daisy::Threads::SlaveChannel &__DAISY_channel", ...func.params.map(p => DTypes.toCppTypedValue(p))];
+            return `${virtual ? "virtual " : ""}${DTypes.toCpp(func.returnType)} ${func.name}(${params.join(", ")}) {\nDaisy::Threads::checkAlive();\nDaisy::_ObjectGuard __object(this->_daisyLock);\n`;
         }
 
         export function end(): string {

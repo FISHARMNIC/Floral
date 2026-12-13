@@ -15,6 +15,18 @@ This branch is a code audit of Floral (the language that compiles to C++20). It 
 
 ## Unreleased
 
+### Runtime speedups, no language changes (2026-12-12)
+
+- **Reading `list[i]` of a shared list copied the whole list.** It now copies the one item (`_SharedData::at`, `Shared.hpp`).
+- **`s = s + x` on a local String appends in place**, so building a string in a loop is no longer quadratic (`concat` in `walker.ts`, `Statements.assignment`).
+- **Every `spawn` scanned all earlier child threads.** The list is now pruned only when it has doubled (`addChild`, `Channel.hpp`).
+- `x = x + n` / `x - n` on a shared `Int` is one atomic add when `n` is a literal or a plain local.
+- Copying a list of numbers or strings is one vector copy (`_isFlat`, `Local.hpp`).
+- Functions take the thread's channel by reference and no longer store it again on every call.
+- Programs build with `-O3`, plus `-flto` on macOS. An `-O` in `--cflags` still wins.
+- Test: `speedup_paths.bud`. New benchmarks in `tests/bench/`, among them a headless Mandelbrot.
+- Not fixed, found on the way: freeing a very long linked list (300,000 nodes) overflows the stack and segfaults at exit.
+
 ### `this` can be shared, methods of `const` objects return `const` (2026-12-12)
 
 - Inside a method `this` can go where a shared object is expected (`f(this)` with a `shared` parameter, `shared me = this`). The object locks from then on, and methods already running on it take the lock at that moment. It counts as changing the object, so it is not allowed on a `const` one. Files: `walker.ts`, `generator.ts`, `Channel.hpp`, `Optional.hpp`. Tests: `this_shared.bud`, `shouldfail/this_shared_const.bud`.

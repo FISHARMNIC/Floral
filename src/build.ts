@@ -246,7 +246,9 @@ if (shouldGenerate) {
         // arguments are passed as a list, so paths with spaces or quotes are safe
         const clangArgs = [
             '-std=c++20', '-pthread',
-            '-O2', // an -O in --cflags comes later, so it wins
+            '-O3', // an -O in --cflags comes later, so it wins
+            // inlines the runtime's .cpp into the program. Only tried with macOS's linker, others may need a plugin
+            ...(process.platform === 'darwin' ? ['-flto'] : []),
             ...(shouldSanitize ? ['-fsanitize=address'] : []),
             ...allFlags,
             cppFile, UTIL_CPP,

@@ -1,0 +1,23 @@
+// Thread start-up: many short threads, one at a time and in batches
+def square(Int n) -> Int:
+    return n * n
+
+let total = 0
+repeat(let i = 0, 20000):
+    total = total + await spawn square(i)
+
+let batched = 0
+repeat(let round = 0, 500):
+    let List<Handler<Int>> hs = []
+    repeat(let i = 0, 50):
+        hs.push(spawn square(i))
+    const results = await hs
+    batched = batched + results.reduce(lambda(Int a, Int b) -> Int: a + b)
+
+print("total:", total, "batched:", batched)
+
+/*
+@@@EXPECTS@@@
+total: 2666466670000 batched: 20212500
+@@@END@@@
+*/

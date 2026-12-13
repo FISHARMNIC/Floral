@@ -1,0 +1,33 @@
+// Objects and optionals: building and walking a linked chain of local class objects
+local class Node:
+    let Int value = 0
+    let Node? next = None
+
+    def constructor(Int v, Node? n):
+        value = v
+        next = n
+
+    def getNext -> Node?:
+        return next
+
+    def getValue -> Int:
+        return value
+
+let Node? head = None
+repeat(let i = 0, 30000):
+    head = Node(i, head)
+
+let sum = 0
+repeat(let r = 0, 1000):
+    let walker = head
+    while(let n = walker):
+        sum = sum + n.getValue()
+        walker = n.getNext()
+
+print("sum:", sum)
+
+/*
+@@@EXPECTS@@@
+sum: 449985000000
+@@@END@@@
+*/

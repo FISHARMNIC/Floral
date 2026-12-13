@@ -24,7 +24,7 @@ Changing an unshared global from inside a function or lambda is an error, and re
 
 A plain list or struct parameter is a copy, so a function that changes it, or never changes it, is an error: mark it `shared` to change the caller's value, or `const` (and use `copy()` for a private copy). Putting a shared list inside another list is an error too: write `copy(x)` if a copy is meant.
 
-A shared `Int`, `Float`, `Bool` or `Byte` needs no lock: reads and writes are atomic, and an update such as `counter = counter + 1` is a single compare-and-swap, so threads updating it at once lose nothing. It costs about as much as a plain variable. Other types (strings, lists, structs) are behind a lock.
+A shared `Int`, `Float`, `Bool` or `Byte` needs no lock: reads and writes are atomic, and an update such as `counter = counter + 1` is a single atomic operation, so threads updating it at once lose nothing. It costs about as much as a plain variable. Other types (strings, lists, structs) are behind a lock.
 
 In a hot loop, read a shared value into a local once (`let n = iters`) instead of on every step: each read has to fetch the current value.
 

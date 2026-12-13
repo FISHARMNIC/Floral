@@ -1,0 +1,52 @@
+// The fast paths: in place String append, atomic add on a shared Int, one item read of a shared list,
+// and cancel reaching a grandchild after many spawns
+let s = "a"
+s = s + s
+s = s + "-" + s + "-"
+s += "${s.length()}"
+print(s)
+
+shared Int n = 10
+def work(Int by):
+    repeat(let i = 0, 1000):
+        n = n + by
+        n = n - 1
+    print(n = n + 1)
+await spawn work(3)
+const neg = -5
+n = n - neg
+print(n)
+
+shared List<String> names = ["x", "y"]
+let first = names[0]
+names[0] = "z"
+names[1] = names[1] + names[0]
+print(first, names[0], names[1])
+try:
+    print(names[2])
+catch(e):
+    print(e)
+
+shared stopped = false
+def noop:
+    let x = 0
+def waits:
+    print(await receive())
+def middle:
+    repeat(let i = 0, 100):
+        await spawn noop()
+    spawn waits()
+    stopped = true
+    sleepMs(5000)
+print(timeoutMs(spawn middle(), 2000).fail, stopped)
+
+/*
+@@@EXPECTS@@@
+aa-aa-6
+2011
+2016
+x z yz
+index 2 is out of range for a list of 2
+true true
+@@@END@@@
+*/

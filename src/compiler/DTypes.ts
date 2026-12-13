@@ -50,6 +50,10 @@ export namespace DTypes {
     export type TypedValue = { name: string, type: Type, isGlobal?: boolean, elements?: TypedValue[], locked?: { root: string, expr: string }, label?: string, source?: unknown,
         // on a parameter: C++ that makes its default value
         defaultValue?: string, fresh?: boolean,
+        // the operands of a String `a + b + c`
+        concat?: string[],
+        // a shared Int plus or minus a constant or local
+        step?: { head: string, by: string },
         // on `this`: call when the object is marked shared
         share?: () => void };
     export type MarkedFunctions = Record<string, Function>;

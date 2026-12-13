@@ -288,10 +288,9 @@ auto call(FuncT &function, ArgsT &&...args)
 } // namespace Daisy
 
 #define DAISY_FUNCTION(rt, name, ...)                                          \
-    export rt name(Daisy::Threads::SlaveChannel __DAISY_channel __VA_OPT__(, ) \
+    export rt name(const Daisy::Threads::SlaveChannel &__DAISY_channel __VA_OPT__(, ) \
                        __VA_ARGS__)                                            \
-    {                                                                          \
-        Daisy::Threads::activeSlaveChannel = __DAISY_channel;
+    {
 
 #define CALLABLE_METHOD(rt, name, ...)                                         \
     rt name(__VA_ARGS__)                                                       \

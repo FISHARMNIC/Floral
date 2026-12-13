@@ -1,0 +1,30 @@
+// Strings: interpolation, join/split, slice, parsing, appending, padStart
+let List<String> parts = []
+repeat(let i = 0, 1000000):
+    parts.push("item-${i}")
+let joined = parts.join(",")
+let back = joined.split(",")
+let sum = 0
+repeat(let i = 0, back.length()):
+    sum = sum + back[i].slice(5).toInteger()
+
+let s = ""
+repeat(let i = 0, 100000):
+    s += "ab"
+
+let padded = 0
+repeat(let i = 0, 2000000):
+    padded = padded + i.toString().padStart(8, "0").length()
+
+let same = 0
+repeat(let i = 0, 5000000):
+    if(parts[i % 1000] == "item-${i % 1000}"):
+        same = same + 1
+
+print("parts:", back.length(), "sum:", sum, "len:", s.length(), "padded:", padded, "same:", same)
+
+/*
+@@@EXPECTS@@@
+parts: 1000000 sum: 499999500000 len: 200000 padded: 16000000 same: 5000000
+@@@END@@@
+*/
