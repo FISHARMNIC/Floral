@@ -1,15 +1,16 @@
 # Timer
 
-A stopwatch. Declare one, start it, and `finish` gives the milliseconds since `start`.
+A stopwatch, from the `timer` library: `import <timer> as T`.
 
 ```
-let Timer t
-t.start()
-sleep_ms(100)
-let ms = t.elapsed()   // elapsed milliseconds as an Int
+import <timer> as T
+
+const t = T.Timer()      // the clock starts here
+sleepMs(100)
+let ms = t.elapsed()     // milliseconds since the start, an Int
+t.start()                // start again from zero
 ```
 
-`let t = Timer()` makes one too.
+Or bring the name in directly: `import Timer from <timer>`, then `Timer()`.
 
-Each `Timer` is its own value, so several can run at once, and a copy keeps timing on its own.
-Calling `finish` before `start` is a runtime error.
+A `Timer` is an object, so every thread that sees it reads the same clock, and restarting it from any thread is safe. For a clock of your own, make one in each thread.

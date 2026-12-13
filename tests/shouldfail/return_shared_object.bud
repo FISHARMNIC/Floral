@@ -1,0 +1,15 @@
+// a shared object stays shared through a return
+class Bag:
+    let Int n = 0
+
+class Keeper:
+    shared inner = Bag()
+    def get -> Bag:
+        return inner
+
+let k = Keeper()
+k.get()
+
+/*
+@@@FAILS@@@
+*/

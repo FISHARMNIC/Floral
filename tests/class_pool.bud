@@ -16,7 +16,7 @@ class Pool:
                 task()
             if(kill):
                 break
-            sleep_ms(1)
+            sleepMs(1)
 
     def constructor(Int numWorkers):
         workerCount = numWorkers

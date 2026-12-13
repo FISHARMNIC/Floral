@@ -20,6 +20,25 @@ const files = dirs.flatMap(dir => fs.readdirSync(dir)
     .map(f => path.join(dir, f)))
     .filter(f => !only || name(f).includes(only));
 
+// The whole suite takes minutes, so a person has to say yes. The answer is read from the terminal itself (/dev/tty),
+// not stdin, so a pipe or here-string cannot answer for them, and without a terminal the run stops
+if (!only) {
+    let tty: number;
+    try { tty = fs.openSync("/dev/tty", "r+"); }
+    catch { console.error(`The whole suite (${files.length} files, several minutes) needs a person at a terminal to confirm. Run a subset instead: node dist/test.js <part of a path>`); process.exit(1); }
+    fs.writeSync(tty, `Run the WHOLE suite (${files.length} files, several minutes)? A subset is usually enough: node dist/test.js <part of a path>. Type "yes" to run all: `);
+    const byte = Buffer.alloc(1);
+    let answer = "";
+    while (true) {
+        let n = 0;
+        try { n = fs.readSync(tty, byte, 0, 1, null); } catch (e: any) { if (e.code === "EAGAIN") continue; }
+        if (n === 0 || byte[0] === 10) break;
+        answer += String.fromCharCode(byte[0]);
+    }
+    fs.closeSync(tty);
+    if (answer.trim() !== "yes") { console.log("Not running the whole suite."); process.exit(0); }
+}
+
 const TIMEOUT_MS = 60_000;
 const EXPECTS_START = "@@@EXPECTS@@@\n";
 const EXPECTS_END = "@@@END@@@";

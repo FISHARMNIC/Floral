@@ -1,0 +1,38 @@
+// `?.` calls only when there is something there, and its result is R?, never R??
+class Dog:
+    let Int barks = 0
+    def bark -> Int:
+        barks = barks + 1
+        return barks
+    def quiet:
+        print("shh")
+    def friend -> Dog?:
+        return None
+
+def show(Function<None, Int>? f):
+    f?.(1)
+    print("shown")
+
+def run:
+    let Dog? none = None
+    let Dog? dog = Dog()
+    print(none?.bark(), dog?.bark(), dog?.friend())
+    none?.quiet()
+    dog?.quiet()
+    let Function<Int, Int>? twice = lambda(Int x): x * 2
+    print(twice?.(4))
+    show(None)
+    show(lambda(Int x): print("got", x))
+
+run()
+
+/*
+@@@EXPECTS@@@
+None 1 None
+shh
+8
+shown
+got 1
+shown
+@@@END@@@
+*/

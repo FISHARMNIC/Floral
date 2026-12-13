@@ -228,6 +228,10 @@ cppFlags("./glue/gpu.mm", "-framework", "Metal")    // flags as written; ./ and 
 <pre><code>let count = 0
 export count</code></pre>
 <p>Variables, functions, types and classes can be exported. Everything a module exports is reached through its alias, types too (<code>myModule.Human</code>, <code>List&lt;myModule.Human&gt;</code>), so modules and the importing file can use the same names without clashing.</p>
+<p>To use some of them without the alias, name them: <code>import Counter, twice from "counter"</code>. Types, classes, functions and variables all work, and the alias form can still be used for the same file. A name that is already taken in the importing file is an error, and so is naming one the module does not export.</p>
+<pre><code>import Pair, twice from "helper"
+let Pair p = Pair{a: 1, b: 2}
+print(twice(p.a))</code></pre>
 <pre><code>// file 1
 export class Counter:
     let count = 0

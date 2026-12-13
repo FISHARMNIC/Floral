@@ -12,14 +12,14 @@ end
 
 def producer:
     repeat(let i = 0, 3):
-        sleep_ms(10)
+        sleepMs(10)
         items.push(i)
     end
 end
 
 let a = spawn consumer()
 let b = spawn consumer()
-sleep_ms(30)
+sleepMs(30)
 go = true
 spawn producer()
 waitUntil(count == 2)
@@ -28,7 +28,7 @@ print("count", count, await a, await b)
 // already true: returns at once
 waitUntil(count > 0)
 
-// timeout() cancels a thread blocked in waitUntil, so the program can exit
+// timeoutMs() cancels a thread blocked in waitUntil, so the program can exit
 shared never = false
 
 def stuck -> Int:
@@ -37,7 +37,7 @@ def stuck -> Int:
     return 0
 end
 
-let r = timeout(spawn stuck(), 50)
+let r = timeoutMs(spawn stuck(), 50)
 print("timed out", r.fail)
 
 /*

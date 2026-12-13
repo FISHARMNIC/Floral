@@ -96,7 +96,7 @@ a.walk(1)
 print(a.describe())
 
 // a spawned inherited method on the child
-let p = Puppy("pip")
+shared p = Puppy("pip")
 let h = spawn p.fetch()
 print(await h)
 print(p.describe())

@@ -20,13 +20,19 @@ shared counter = 0
 shared List<String> names = ["alice", "bob"]
 ```
 
-Accessing an unshared global variable from inside a function produces a warning. Use `shared` for any variable that will be read or written across thread boundaries.
+Changing an unshared global from inside a function or lambda is an error, and reading one produces a warning. Use `shared` for any variable that will be read or written across thread boundaries.
+
+A plain list or struct parameter is a copy, so a function that changes it, or never changes it, is an error: mark it `shared` to change the caller's value, or `const` (and use `copy()` for a private copy). Putting a shared list inside another list is an error too: write `copy(x)` if a copy is meant.
 
 A shared `Int`, `Float`, `Bool` or `Byte` needs no lock: reads and writes are atomic, and an update such as `counter = counter + 1` is a single compare-and-swap, so threads updating it at once lose nothing. It costs about as much as a plain variable. Other types (strings, lists, structs) are behind a lock.
 
 In a hot loop, read a shared value into a local once (`let n = iters`) instead of on every step: each read has to fetch the current value.
 
 The `restricted` keyword was removed: use `shared` for values other threads read, or `unsafe` for a list or struct you manage yourself.
+
+## Globals inside functions
+
+A global object, list or struct that is not `shared` (or `unsafe`) reads as `const` inside a function or lambda: it cannot be changed there, also through a local name, a parameter or a list callback, or stored for later. Declare it `shared` to change it.
 
 ## const
 
@@ -57,6 +63,8 @@ Inside a thread, assigning a list or struct gives a reference: after `let b = a`
 - it is passed to a call or `spawn` (see [Functions](/Floral/Functions/Functions.html)).
 
 To get a separate list or struct, use `copy(x)`. It copies everything nested inside too, and works on `shared` and `const` values. Class objects are never copied.
+
+`shareCopy(x)` gives a new `shared` value holding such a copy. A `-> shared` method that returns a field which is not `shared` hands out a copy like that, and warns: write `return shareCopy(field)` to say that is meant, or make the field `shared`.
 
 ```
 let snapshot = copy(scores)

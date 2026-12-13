@@ -1,0 +1,20 @@
+// a method giving its field to a function that changes it changes the object
+class Bag:
+    let Int n = 0
+    def add:
+        n = n + 1
+
+def change(Bag b):
+    b.add()
+
+class Holder:
+    let bag = Bag()
+    def all:
+        change(bag)
+
+const h = Holder()
+h.all()
+
+/*
+@@@FAILS@@@
+*/

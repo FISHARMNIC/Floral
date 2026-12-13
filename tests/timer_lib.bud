@@ -1,0 +1,32 @@
+// <timer>: one clock that threads share, restarting it is safe
+import <timer> as T
+
+let t = T.Timer()
+sleepMs(30)
+print(t.elapsed() >= 30)
+
+def read -> Bool:
+    sleepMs(30)
+    return t.elapsed() >= 60
+
+let h = spawn read()
+print(await h)
+
+t.start()
+print(t.elapsed() < 30)
+
+// two timers run on their own
+const a = T.Timer()
+sleepMs(30)
+const b = T.Timer()
+sleepMs(30)
+print(a.elapsed() >= 60 && b.elapsed() >= 30 && b.elapsed() < a.elapsed())
+
+/*
+@@@EXPECTS@@@
+true
+true
+true
+true
+@@@END@@@
+*/

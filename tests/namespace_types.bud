@@ -17,7 +17,7 @@ print(z)
 let List<a.Item> list = [x, a.make(9)]
 print(list[1].id, a.items[0].id, a.hits)
 
-let a.Counter c = a.Counter()
+shared a.Counter c = a.Counter()
 c.add(2)
 await spawn c.add(3)
 print(c.add(0))

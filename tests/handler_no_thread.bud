@@ -1,0 +1,7 @@
+// @@@FAILS@@@
+// done() on a handler that no spawn has filled is a runtime error
+def work:
+    let Handler<None> h
+    print(h.done())
+
+work()

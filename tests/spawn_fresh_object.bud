@@ -1,0 +1,20 @@
+// a new object has no other user, so its method can be spawned; shareCopy needs no type
+class Worker:
+    let Int n = 0
+    def run(Int x) -> Int:
+        n = x * 2
+        return n
+
+def work:
+    let l = [1]
+    shared s = shareCopy(l)
+    s.push(2)
+    print(await spawn Worker().run(21), l, s)
+
+work()
+
+/*
+@@@EXPECTS@@@
+42 [1] [1, 2]
+@@@END@@@
+*/

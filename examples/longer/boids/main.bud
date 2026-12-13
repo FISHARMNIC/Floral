@@ -163,7 +163,7 @@ def step(unsafe Flock prev, unsafe Flock next, unsafe Grid g, Int from, Int to):
 // lives as long as the program. Each message is the index of the current flock, and asks for one step
 def worker(unsafe List<Flock> flocks, unsafe Grid g, Int from, Int to):
     while(true):
-        const order = await receive()
+        const order = (await receive())!
         if(order == "quit"):
             break
         const current = order.toInteger()

@@ -19,7 +19,7 @@ def run:
     await spawn l.push(2)
     print(l)
 
-    let b = Box()
+    shared b = Box()
     let h = spawn b.all()
     let r = await h
     r[0].push(2)

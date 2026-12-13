@@ -70,7 +70,6 @@ await t
 print(n)
 
 const c = [1, 2, 3]
-print(grow(c), c)
 shared s = [1]
 print(grow(s), s)
 print(first(c))
@@ -102,7 +101,6 @@ xy
 42
 hi!
 2
-4 [1, 2, 3]
 2 [1, 4]
 1
 14

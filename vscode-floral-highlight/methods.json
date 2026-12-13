@@ -45,6 +45,7 @@
   "Handler": [
     "send(String msg?)",
     "receive() -> Future<String>",
+    "onFinish((Int, T?, String?) -> None fn)",
     "done() -> Bool",
     "canReceive() -> Bool",
     "pending() -> Int"
@@ -52,10 +53,6 @@
   "Signal": [
     "wait() -> T",
     "notify(T nv?)"
-  ],
-  "Timer": [
-    "start()",
-    "elapsed() -> Int"
   ],
   "Complex": [
     "real() -> Float",

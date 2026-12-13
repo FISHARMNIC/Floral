@@ -70,7 +70,7 @@ sig.notify("hello")
 
 ### `TimeoutResponse<T>`
 
-Returned by `timeout`. Contains the result of a timed wait on a `Handler<T>` or a `Future<String>`.
+Returned by `timeoutMs`. Contains the result of a timed wait on a `Handler<T>` or a `Future<String>`.
 
 | Field | Type | Description |
 |-------|------|-------------|
@@ -78,7 +78,7 @@ Returned by `timeout`. Contains the result of a timed wait on a `Handler<T>` or 
 | `res` | `T` | The thread's return value - only valid when `fail` is `false` |
 
 ```
-let result = timeout(spawn compute(), 500)
+let result = timeoutMs(spawn compute(), 500)
 
 if(result.fail):
     print("timed out")
@@ -121,6 +121,13 @@ while(let node = walker):
 
 In the editor, `n` gets a `ref` hint when it names the same value as `x` (a class object, or a list in a plain local) and `copy` when `x` is shared, as for `let n = x`.
 
+`f?.(args)` and `obj?.method(args)` call only when there is something to call; otherwise nothing happens and the arguments are not evaluated. The result is `R?` (never `R??`), and a call that returns nothing just runs or does not.
+
+```
+let Function<Int, Int>? twice = None
+print(twice?.(4))    // None
+```
+
 A `shared T?` (a global, or a shared class field such as `shared Node? next`) takes its lock once for each `x?`, `x!`, `x.valueOr(d)` and assignment. `x!` gives a copy, so two of them can see different values, and `x!.push(1)` changes the value inside under the lock. Read a shared optional with `if (let n = x):`: `if(x?):` followed by `x!` warns, since another thread can empty it in between.
 
 ```
@@ -149,4 +156,4 @@ def worker2(shared String msg):
     print(msg)
 ```
 
-`shared List<Int>` is a shared list. The `shared` modifier applies to the outermost type only - `List<shared Int>` is not valid.
+`shared List<Int>` is a shared list. The `shared` modifier applies to the outermost type only - `List<shared Int>` is not valid. Class types are the exception: `List<shared Inbox>` is a list of [shared objects](/Floral/Classes/Classes.html).

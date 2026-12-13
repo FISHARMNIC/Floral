@@ -60,6 +60,14 @@ export count
 
 Variables, functions, types and classes can be exported. Everything a module exports is reached through its alias, types too (`myModule.Human`, `List<myModule.Human>`), so modules and the importing file can use the same names without clashing.
 
+To use some of them without the alias, name them: `import Counter, twice from "counter"`. Types, classes, functions and variables all work, and the alias form can still be used for the same file. A name that is already taken in the importing file is an error, and so is naming one the module does not export.
+
+```
+import Pair, twice from "helper"
+let Pair p = Pair{a: 1, b: 2}
+print(twice(p.a))
+```
+
 ```
 // file 1
 export class Counter:

@@ -1,0 +1,12 @@
+// helper module for import_names.bud (no EXPECTS block, so the runner skips it)
+export type Pair = {Int a, Int b}
+export class Counter:
+    shared Int n
+    def constructor(Int start):
+        n = start
+    def bump() -> Int:
+        n += 1
+        return n
+export def twice(Int v) -> Int:
+    return v * 2
+export let Int limit = 10

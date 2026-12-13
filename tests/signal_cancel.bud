@@ -1,16 +1,16 @@
-// a thread waiting on a Signal is woken when timeout() cancels it, so the program exits
+// a thread waiting on a Signal is woken when timeoutMs() cancels it, so the program exits
 shared Signal<Int> sig
 
 def waiter -> Int:
     let v = sig.wait()
     return v
 
-let r = timeout(spawn waiter(), 50)
+let r = timeoutMs(spawn waiter(), 50)
 print("timed out", r.fail)
 
 // the signal still works after one of its waiters was cancelled
 let h = spawn waiter()
-sleep_ms(20)
+sleepMs(20)
 sig.notify(7)
 print("woken with", await h)
 

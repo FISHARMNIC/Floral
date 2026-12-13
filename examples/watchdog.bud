@@ -1,10 +1,11 @@
+import Timer from <timer>
+
 type Job        = {String name, Int timeout_ms}
 type ExitStatus = {const Job job, String message, Int status}
 type LogEntry   = {String text, Int time}
 
 // Start a new timer
-let timer = Timer()  // started once before any thread reads it
-timer.start()
+const timer = Timer()
 
 // Store a global log that everyone can access
 shared List<LogEntry> task_log
@@ -19,7 +20,7 @@ def work(const Job job):
     const job_time = math.randomInt(1, 20)
     repeat(let i = 0, job_time):
         logEntry("job [${job.name}] working....")
-        sleep_ms(10)
+        sleepMs(10)
     logEntry("\t[DONE] ${job.name}")
     
 // List of all the jobs and their timeouts
@@ -30,7 +31,7 @@ const List<Job> jobs = [Job {name: "SENSOR   ", timeout_ms: 100},
 // Run a given job and limit how long it can take respectively
 def watchdog_run(const Job job) -> ExitStatus:
     // Run the task with a specified timeout
-    const res = timeout(spawn work(job), job.timeout_ms)
+    const res = timeoutMs(spawn work(job), job.timeout_ms)
     // Return status
     if(res.fail):
         logEntry("\t[WD]: KILLED ${job.name}")

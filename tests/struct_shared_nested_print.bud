@@ -12,7 +12,7 @@ def writer:
 let h = spawn writer()
 while(!h.done()):
     let line = "${o.inner.items} ${o.inner.tag}"
-    sleep_ms(1)
+    sleepMs(1)
 await h
 
 o.inner.items = [1, 2]

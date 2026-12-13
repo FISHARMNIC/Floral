@@ -1,11 +1,11 @@
 // `await <list of handles>` gives the results in list order, from locals, shared lists and class fields
 def sq(Int n) -> Int:
-    sleep_ms(30 - n)
+    sleepMs(30 - n)
     return n * n
 end
 
 def nothing:
-    sleep_ms(10)
+    sleepMs(10)
 end
 
 let List<Handler<Int>> xs = []
@@ -42,7 +42,7 @@ print(p.run())
 
 // the shared list stays usable while it is being awaited
 def slow -> Int:
-    sleep_ms(200)
+    sleepMs(200)
     return 1
 end
 shared List<Handler<Int>> busy = []
@@ -51,7 +51,7 @@ def waiter -> List<Int>:
 end
 busy.push(spawn slow())
 let w = spawn waiter()
-sleep_ms(50)
+sleepMs(50)
 busy.push(spawn sq(2))
 print(busy.length(), w.done())
 await w

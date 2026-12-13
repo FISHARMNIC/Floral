@@ -8,6 +8,9 @@
 
 namespace Daisy {
 
+template <typename T> struct Optional;
+template <typename T> Optional<std::shared_ptr<T>> shareObject(Optional<std::shared_ptr<T>> value);
+
 // T? in Bud. A shared_ptr so a class can hold an Optional of itself.
 // Copied like a _Local handle: a copy shares the value, except while spawn() copies (see _Copying).
 // Where Bud needs its own copy, the generator emits deepCopy, which handles Optional too
@@ -52,5 +55,12 @@ struct Optional {
         entry->second = ptr;
     }
 };
+
+// `shared Dog? x = Dog()`: marks the object inside, see shareObject in Channel.hpp
+template <typename T> Optional<std::shared_ptr<T>> shareObject(Optional<std::shared_ptr<T>> value)
+{
+    if (value.ptr) (*value.ptr)->_daisyLock.shared.store(true);
+    return value;
+}
 
 } // namespace Daisy

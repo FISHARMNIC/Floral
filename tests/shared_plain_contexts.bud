@@ -12,10 +12,10 @@ items.pushFront(n)
 sharedItems.push(n)
 
 let List<List<Int>> nested = []
-nested.push(nums)
+nested.push(copy(nums))
 
 let literal = [n, 2]
-let lists = [nums]
+let lists = [copy(nums)]
 let w = Wrap{n: n, list: nums}
 items[0] = n
 nested[0] = nums

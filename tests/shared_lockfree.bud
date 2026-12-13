@@ -34,7 +34,7 @@ await adders
 stop = true
 print(await w, ticks, label)
 
-let m = Meter()
+shared m = Meter()
 let List<Handler<None>> bumps = []
 repeat(let i = 0, 4):
     bumps.push(spawn m.bump())

@@ -1,4 +1,4 @@
-import { cppName } from './cppNames';
+import { cppName, fromAlias } from './cppNames';
 import * as ast from './ast';
 import { DTypes } from '../compiler/DTypes';
 import { DSError } from '../compiler/DSError';
@@ -29,11 +29,13 @@ export class CSTPrinter {
     private lineMap: number[] = [], private parser?: DaisyParser,
     private namespace = '', private localTypes = new Set<string>(),
     private imports = new Map<string, ast.Module | undefined>(),
+    private named = new Map<string, string>(),
   ) {
     for (const [alias, module] of imports) {
       for (const [name, type] of module?.types ?? []) {
         const generic = type.kind === 'class' && type.type.typeParams;
         (generic ? this.generics : this.classes).set(`${alias}.${name}`, type);
+        if (this.named.get(name) === alias) (generic ? this.generics : this.classes).set(name, type);
       }
     }
   }
@@ -42,7 +44,7 @@ export class CSTPrinter {
   private qualify(name: string, line?: number): string {
     if (this.localTypes.has(name)) return this.namespace ? `${this.namespace}::${name}` : name;
     for (const [alias, module] of this.imports) {
-      if (module?.types.has(name)) throw new DSError(`Type '${name}' belongs to module '${alias}', write ${alias}.${name}`, line);
+      if (module?.types.has(name) && this.named.get(name) !== alias) throw new DSError(`Type '${name}' belongs to module '${alias}', write ${alias}.${name}`, line);
     }
     return name;
   }
@@ -112,9 +114,14 @@ export class CSTPrinter {
   }
 
   private visitImportStatement(children: any): ast.ImportStatement {
+    const line = this.lineOf(children);
     const path = children.StringLiteral ? children.StringLiteral[0].image.slice(1, -1) : `<${children.lib[0].image}>`;
-    const namespace = children.Identifier[0].image;
-    return { type: 'ImportStatement', path, namespace, module: this.imports.get(namespace), line: this.lineOf(children) };
+    const names: string[] | undefined = children.names?.map((x: any) => x.image);
+    if (names && children.from[0].image !== 'from') throw new DSError(`Expected 'from' after the imported names`, line);
+    if (names && children.alias) throw new DSError(`Write either 'import ${names.join(", ")} from ...' or 'import ... as name', not both`, line);
+    if (!names && !children.alias) throw new DSError(`An import needs 'as name', or names to import: import A, B from ${path}`, line);
+    const namespace = children.alias?.[0].image ?? fromAlias(path);
+    return { type: 'ImportStatement', path, namespace, names, module: this.imports.get(namespace), line };
   }
 
   private visitExportDeclaration(children: any): ast.ExportDeclaration {
@@ -149,11 +156,15 @@ export class CSTPrinter {
     return { type: 'DeclareStatement', kind, name, target, valueType, params: this.visitParamList(children), line: this.lineOf(children) };
   }
 
-  private visitParamList(children: any, allowUnsafe = false): ast.Param[] {
-    return (children.paramList?.[0].children.param ?? []).map((p: any) => ({
-      name: p.children.Identifier[0].image,
-      type: p.children.type ? this.getType(p.children.type[0].children, false, allowUnsafe) : undefined,
-    }));
+  private visitParamList(children: any, inDef = false): ast.Param[] {
+    return (children.paramList?.[0].children.param ?? []).map((p: any) => {
+      if (p.children.expression && !inDef) throw new DSError(`Only 'def' parameters can have a default value`, this.lineOf(children));
+      return {
+        name: p.children.Identifier[0].image,
+        type: p.children.type ? this.getType(p.children.type[0].children, false, inDef) : undefined,
+        ...(p.children.expression && { default: this.visitExpression(p.children.expression[0].children) }),
+      };
+    });
   }
 
   private visitFunctionDef(children: any): ast.FunctionDef {
@@ -428,6 +439,8 @@ export class CSTPrinter {
         // `this.x` names the class's own field x, even where a parameter x hides it
         if (expr.type === 'Identifier' && expr.name === THIS && !expr.self) expr = { type: 'Identifier', name, line, self: true };
         else expr = { type: 'FieldAccess', object: expr, field: name, line };
+      } else if (suffix.QuestionDot) {
+        expr = { type: 'OptionalCall', object: expr, method: suffix.Identifier?.[0].image, args: this.visitArgList(suffix.argList), line };
       } else if (suffix.Question) {
         expr = { type: 'MethodCall', object: expr, method: 'hasValue', args: [], line };
       } else if (suffix.Bang) {
@@ -490,7 +503,7 @@ export class CSTPrinter {
   private visitStructLiteral(children: any): ast.StructLiteral {
     const name = this.nameOf(children);
     if (this.generics.has(name)) throw new DSError(`Generic type '${name}' needs type arguments: ${name}<...>{...}`, this.lineOf(children));
-    const structName = children.Dot ? (this.classes.get(name) as any).type.name : this.qualify(name, this.lineOf(children));
+    const structName = children.Dot || this.named.has(name) ? (this.classes.get(name) as any).type.name : this.qualify(name, this.lineOf(children));
     return { type: 'StructLiteral', structName, fields: this.structFields(children), line: this.lineOf(children) };
   }
 
@@ -604,9 +617,8 @@ export class CSTPrinter {
     }
 
     if (children.Question) resolved = DTypes.resolveGeneric('Optional', resolved, this.lineOf(children));
-    if (children.Shared && DTypes.isUserClass(resolved)) {
-      throw new DSError(`Class objects cannot be shared, make the fields of '${typeName}' shared instead`, this.lineOf(children));
-    }
+    // a shared class object is still a reference: the mark says its method calls lock it
+    if (children.Shared && DTypes.isUserClass(resolved)) return { ...resolved, sharedObject: true };
 
     if (children.Shared) return { ...resolved, wrapType: "shared" };
     if (children.Const) return { ...resolved, const: true };

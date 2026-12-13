@@ -248,6 +248,17 @@ def withBonus(const List&lt;Int&gt; scores) -&gt; List&lt;Int&gt;:
     mine.push(100)
     return mine</code></pre>
 <p>Builtin methods such as <code>forEach</code> hand their callback the list's own items.</p>
+<h2 id="default-values">Default values</h2>
+<p>A typed parameter of a <code>def</code> can have a default. It is evaluated again on every call that leaves the argument out, with names meaning what they mean where the function is defined. <code>shared</code> and <code>unsafe</code> parameters cannot have one.</p>
+<pre><code>def add(Int x, Int y = 1) -&gt; Int:
+    return x + y
+
+add(2)          // 3
+add(2, 5)       // 7</code></pre>
+<h2 id="returning-objects">Returning objects</h2>
+<p>A <code>const</code> object stays <code>const</code> and a <code>shared</code> one stays <code>shared</code> when returned, so the return type says so: <code>-&gt; const Bag</code>, <code>-&gt; shared Bag</code>.</p>
+<h2 id="nesting">Nesting</h2>
+<p><code>def</code> cannot be nested inside a function or block: move it to the top level or use a lambda.</p>
 <h2 id="untyped-parameters">Untyped parameters</h2>
 <p>A function with a parameter that has no type is compiled once for each combination of argument types, and its body is checked for each of them. Typed and untyped parameters can be mixed:</p>
 <pre><code>def add(a, b):
@@ -258,18 +269,19 @@ add("a", "b")
 add(1, "b")    // error: Operator '+' cannot be used with 'Integer' and 'String'</code></pre>
 <ul>
 <li>Without <code>-&gt;</code> the return type is inferred, and all returns must agree. A recursive call needs <code>-&gt;</code>, or an earlier non-recursive <code>return</code>.</li>
-<li>A shared argument stays shared inside the function. Const and unsafe arguments are copied, as for a plain typed parameter.</li>
+<li>A shared argument stays shared inside the function. Any other list, struct or object is <code>const</code> there: it is not copied, and changing it is an error (use <code>copy()</code> for a private list or struct).</li>
 <li>Such a function must be declared at the top level. It can be exported, called and spawned, but not used as a value: wrap it in a lambda with typed parameters.</li>
 <li>Class methods do not support untyped parameters yet.</li>
 <li>A body that is never called is not checked.</li>
 </ul>
 <h2 id="named-arguments">Named arguments</h2>
-<p>Arguments can be passed by parameter name. Positional arguments come first, and every parameter without a default must be given. Function values, <code>print</code> and other variadic builtins, and <code>cppFunction</code> declarations only take positional arguments.</p>
+<p>Arguments can be passed by parameter name, written <code>name: value</code>. Positional arguments come first, and every parameter without a default must be given. Function values, <code>print</code> and other variadic builtins, and <code>cppFunction</code> declarations only take positional arguments.</p>
 <pre><code>def box(Int width, Int height):
     print(width, height)
 
-box(height = 2, width = 1)
-box(1, height = 2)</code></pre>
+box(height: 2, width: 1)
+box(1, height: 2)</code></pre>
+<p><code>x = 5</code> in an argument is an assignment, and passes the new value: <code>print(x = 5)</code>.</p>
 <h2 id="function-types">Function types</h2>
 <p><code>Function&lt;Return, Arg1, Arg2, ...&gt;</code> is the type of a function value:</p>
 <pre><code>def total(String a, String b) -&gt; Int:

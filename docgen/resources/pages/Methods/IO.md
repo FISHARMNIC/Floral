@@ -18,7 +18,7 @@ let handler = spawn io.prompt("Enter something: ")
 
 while(!handler.done()):
     print("waiting...")
-    sleep_ms(500)
+    sleepMs(500)
 
 print("You entered:", await handler)
 ```

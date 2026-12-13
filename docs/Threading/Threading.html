@@ -211,13 +211,13 @@ end
 let results = await workers</code></pre>
 <p>The handlers are awaited in list order and the first error is thrown. A shared list is copied first, so other threads can use it during the wait.</p>
 <h2 id="await-threadchildren">await thread.children</h2>
-<p><code>await thread.children</code> blocks until every thread spawned by the current thread has finished, skipping the ones already awaited or cancelled by <code>timeout</code>. Results are discarded.</p>
+<p><code>await thread.children</code> blocks until every thread spawned by the current thread has finished, skipping the ones already awaited or cancelled by <code>timeoutMs</code>. Results are discarded.</p>
 <pre><code>repeat(let i = 0, 4):
     spawn worker(i)
 end
 await thread.children</code></pre>
 <p>Threads are awaited in the order they were spawned. If one failed, its error is thrown here and using <code>await thread.children</code> again waits for the rest. Threads spawned by a child belong to that child.</p>
-<p><code>thread.children.pending()</code> returns how many threads spawned by the current thread are still running, without waiting. A thread cancelled by <code>timeout</code> is counted until it has actually stopped.</p>
+<p><code>thread.children.pending()</code> returns how many threads spawned by the current thread are still running, without waiting. A thread cancelled by <code>timeoutMs</code> is counted until it has actually stopped.</p>
 <h2 id="next">next</h2>
 <p><code>list.next()</code> waits until any thread in a list of handlers has finished, removes its handle from the list and returns it. Use <code>await</code> on it to get the result. This handles results in the order the threads finish:</p>
 <pre><code>while(workers.length() &gt; 0):
@@ -237,9 +237,11 @@ end
 spawn worker()
 spawn worker()
 waitUntil(finished == 2)</code></pre>
-<p>The condition should only read shared variables. Changes to anything else, including <code>unsafe</code> variables, messages (<code>thread.parent.canReceive()</code>) and <code>handle.done()</code>, do not wake it. A <code>waitUntil</code> inside a thread cancelled by <code>timeout</code> stops waiting.</p>
+<p>The condition should only read shared variables. Changes to anything else, including <code>unsafe</code> variables, messages (<code>thread.parent.canReceive()</code>) and <code>handle.done()</code>, do not wake it. A <code>waitUntil</code> inside a thread cancelled by <code>timeoutMs</code> stops waiting.</p>
+<h2 id="what-can-go-to-another-thread">What can go to another thread</h2>
+<p>A thread is only given objects that are <code>const</code> or <code>shared</code>, also inside lists and structs, and a spawned lambda (or one stored in a shared value, like a pool job) may only capture such objects. A method can also be spawned on a new object, which nothing else has yet: <code>spawn Worker().run()</code>.</p>
 <h2 id="what-cannot-be-spawned">What cannot be spawned</h2>
-<p>These only make sense on the calling thread, so <code>spawn</code> on them is a compile error: the <code>thread.parent</code> methods and their short forms, <code>thread.children.pending</code>, <code>sleep_ms</code>, <code>timeout</code>, <code>waitUntil</code>, <code>Timer</code> methods, and the methods of handlers and signals.</p>
+<p>These only make sense on the calling thread, so <code>spawn</code> on them is a compile error: the <code>thread.parent</code> methods and their short forms, <code>thread.children.pending</code>, <code>sleepMs</code>, <code>timeoutMs</code>, <code>waitUntil</code>, and the methods of handlers and signals.</p>
 <h2 id="send--receive">send / receive</h2>
 <p>Threads communicate with their parent through a message channel. Messages are strings.</p>
 <p>Inside a spawned function, <code>thread.parent</code> is the channel to the thread that spawned it. <code>thread.parent.send</code> sends a message to the parent:</p>
@@ -270,60 +272,67 @@ end</code></pre>
 <li>A message is taken only when a future is successfully awaited. A future that is never awaited, or that times out, loses nothing.</li>
 <li>A future is not tied to one message when it is made: it takes the next unread one at the time it is awaited.</li>
 <li>Awaiting the same future again gives the same string.</li>
-<li>Futures can be stored in variables and lists (<code>List&lt;Future&lt;String&gt;&gt;</code>), and <code>await list</code> gives a <code>List&lt;String&gt;</code>.</li>
+<li>Futures can be stored in variables and lists (<code>List&lt;Future&lt;String&gt;&gt;</code>), and <code>await list</code> gives a <code>List&lt;String?&gt;</code>.</li>
+<li>Awaiting gives a <code>String?</code>: <code>None</code> when there is no parent, or the thread has finished with nothing left to send.</li>
 </ul>
-<p><code>timeout(future, ms)</code> waits up to <code>ms</code> milliseconds and returns a <code>TimeoutResponse&lt;String&gt;</code>. The future stays usable afterwards:</p>
+<p><code>timeoutMs(future, ms)</code> waits up to <code>ms</code> milliseconds and returns a <code>TimeoutResponse&lt;String?&gt;</code>. The future stays usable afterwards:</p>
 <pre><code>def worker:
-    let msg = timeout(thread.parent.receive(), 50)
+    let msg = timeoutMs(thread.parent.receive(), 50)
     if(msg.fail):
         print("no message in 50 ms")
     else:
-        print(msg.res)
+        print(msg.res)    // None: there will be no message
     end
 end
 
 await spawn worker()</code></pre>
-<p><code>thread.parent.canReceive()</code> and <code>thread.parent.pending()</code> check for unread messages from the parent. <code>thread.parent</code> and the short forms can only be used inside a function. In a function that was called normally there is no parent: <code>send</code> does nothing, awaiting <code>receive()</code> gives <code>"__DT_NO_SPAWN"</code> and <code>pending</code> returns 0. <code>thread</code> is a reserved name.</p>
+<p><code>thread.parent.canReceive()</code> and <code>thread.parent.pending()</code> check for unread messages from the parent. <code>thread.parent</code> and the short forms can only be used inside a function. In a function that was called normally there is no parent: <code>send</code> does nothing, awaiting <code>receive()</code> gives <code>None</code> and <code>pending</code> returns 0. <code>thread</code> is a reserved name.</p>
+<h2 id="onfinish">onFinish</h2>
+<p><code>handle.onFinish(fn)</code> runs <code>fn</code> (no parameters) on the handle's thread when it returns, so it has run by the time <code>await handle</code> returns. On a thread that already returned it runs at once, on the caller. What <code>fn</code> captured follows the rules of <code>spawn</code>: it is copied, and shared values stay shared. It does not run when the thread ends by an error or a timeout.</p>
+<pre><code>shared log = [0]
+let handle = spawn work()
+handle.onFinish(lambda(): log.push(1))
+await handle</code></pre>
 <h2 id="done--pending">done / pending</h2>
 <pre><code>while(!handle.done() || handle.pending()):
     let msg = await handle.receive()
     print(msg)
 end</code></pre>
-<p><code>done()</code> returns true once the thread has finished. <code>pending()</code> returns the number of unread messages.</p>
-<h2 id="timeout">timeout</h2>
-<p><code>timeout(handle, ms)</code> waits up to <code>ms</code> milliseconds for a thread to finish and returns a <code>TimeoutResponse&lt;T&gt;</code> (see <a href="/Floral/Types/Types.html">Types</a>). It also takes a receive future, which is not cancelled when the time runs out.</p>
+<p><code>done()</code> returns true once the thread has finished, and is a runtime error on a handler that has no thread. <code>pending()</code> returns the number of unread messages.</p>
+<h2 id="timeoutms">timeoutMs</h2>
+<p><code>timeoutMs(handle, ms)</code> waits up to <code>ms</code> milliseconds for a thread to finish and returns a <code>TimeoutResponse&lt;T&gt;</code> (see <a href="/Floral/Types/Types.html">Types</a>). It also takes a receive future, which is not cancelled when the time runs out.</p>
 <pre><code>def worker() -&gt; Integer:
-    sleep_ms(100)
+    sleepMs(100)
     return 42
 
-let result = timeout(spawn worker(), 500)
+let result = timeoutMs(spawn worker(), 500)
 
 if(result.fail):
     print("timed out")
 else:
     print(result.res)</code></pre>
-<p>If the timeout fires, the child thread is signalled to stop. It is stopped at its next runtime operation, such as printing, using a shared variable or a pass through a loop (checked every 1024 passes), unless it reads <code>thread.cancelled</code>. A <code>sleep_ms</code> in it wakes right away. Any call to <code>await</code> inside that thread will throw. You cannot await a handler after its timeout has expired.</p>
+<p>If the timeout fires, the child thread is signalled to stop. It is stopped at its next runtime operation, such as printing, using a shared variable or a pass through a loop (checked every 1024 passes), unless it reads <code>thread.cancelled</code>. A <code>sleepMs</code> in it wakes right away. Any call to <code>await</code> inside that thread will throw. You cannot await a handler after its timeout has expired.</p>
 <pre><code>let h = spawn worker()
-let result = timeout(h, 100)
+let result = timeoutMs(h, 100)
 
 if(result.fail):
     // h is no longer usable here, do not await it
     print("gave up")</code></pre>
 <h2 id="threadcancelled">thread.cancelled</h2>
-<p><code>thread.cancelled</code> is <code>true</code> once the current thread has been cancelled by <code>timeout</code>. A thread that reads it, whatever the value, takes over stopping itself from then on: printing, shared variables, method calls, <code>spawn</code> and the like keep working, so it can leave its loop and clean up. Read it before the thread does anything that could stop it, typically as a loop condition:</p>
+<p><code>thread.cancelled</code> is <code>true</code> once the current thread has been cancelled by <code>timeoutMs</code>. A thread that reads it, whatever the value, takes over stopping itself from then on: printing, shared variables, method calls, <code>spawn</code> and the like keep working, so it can leave its loop and clean up. Read it before the thread does anything that could stop it, typically as a loop condition:</p>
 <pre><code>shared stopped = false
 
 def worker -&gt; Int:
     while(!thread.cancelled):
-        sleep_ms(1)
+        sleepMs(1)
     end
     stopped = true   // cleanup
     return 0
 end
 
-timeout(spawn worker(), 50)
+timeoutMs(spawn worker(), 50)
 waitUntil(stopped)</code></pre>
-<p>A cancelled thread is still stopped by <code>await</code> (including <code>await thread.children</code>), and by <code>waitUntil</code>, a signal <code>wait</code> or <code>thread.parent.receive</code> if they would have to wait. Its <code>sleep_ms</code> returns early instead of stopping it, so a <code>while(!thread.cancelled):</code> loop that sleeps leaves at once. A thread that reads <code>thread.cancelled</code> but ignores it keeps running, and the program waits for it before exiting.</p>
+<p>A cancelled thread is still stopped by <code>await</code> (including <code>await thread.children</code>), and by <code>waitUntil</code>, a signal <code>wait</code> or <code>thread.parent.receive</code> if they would have to wait. Its <code>sleepMs</code> returns early instead of stopping it, so a <code>while(!thread.cancelled):</code> loop that sleeps leaves at once. A thread that reads <code>thread.cancelled</code> but ignores it keeps running, and the program waits for it before exiting.</p>
 <h2 id="shared-variables">Shared variables</h2>
 <p>Pass shared variables into a spawned function to share state between threads.</p>
 <pre><code>shared total = 0

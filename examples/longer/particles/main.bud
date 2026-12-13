@@ -24,6 +24,7 @@ Controls:
 */
 
 import <sdl> as sdl
+import Timer from <timer>
 
 const width = 640
 const height = 480
@@ -279,7 +280,7 @@ def draw(Int id):
 // lives as long as the program: one phase for every message, then reports back
 def worker(Int id):
     while(true):
-        const command = await thread.parent.receive()
+        const command = (await thread.parent.receive())!
         if(command == "quit"):
             break
         if(command == "collide"):
@@ -308,8 +309,7 @@ restart()
 
 let running = true
 let frames = 0
-let Timer timer
-timer.start()
+let timer = Timer()
 while(running):
     let key = sdl.key()
     while(key != 0):

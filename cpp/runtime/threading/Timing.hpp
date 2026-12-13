@@ -11,6 +11,12 @@
 namespace Daisy {
 namespace Timing {
 
+// milliseconds on a clock that only goes forward, for lib/timer
+inline Daisy::Integer now_ms()
+{
+    return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();
+}
+
 // A cancel wakes it: it then throws like other waits, or just returns once the thread reads thread.cancelled
 inline void sleep_ms(uint64_t milliseconds)
 {
@@ -19,6 +25,7 @@ inline void sleep_ms(uint64_t milliseconds)
     std::condition_variable cv;
     Threads::_CancelWake wake(mtx, cv);
     auto &killed = Threads::activeSlaveChannel.channel->killchild;
+    _Released released;
     std::unique_lock<std::mutex> lock(mtx);
     cv.wait_for(lock, std::chrono::milliseconds(milliseconds), [&] { return killed->load(); });
     Threads::checkAlive();
@@ -41,6 +48,7 @@ inline TimeoutResponse<T> timeout(const Threads::Handler<T> &child, Daisy::Integ
     auto &killed = child.channel.channel->killchild;
     if (killed->load()) return res; // already timed out
 
+    _Released released;
     auto status = child.handle.wait_for(std::chrono::milliseconds(time_ms));
     if (status == std::future_status::timeout) {
         child.channel.channel->cancel();
@@ -57,9 +65,9 @@ inline TimeoutResponse<T> timeout(const Threads::Handler<T> &child, Daisy::Integ
 }
 
 // a future that times out stays usable and no message is lost
-inline TimeoutResponse<Daisy::String> timeout(const Threads::ReceiveFuture &future, Daisy::Integer time_ms)
+inline TimeoutResponse<Daisy::Optional<Daisy::String>> timeout(const Threads::ReceiveFuture &future, Daisy::Integer time_ms)
 {
-    TimeoutResponse<Daisy::String> res;
+    TimeoutResponse<Daisy::Optional<Daisy::String>> res;
     if (auto msg = future.get(time_ms)) {
         res.res = std::move(*msg);
         res.fail = false;

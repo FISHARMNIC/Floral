@@ -1,13 +1,13 @@
-// timeout() cancels the thread's own children too: one waiting on its parent no longer hangs the exit
-def child -> String:
+// timeoutMs() cancels the thread's own children too: one waiting on its parent no longer hangs the exit
+def child -> String?:
     return await thread.parent.receive()
 
 def middle -> Int:
     let h = spawn child()
-    sleep_ms(5000)
+    sleepMs(5000)
     return 1
 
-let r = timeout(spawn middle(), 100)
+let r = timeoutMs(spawn middle(), 100)
 print("timed out", r.fail)
 
 /*

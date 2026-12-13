@@ -1,0 +1,13 @@
+// a const object stays const through a return
+class Bag:
+    let Int n = 0
+
+def get(const Bag b) -> Bag:
+    return b
+
+let b = Bag()
+get(b)
+
+/*
+@@@FAILS@@@
+*/

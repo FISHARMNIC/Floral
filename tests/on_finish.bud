@@ -1,0 +1,52 @@
+// the callback has run by the time await returns, also when added after the thread ended.
+// It gets (status, result, error): 0 returned, 1 error, 2 cancelled by a timeout
+def work -> Int:
+    sleepMs(30)
+    return 1
+
+def broken -> Int:
+    sleepMs(30)
+    let List<Int> xs = []
+    return xs[0]
+
+def slow:
+    sleepMs(2000)
+
+def run:
+    shared log = [0]
+    let h = spawn work()
+    h.onFinish(lambda(Int status, Int? result): log.push(result!))
+    let r = await h
+    print(r, log)
+    h.onFinish(lambda(Int status): log.push(status))
+    print(log)
+
+    shared List<String> why = []
+    let b = spawn broken()
+    b.onFinish(lambda(Int status, Int? result, String? error): why.push("${status} ${error!}"))
+    try:
+        let v = await b
+    catch (e):
+        print(why[0])
+    b.onFinish(lambda(Int status): log.push(status))
+    print(log)
+
+    shared List<Int> cancelled = []
+    let s = spawn slow()
+    s.onFinish(lambda(Int status, String? error): cancelled.push(status))
+    print(timeoutMs(s, 50).fail)
+    sleepMs(200)
+    print(cancelled)
+
+run()
+
+/*
+@@@EXPECTS@@@
+1 [0, 1]
+[0, 1, 0]
+1 index 0 is out of range for a list of 0
+[0, 1, 0, 1]
+true
+[2]
+@@@END@@@
+*/

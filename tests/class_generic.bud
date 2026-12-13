@@ -17,7 +17,7 @@ class Pool<ReturnType,...ArgumentType>:
                 task()
             if(kill):
                 break
-            sleep_ms(1)
+            sleepMs(1)
 
     def constructor(Int numWorkers):
         workerCount = numWorkers
@@ -111,7 +111,7 @@ h.keep(addUp)
 let f = h.take()
 print(f(2, 3))
 
-let c = Caller<Int,Int,Int>()
+shared c = Caller<Int,Int,Int>()
 print(c.apply(addUp, 4, 5))
 print(await spawn c.apply(addUp, 6, 7))
 

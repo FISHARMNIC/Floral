@@ -2,7 +2,7 @@
 def w -> Int:
     let m = await thread.parent.receive()
     return 1
-let r = timeout(spawn w(), 50)
+let r = timeoutMs(spawn w(), 50)
 print("timed out", r.fail)
 
 /*

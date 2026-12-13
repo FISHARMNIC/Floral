@@ -9,18 +9,18 @@ const table = rows => Object.fromEntries(rows.map(row => {
 // Mirrors src/compiler/Scope.ts and DTypes.ts: update both together
 const FUNCTIONS = table([
     'print(values...)|Prints its arguments separated by spaces.',
-    'sleep_ms(Int ms)|Pauses the current thread.',
+    'sleepMs(Int ms)|Pauses the current thread.',
     'waitUntil(Bool condition)|Blocks until the condition is true.',
-    'timeout(Handler<T> | Future<String> child, Int ms) -> TimeoutResponse<T>|Waits at most `ms`. Check `.fail` before reading `.res`.',
+    'timeoutMs(Handler<T> | Future<String> child, Int ms) -> TimeoutResponse<T>|Waits at most `ms`. Check `.fail` before reading `.res`.',
     'toInteger(String value) -> Int|Parses an integer.',
     'toFloat(String value) -> Float|Parses a float.',
     'toString(value) -> String|Formats a value as text.',
     'complex(Float real, Float imag) -> Complex|Makes a complex number.',
-    'Timer() -> Timer|A new stopwatch, same as `let Timer t`.',
     'copy(T value) -> T|A deep copy of a list, struct or optional. Class objects are never copied.',
+    'shareCopy(T value) -> shared T|A new shared value holding a deep copy. Later changes to `value` are not seen.',
     'genlist<T>(Int n) -> List<T>|A list of `n` zero values.',
     'send(String msg)|Sends a message to the parent thread.',
-    'receive() -> Future<String>|Next message from the parent: `await` it.',
+    'receive() -> Future<String>|Next message from the parent: `await` gives a `String?`.',
     'canReceive() -> Bool|Whether a message from the parent is waiting.',
     'pending() -> Int|Number of messages from the parent waiting.',
 ]);
@@ -69,10 +69,10 @@ const METHOD_DOCS = {
         next: 'Waits for any handler in the list to finish and removes it.',
     },
     Handler: {
-        send: 'Sends a message to the thread.', receive: 'Next message from the thread: `await` it.', pending: 'Messages waiting.',
-        done: 'Whether the thread has finished.',
+        send: 'Sends a message to the thread.', receive: 'Next message from the thread: `await` gives a `String?`.', pending: 'Messages waiting.',
+        done: 'Whether the thread has finished. An error if the handler has no thread.',
+        onFinish: 'Runs `fn(status, result, error)` when the thread ends. status: 0 returned, 1 error, 2 cancelled.',
     },
-    Timer: { start: 'Starts the stopwatch.', elapsed: 'Milliseconds since `start`.' },
     Signal: { wait: 'Blocks until `notify`.', notify: 'Wakes all waiting threads.' },
 };
 const { exposes: EXPOSES, ...signatureGroups } = require('./methods.json');
@@ -80,13 +80,13 @@ const METHODS = Object.fromEntries(Object.entries(signatureGroups).map(([type, s
     [type, table(signatures.map(sig => `${sig}|${METHOD_DOCS[type]?.[sig.match(/^\w+/)[0]] ?? ''}`))]));
 
 const THREAD = {
-    'thread': table(['id: Int|This thread\'s id.', 'cancelled: Bool|Set when a `timeout` gave up on this thread.', 'parent: object|Messaging with the spawning thread.', 'children: object|Threads spawned by this one.']),
+    'thread': table(['id: Int|This thread\'s id.', 'cancelled: Bool|Set when a `timeoutMs` gave up on this thread.', 'parent: object|Messaging with the spawning thread.', 'children: object|Threads spawned by this one.']),
     'thread.parent': table(['send(String msg)|Sends a message to the parent.', 'receive() -> Future<String>|', 'canReceive() -> Bool|', 'pending() -> Int|']),
     'thread.children': table(['pending() -> Int|Spawned threads still running.']),
 };
 
 const KEYWORDS = 'let const shared unsafe def function return if elif else while repeat break continue try catch spawn await void lambda type class import export as declare end true false this exposes lock extends super'.split(' ');
-const TYPES = 'Int Integer Float String Bool Byte Complex None List Handler Future Signal Timer Function TimeoutResponse Optional'.split(' ');
+const TYPES = 'Int Integer Float String Bool Byte Complex None List Handler Future Signal Function TimeoutResponse Optional'.split(' ');
 
 // Blanks comments and string contents, keeping every column; `${...}` stays code
 function mask(text) {
@@ -210,7 +210,7 @@ function parseSymbols(text) {
                 symbol.params = open >= 0 && open < line.length ? splitArgs(header.slice(open + 1, close)) : [];
                 symbol.returns = header.slice(open >= 0 ? close : 0).match(/^\)?[^:]*?->\s*([^:=]+)/)?.[1].trim();
                 for (const param of symbol.params) {
-                    const [, type, paramName] = param.match(/^(.*?)\s*\b(\w+)$/) ?? [];
+                    const [, type, paramName] = param.split('=')[0].trim().match(/^(.*?)\s*\b(\w+)$/) ?? [];
                     if (paramName) add(paramName, 'parameter', { type: type || undefined, detail: param, scope: [i, endLine], container: symbol });
                 }
                 blocks.push(symbol);

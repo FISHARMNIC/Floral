@@ -12,18 +12,6 @@ class Dog:
     def getAge -> Int:
         return age
 
-local class Keeper:
-    let List<Int> kept
-    let Bool fieldShares = false
-    def constructor(List<Int> given):
-        kept = given // case assign_field
-        given.push(9)
-        fieldShares = kept.length() == given.length()
-    def add():
-        kept.push(1)
-    def sharesField -> Bool:
-        return fieldShares
-
 def kind(Bool seen) -> String:
     if (seen):
         return "ref"
@@ -106,24 +94,20 @@ a4b.birthday()
 print("case assign_object:", kind(a4.getAge() == 1))
 
 // calls
-def pushList(List<Int> xs):
-    xs.push(1)
+def pushList(const List<Int> xs):
+    let own = copy(xs)
+    own.push(1)
 def pushShared(shared Int n):
     n = n + 1
 def pushUnsafe(unsafe List<Int> xs):
     xs.push(1)
-def setBox(Box b):
-    b.n = 1
-def pushOptional(List<Int>? xs):
-    xs!.push(1)
+def pushOptional(const List<Int>? xs):
+    let own = copy(xs!)
+    own.push(1)
 def ageDog(Dog d):
     d.birthday()
 def ageOptionalDog(Dog? d):
     d!.birthday()
-
-let List<Int> p1 = [0]
-pushList(p1) // case call_list
-print("case call_list:", kind(p1.length() == 2))
 
 shared Int p2 = 0
 pushShared(p2) // case call_shared
@@ -133,14 +117,6 @@ unsafe List<Int> p3 = [0]
 pushUnsafe(p3) // case call_unsafe
 print("case call_unsafe:", kind(p3.length() == 2))
 
-let p4 = Box {n: 0}
-setBox(p4) // case call_struct
-print("case call_struct:", kind(p4.n == 1))
-
-let List<Int>? p5 = [0]
-pushOptional(p5) // case call_optional
-print("case call_optional:", kind(p5!.length() == 2))
-
 let p6 = Dog()
 ageDog(p6) // case call_object
 print("case call_object:", kind(p6.getAge() == 1))
@@ -148,20 +124,6 @@ print("case call_object:", kind(p6.getAge() == 1))
 let Dog? p7 = Dog()
 ageOptionalDog(p7) // case call_optional_object
 print("case call_optional_object:", kind(p7!.getAge() == 1))
-
-let List<Int> p8 = [0]
-let keeper = Keeper(p8) // case call_constructor
-keeper.add()
-print("case call_constructor:", kind(p8.length() == 2))
-print("case assign_field:", kind(keeper.sharesField()))
-
-class Pusher:
-    def push(List<Int> xs):
-        xs.push(1)
-let pusher = Pusher()
-let List<Int> p9 = [0]
-pusher.push(p9) // case call_method
-print("case call_method:", kind(p9.length() == 2))
 
 // spawn
 let List<Int> t1 = [0]
@@ -180,11 +142,11 @@ let List<Int>? t4 = [0]
 await spawn pushOptional(t4) // case spawn_optional
 print("case spawn_optional:", kind(t4!.length() == 2))
 
-let t5 = Dog()
+shared t5 = Dog()
 await spawn ageDog(t5) // case spawn_object
 print("case spawn_object:", kind(t5.getAge() == 1))
 
-let Dog? t6 = Dog()
+shared Dog? t6 = Dog()
 await spawn ageOptionalDog(t6) // case spawn_optional_object
 print("case spawn_optional_object:", kind(t6!.getAge() == 1))
 

@@ -22,8 +22,9 @@ def edit(unsafe Box b):
     put(b.xs, 0)
 end
 
-def copy(List<Int> p):
-    p[0] = 99
+def copied(const List<Int> p):
+    let own = copy(p)
+    own[0] = 99
 end
 
 def grow(unsafe List<Int> p):
@@ -54,7 +55,7 @@ await spawn direct(1)
 put(screen, 2)
 await spawn forward(screen)
 print(screen)
-copy(screen)
+copied(screen)
 edit(box)
 await spawn edit(box)
 print(screen, box.n, box.xs)
@@ -67,7 +68,6 @@ c.show()
 local()
 
 /*
-@@@WARNS@@@ parameter 'p' is a copy, so the caller will not see its changes
 @@@EXPECTS@@@
 [1, 2, 12, 13]
 [1, 2, 12, 13] 2 [10]

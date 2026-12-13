@@ -45,7 +45,7 @@ class Widget:
     def count -> Int:
         return renders
 
-let w = Widget()
+shared w = Widget()
 let List<Handler<None>> rs = []
 repeat(let i = 0, 8):
     rs.push(spawn w.resize(P {x: 640, y: 480}))

@@ -16,7 +16,7 @@ class Dog:
         age = myAge
         favPlaces.push("Bathroom")
 
-let rio = Dog(3)
+shared rio = Dog(3)
 
 // get hands out a copy, changing it does not change the field
 let places = rio.getPlaces()

@@ -1,0 +1,10 @@
+// an untyped parameter is const unless the argument is shared
+def grow(xs):
+    xs.push(4)
+
+let l = [1]
+grow(l)
+
+/*
+@@@FAILS@@@
+*/

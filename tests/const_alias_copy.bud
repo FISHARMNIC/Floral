@@ -19,8 +19,9 @@ d.items.push(2)
 let row = grid[0]
 row.push(2)
 
-def grow(List<List<Int>> g):
-    g[0].push(2)
+def grow(const List<List<Int>> g):
+    let own = copy(g)
+    own[0].push(2)
 grow(grid)
 
 def leak() -> List<Int>:
@@ -42,7 +43,6 @@ print(c)
 print(rows)
 
 /*
-@@@WARNS@@@ parameter 'g' is a copy, so the caller will not see its changes
 @@@EXPECTS@@@
 [1]
 [[1]]

@@ -1,38 +1,26 @@
 FIX
-* how does it handle div by 0, and fix HStack and VStack
+* fix HStack and VStack
 * audit completeness of a requested "kill" on a timeout - make sure there are no corner cases and side effect things like touching shareds should probably check this if not too expensive?
 * a top level FUNCTION named like a libc function (`def exp()`) still fails in the C++ build; variables are fixed (`_DaisyVar` names)
-* Errors reach you from a call, but disappear from a spawn you never await. 
+* an error in a spawn that is never awaited is silent unless the handle has an onFinish (which gets the error). Should it also be reported some other way? Undecided
 * write a whole dart-style gui system with widget trees and v/h-stack/spacer() style 
-* audit the safety of auto templated (untyped) function parameters: how each instance gets its parameter types
-    -> especially whether they should be shared or not (shared argument stays shared? copied? races across spawn/call), also const, unsafe and restricted
+* audit untyped (templated) parameters with `unsafe`: they are now `const` unless the argument is `shared`, the `unsafe` case has not been looked at
 * ThreadSanitizer finds nothing, even a deliberate race: two spawned `bump()` adding to a plain global Int, built with `--cflags "-fsanitize=thread -O1"`. The tsan runtime is linked. Find out why (runtime locks creating happens-before? spawn order?) before trusting it on the runtime
 * audit the generated C++ (`--generate`) of several tests for excess work, like `x!` building a String for its error message on every read (fixed 2026-12-07)
     -> look for: needless deepCopy / LocalList wraps, String temporaries, repeated checkAlive() and activeSlaveChannel stores, shared_ptr copies, get() copies of shared values in loops
     -> candidates: examples/linked.bud, tests/optional.bud, tests/class_generic.bud, tests/shared_lockfree.bud, longer/mandlebrot
-* still thinking: should class objects be copied like lists and structs (values), with a keyword to pass a reference?
-    -> confusing today: in `def constructor(Linked<T>? g1, const List<Int> g2)` g1 is a reference with no keyword, g2 needs const to avoid a copy
-    -> kept as is for now (classes are objects, never copied), parameter declarations show copy/ref hints. Undecided, keep thinking about it
-* `copy(x)` on a T? holding a class object compiles but gives the same object (deepCopy keeps objects), so it looks like a copy but is a ref. Make it an error like `copy(object)` (shouldfail/copy_object.bud)? Undecided
-* const doesnt protect objects: `const c = rio.places()` then `c.push("K")` compiles and changes it
-    -> options: reject field-changing methods on const objects, or reject const objects (like shared). Second is simpler
-* multi-step class methods arent atomic, even with shared fields (`if(items.length() == 0): items.push(s)` from two threads pushes twice)
-    -> lock(x): covers steps on one field, and the compiler now warns on these; still no way to lock a whole method or several fields at once
+* maybe later: `copy(x)` making a real independent copy of a class object (nested objects and shared fields too; needs a generated virtual clone for inheritance). An error for now
+* shared objects: no `lock(obj):` to make several method calls atomic, and waiting for an object's lock is not woken by a timeout() cancel
 * the read-then-write warning (checkedStep in walker.ts) doesn't follow values through function calls or across loop iterations, so it can miss some races
     -> e.g. a helper that returns a shared field's value, or a local read at the end of one loop pass and written back in the next
-* plain fields changed by a method race across threads, only a warning
-* returning a shared field as `-> shared` lets callers skip checks in the class's own methods (`r.all().push(...)`)
-* returning a plain field as `-> shared` silently gives a new shared copy, not the field (warn?)
-* error for mutating a const method result shows generated C++ (`rio->get(Daisy::Threads::activeSlaveChannel)`)
-* still shared across threads uncopied: globals in lambdas, functions in shared containers, cppFunction and cppType spawn args
+* the error for changing a const method result shows generated C++ (`Cannot call 'push' on const 'rio->places(activeSlaveChannel)'`)
+* cppFunction and cppType spawn args are still shared across threads uncopied
 * switch cpp backend to lock-free based system i.e. lock free queues and stuff maybe using CAS or best system
 * add a condition variable timeout, like kill if variable ever goes true
 
-* maybe handler shouldnt be innately shared? force user to write shared handler = spawn ...
-* !! Add handler.onFinish(function<handler type>), should execute before the await finishes or after?
-* make sure a thread calling another method normally, that method can still call send and receive()
-    -> By implementation, this wont work due to fakeChannel. Maybe should stay like this?
 TOOLING (CLI and extension):
+* extension: completion, hover and signature help don't know names from `import A, B from ...` (parseSymbols in language.js can't load the other file)
+* docs/ needs regenerating after the import and Timer changes to docgen/resources
 * #line directives in the generated C++: clang errors that slip through point at .bud lines, and lldb/CodeLLDB can set breakpoints and step in .bud files
 * quick fixes (code actions) for the compiler's own advice: mark it const, `!x?`, `Handler<T>` type arguments
 * `bud --trace`: the runtime records spawn/await/send/receive/lock waits/timeouts with times, prints a per-thread timeline, writes a Perfetto (Chrome trace) JSON. Extension: Run with Trace opens it in a panel
@@ -47,32 +35,9 @@ TOOLING (CLI and extension):
 FEATURES:
 * add js : LogEntry {text: text, time: time} becomes LogEntry {text, time}
 * add generators for example useful for walking linked list example and toString calls that
-* Why is this okay again??? make sure its being promoted correctly:
-    class Dog:
-    let Int age
-    let String name
-    let List<String> favPlaces
-
-    def constructor(String myName, Int myAge):
-        name = myName
-        age = myAge
-        favPlaces.push("Bathroom")
-    
-    def getPlaces() -> shared List<String>:   <---- notice promotion to shared
-        return favPlaces
-
-    let rio = Dog("Rio", 123)
-
-    print(rio.getPlaces())
-
-    I think it is, but maybe their should be some kind of warning about an autopromotion and should call share()? Or maybe not
-
 * classes should auto impletmet their print defiintion and should be overrwriteable
-* is there a "this" object in classes? in case parameter names are same as properties
-* Named parameters (python style?: bob(.count = 10) or dart/TS style?: bob({count: 10}))
 * double buffer + lockstep worker library (both new demos repeat it). Lean: write it in Floral first, bake in only if the compiler should check the rule
     -> likely blocked today: functions with unsafe params cannot be stored as values, no -> unsafe returns, no unsafe on generic T
-* stdlib naming is mixed: some names use underscores (`sleep_ms`) and some camelCase (`randomInt`, `listDir`, `valueOr`). Pick one and rename. Units too: `timeout` takes milliseconds but isn't `timeout_ms`, so either rename it `timeout_ms` or make `sleep_ms` just `sleep`
 * no way to write a literal `${` in a string (`\${` still interpolates)
 * `list.parallelMap(fn)`: spawns `fn(item)` for each item, awaits them all, returns the results in list order (`let res = jobs.parallelMap(watchdog_run)` instead of map + spawn + await). Takes a function name, like `map(toInteger)`; the lambda form stays for extra arguments
 * message queues only carry String (boids sends the flock index through toString/toInteger)
@@ -91,12 +56,13 @@ FEATURES:
 * auto backprop to resolve if int or float so you dont have to type 0.0 on creation
 * add expression to call c++ with template strings (evals expression and calls template strings specially) callCPP("Daisy::util::print", v)
     -> wraps in call appropriately
+    -> `declare` takes only a plain C++ name (no lambda or expression), so lib/timer needed `Daisy::Timing::now_ms` in the runtime
 
 * can you do something like let Handles<String> handles = functions.map(spawn function), handles.forEach(await)
     -> requires await to be an actual function
 
 * allow comma or semi-c to separate lines in lambda, then multi-lines requires a return statement
-* !! add export and import similar to ts (maybe use c++20 modules?)
+* maybe compile modules to c++20 modules
 * add a binary semaphores that can be used across threads to signal ready between threads, signal.wait(mySignal) and signal.send(mySignal)
 * DONT use atomic type instead of sharedptr for primitives, but keep sharedptr in all other types for reference counting across threads
     -> wrapped with cancelled exception
@@ -121,33 +87,33 @@ FEATURES:
        so only constructors and plain functions, not overridable methods
     -> the branch body is type checked only in the instance it applies to (`newChild` is a Widget inside the first branch)
     -> later, if virtual methods or fields need unions: the same syntax as a runtime std::variant with `is` narrowing
-* default parameter values: `def append(const Widget child, Bool noRender = false):`
-    e.g. lib/widget/widget.bud append, which today needs `Bool? noRender` and `noRender.valueOr(false)` in the body
-    -> a parameter with a default can be left out, like a trailing T? today (minParams in DTypes.ts); only trailing ones, or named arguments too
-    -> the default is a plain T, not T?, so the body reads it directly
-    -> decide: is the default evaluated at each call (Python evaluates once, a classic bug with lists) - each call is safer
-    -> `Bool? noRender = false` (optional with a default) is then the same as `Bool noRender = false`: error or warn
-    -> editor: show the default in signature help and hover
-* optional call on a T?: call a Function? (or a method on an object?) only if it has a value, so it fits in a lambda
-    e.g. lib/gui2/widget.bud render: `children.forEach(lambda(Widget child): func?.(child, newTree))` instead of a repeat loop with `if (let f = func):`
-    -> syntax ideas: `func?.(a)` / `func?(a)` (JS style), `obj?.method(a)`, or `func.call(a)`
-    -> result: a `R?` (None when func is empty), probably better than an "empty R" default: it works for every R and chains with valueOr (`f?.(x).valueOr(0)`)
-    -> for Function<None, ...> the result is just None, so it is usable as a statement
-    -> careful: `func?` already means "has a value" (Bool), so `func?(a)` may be ambiguous to parse, `?.` is clearer
 * `if (const n = x):` and `while (const n = x):`, so const works wherever let does there
     -> list/struct: n is a read-only ref (a shared x is still copied); no difference for class objects (const doesnt protect them)
     -> catch: storing n in a list or struct, returning it or passing it to a non-const parameter deep copies it, where let would share it
     -> needs parser, binding type, docs (Types.md) and editor support
 
-OPEN ISSUES FROM AUDIT
-* Handler done() before spawn returns false - decide if this should be an error - Spawn.hpp
-* Handler held in a global and never awaited: fixed in DONE, but the exit now waits for it, so a long thread delays exit. Confirm that is the intended behaviour
+HOLES LEFT IN THE THREAD SAFETY ERRORS (remove the "method changes unshared field" warning once all are closed, then delete this section)
+* a const object (param or variable, not a global) stored in a list, struct or field loses const
+* a function value or lambda called with a const object is not checked
+* an override that changes its parameter is not checked
 
 DROPPED
 * `using` keyword for type aliases (author decision)
 * colon syntax for thread builtins (parent:send, signal:wait). Dot syntax everywhere.
 
 DONE (details in CHANGES.md)
+* onFinish(fn) runs however the thread ends, fn gets (status, result, error): tests/on_finish.bud
+* stdlib naming: sleep_ms -> sleepMs, timeout -> timeoutMs
+* decided: nested `def` stays an error; a shared field returned as `-> shared` is left as it is; a normally called method with no parent sends nothing and receives None; the exit keeps waiting for un-awaited threads
+* done() without a thread is an error, receive() gives String?, default parameters, `?.`
+* spawned lambda captures, const/shared returns, globals read as const in functions, untyped params const, spawn on a new object
+* warning for returning a plain field as `-> shared`, and `shareCopy(x)`
+* decided: class objects stay references; handlers stay as they are (copies refer to the same thread)
+* const objects reject methods that change them (found by the compiler), copy() of a T? object is an error
+* import names directly: `import A, B from "file"` / `from <lib>`: tests/import_names.bud
+* `shared x = SomeClass()`: every method call locks the object; the thread safety warnings for globals, spawn arguments and list/struct parameters are errors
+* builtin Timer moved to lib/timer (`import Timer from <timer>`), shareable across threads: tests/timer_lib.bud
+* the whole test suite asks for "yes" at a real terminal before running (src/test.ts)
 * runtime batch (2026-12-11): timeout() cancels children, receive() on a finished thread fails, list index bounds check
 * todo batch 1 (2026-12-11): String+Int error, shared const error, Timer.start mutates, libc global names, method-as-property message, list literals typed from the target, missing struct field error, shared-in-list warning
 * methods warn when they change an unshared class field: tests/class_field_warning.bud

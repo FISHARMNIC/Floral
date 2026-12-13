@@ -38,7 +38,7 @@ The handlers are awaited in list order and the first error is thrown. A shared l
 
 ## await thread.children
 
-`await thread.children` blocks until every thread spawned by the current thread has finished, skipping the ones already awaited or cancelled by `timeout`. Results are discarded.
+`await thread.children` blocks until every thread spawned by the current thread has finished, skipping the ones already awaited or cancelled by `timeoutMs`. Results are discarded.
 
 ```
 repeat(let i = 0, 4):
@@ -49,7 +49,7 @@ await thread.children
 
 Threads are awaited in the order they were spawned. If one failed, its error is thrown here and using `await thread.children` again waits for the rest. Threads spawned by a child belong to that child.
 
-`thread.children.pending()` returns how many threads spawned by the current thread are still running, without waiting. A thread cancelled by `timeout` is counted until it has actually stopped.
+`thread.children.pending()` returns how many threads spawned by the current thread are still running, without waiting. A thread cancelled by `timeoutMs` is counted until it has actually stopped.
 
 ## next
 
@@ -83,11 +83,15 @@ spawn worker()
 waitUntil(finished == 2)
 ```
 
-The condition should only read shared variables. Changes to anything else, including `unsafe` variables, messages (`thread.parent.canReceive()`) and `handle.done()`, do not wake it. A `waitUntil` inside a thread cancelled by `timeout` stops waiting.
+The condition should only read shared variables. Changes to anything else, including `unsafe` variables, messages (`thread.parent.canReceive()`) and `handle.done()`, do not wake it. A `waitUntil` inside a thread cancelled by `timeoutMs` stops waiting.
+
+## What can go to another thread
+
+A thread is only given objects that are `const` or `shared`, also inside lists and structs, and a spawned lambda (or one stored in a shared value, like a pool job) may only capture such objects. A method can also be spawned on a new object, which nothing else has yet: `spawn Worker().run()`.
 
 ## What cannot be spawned
 
-These only make sense on the calling thread, so `spawn` on them is a compile error: the `thread.parent` methods and their short forms, `thread.children.pending`, `sleep_ms`, `timeout`, `waitUntil`, `Timer` methods, and the methods of handlers and signals.
+These only make sense on the calling thread, so `spawn` on them is a compile error: the `thread.parent` methods and their short forms, `thread.children.pending`, `sleepMs`, `timeoutMs`, `waitUntil`, and the methods of handlers and signals.
 
 ## send / receive
 
@@ -137,24 +141,44 @@ end
 - A message is taken only when a future is successfully awaited. A future that is never awaited, or that times out, loses nothing.
 - A future is not tied to one message when it is made: it takes the next unread one at the time it is awaited.
 - Awaiting the same future again gives the same string.
-- Futures can be stored in variables and lists (`List<Future<String>>`), and `await list` gives a `List<String>`.
+- Futures can be stored in variables and lists (`List<Future<String>>`), and `await list` gives a `List<String?>`.
+- Awaiting gives a `String?`: `None` when there is no parent, or the thread has finished with nothing left to send.
 
-`timeout(future, ms)` waits up to `ms` milliseconds and returns a `TimeoutResponse<String>`. The future stays usable afterwards:
+`timeoutMs(future, ms)` waits up to `ms` milliseconds and returns a `TimeoutResponse<String?>`. The future stays usable afterwards:
 
 ```
 def worker:
-    let msg = timeout(thread.parent.receive(), 50)
+    let msg = timeoutMs(thread.parent.receive(), 50)
     if(msg.fail):
         print("no message in 50 ms")
     else:
-        print(msg.res)
+        print(msg.res)    // None: there will be no message
     end
 end
 
 await spawn worker()
 ```
 
-`thread.parent.canReceive()` and `thread.parent.pending()` check for unread messages from the parent. `thread.parent` and the short forms can only be used inside a function. In a function that was called normally there is no parent: `send` does nothing, awaiting `receive()` gives `"__DT_NO_SPAWN"` and `pending` returns 0. `thread` is a reserved name.
+`thread.parent.canReceive()` and `thread.parent.pending()` check for unread messages from the parent. `thread.parent` and the short forms can only be used inside a function. In a function that was called normally there is no parent: `send` does nothing, awaiting `receive()` gives `None` and `pending` returns 0. `thread` is a reserved name.
+
+## onFinish
+
+`handle.onFinish(fn)` runs `fn` on the handle's thread when it ends, so after a normal return it has run by the time `await handle` returns. On a thread that already ended it runs at once, on the caller. What `fn` captured follows the rules of `spawn`: it is copied, and shared values stay shared.
+
+`fn` takes `(Int status, T? result, String? error)`, and may leave off trailing parameters. A thread that returns nothing passes `(status, error)`.
+
+| status | meaning | result | error |
+|---|---|---|---|
+| 0 | returned | the value | None |
+| 1 | error | None | the message |
+| 2 | cancelled by a timeout | None | `cancelled by timeout` |
+
+A cancelled thread runs `fn` when it notices the cancellation, which can be after `timeoutMs` has returned.
+
+```
+shared List<Int> log = []
+handle.onFinish(lambda(Int status): log.push(status))
+```
 
 ## done / pending
 
@@ -165,18 +189,18 @@ while(!handle.done() || handle.pending()):
 end
 ```
 
-`done()` returns true once the thread has finished. `pending()` returns the number of unread messages.
+`done()` returns true once the thread has finished, and is a runtime error on a handler that has no thread. `pending()` returns the number of unread messages.
 
-## timeout
+## timeoutMs
 
-`timeout(handle, ms)` waits up to `ms` milliseconds for a thread to finish and returns a `TimeoutResponse<T>` (see [Types](/Floral/Types/Types.html)). It also takes a receive future, which is not cancelled when the time runs out.
+`timeoutMs(handle, ms)` waits up to `ms` milliseconds for a thread to finish and returns a `TimeoutResponse<T>` (see [Types](/Floral/Types/Types.html)). It also takes a receive future, which is not cancelled when the time runs out.
 
 ```
 def worker() -> Integer:
-    sleep_ms(100)
+    sleepMs(100)
     return 42
 
-let result = timeout(spawn worker(), 500)
+let result = timeoutMs(spawn worker(), 500)
 
 if(result.fail):
     print("timed out")
@@ -184,11 +208,11 @@ else:
     print(result.res)
 ```
 
-If the timeout fires, the child thread is signalled to stop. It is stopped at its next runtime operation, such as printing, using a shared variable or a pass through a loop (checked every 1024 passes), unless it reads `thread.cancelled`. A `sleep_ms` in it wakes right away. Any call to `await` inside that thread will throw. You cannot await a handler after its timeout has expired.
+If the timeout fires, the child thread is signalled to stop. It is stopped at its next runtime operation, such as printing, using a shared variable or a pass through a loop (checked every 1024 passes), unless it reads `thread.cancelled`. A `sleepMs` in it wakes right away. Any call to `await` inside that thread will throw. You cannot await a handler after its timeout has expired.
 
 ```
 let h = spawn worker()
-let result = timeout(h, 100)
+let result = timeoutMs(h, 100)
 
 if(result.fail):
     // h is no longer usable here, do not await it
@@ -197,24 +221,24 @@ if(result.fail):
 
 ## thread.cancelled
 
-`thread.cancelled` is `true` once the current thread has been cancelled by `timeout`. A thread that reads it, whatever the value, takes over stopping itself from then on: printing, shared variables, method calls, `spawn` and the like keep working, so it can leave its loop and clean up. Read it before the thread does anything that could stop it, typically as a loop condition:
+`thread.cancelled` is `true` once the current thread has been cancelled by `timeoutMs`. A thread that reads it, whatever the value, takes over stopping itself from then on: printing, shared variables, method calls, `spawn` and the like keep working, so it can leave its loop and clean up. Read it before the thread does anything that could stop it, typically as a loop condition:
 
 ```
 shared stopped = false
 
 def worker -> Int:
     while(!thread.cancelled):
-        sleep_ms(1)
+        sleepMs(1)
     end
     stopped = true   // cleanup
     return 0
 end
 
-timeout(spawn worker(), 50)
+timeoutMs(spawn worker(), 50)
 waitUntil(stopped)
 ```
 
-A cancelled thread is still stopped by `await` (including `await thread.children`), and by `waitUntil`, a signal `wait` or `thread.parent.receive` if they would have to wait. Its `sleep_ms` returns early instead of stopping it, so a `while(!thread.cancelled):` loop that sleeps leaves at once. A thread that reads `thread.cancelled` but ignores it keeps running, and the program waits for it before exiting.
+A cancelled thread is still stopped by `await` (including `await thread.children`), and by `waitUntil`, a signal `wait` or `thread.parent.receive` if they would have to wait. Its `sleepMs` returns early instead of stopping it, so a `while(!thread.cancelled):` loop that sleeps leaves at once. A thread that reads `thread.cancelled` but ignores it keeps running, and the program waits for it before exiting.
 
 ## Shared variables
 

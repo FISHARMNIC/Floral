@@ -64,9 +64,10 @@ let boxCopy = box
 boxCopy.items!.push(4)
 print("8 struct shares:", box.items!, boxCopy.items!)
 
-def countItems(Box b) -> Int:
-    b.items!.push(99)
-    return b.items!.length()
+def countItems(const Box b) -> Int:
+    let own = copy(b)
+    own.items!.push(99)
+    return own.items!.length()
 
 print("8 struct call:", countItems(box), box.items!)
 
@@ -104,7 +105,6 @@ while (walk?):
 print("10 chain sum:", total)
 
 /*
-@@@WARNS@@@ parameter 'b' is a copy, so the caller will not see its changes
 @@@EXPECTS@@@
 1 shared: [1, 2, 3] [1, 2, 3]
 1 list shares too: [1, 2, 3] [1, 2, 3]

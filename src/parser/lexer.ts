@@ -74,6 +74,7 @@ export const Power = symbol('Power', /\*\*/);
 export const Star = symbol('Star', /\*/);
 export const Slash = symbol('Slash', /\//);
 export const Percent = symbol('Percent', /%/);
+export const QuestionDot = symbol('QuestionDot', /\?\./);
 export const Bang = symbol('Bang', /!/);
 export const Question = symbol('Question', /\?/);
 export const AndAnd = symbol('AndAnd', /&&/);
@@ -100,7 +101,7 @@ export const allTokens = [
   String, Integer, Int, Boolean, Float, None, True, False,
   Arrow, LParen, RParen, LBrace, RBrace, LBracket, RBracket, Ellipsis, Dot, Comma, Colon, Semicolon,
   EqualEqual, NotEqual, LessEqual, GreaterEqual, Less, Greater, PlusEquals, Equals,
-  Plus, Minus, Power, Star, Slash, Percent, AndAnd, OrOr, Bang, Question,
+  Plus, Minus, Power, Star, Slash, Percent, AndAnd, OrOr, Bang, QuestionDot, Question,
   FloatLiteral, IntegerLiteral, StringLiteral,
   Identifier,
 ];

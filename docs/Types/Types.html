@@ -283,7 +283,7 @@ def listener:
 spawn listener()
 sig.notify("hello")</code></pre>
 <h3 id="timeoutresponset"><code>TimeoutResponse&lt;T&gt;</code></h3>
-<p>Returned by <code>timeout</code>. Contains the result of a timed wait on a <code>Handler&lt;T&gt;</code> or a <code>Future&lt;String&gt;</code>.</p>
+<p>Returned by <code>timeoutMs</code>. Contains the result of a timed wait on a <code>Handler&lt;T&gt;</code> or a <code>Future&lt;String&gt;</code>.</p>
 <table>
 <thead>
 <tr>
@@ -305,7 +305,7 @@ sig.notify("hello")</code></pre>
 </tr>
 </tbody>
 </table>
-<pre><code>let result = timeout(spawn compute(), 500)
+<pre><code>let result = timeoutMs(spawn compute(), 500)
 
 if(result.fail):
     print("timed out")
@@ -331,6 +331,9 @@ while(let node = walker):
     print(node.getValue())
     walker = node.getNext()</code></pre>
 <p>In the editor, <code>n</code> gets a <code>ref</code> hint when it names the same value as <code>x</code> (a class object, or a list in a plain local) and <code>copy</code> when <code>x</code> is shared, as for <code>let n = x</code>.</p>
+<p><code>f?.(args)</code> and <code>obj?.method(args)</code> call only when there is something to call; otherwise nothing happens and the arguments are not evaluated. The result is <code>R?</code> (never <code>R??</code>), and a call that returns nothing just runs or does not.</p>
+<pre><code>let Function&lt;Int, Int&gt;? twice = None
+print(twice?.(4))    // None</code></pre>
 <p>A <code>shared T?</code> (a global, or a shared class field such as <code>shared Node? next</code>) takes its lock once for each <code>x?</code>, <code>x!</code>, <code>x.valueOr(d)</code> and assignment. <code>x!</code> gives a copy, so two of them can see different values, and <code>x!.push(1)</code> changes the value inside under the lock. Read a shared optional with <code>if (let n = x):</code>: <code>if(x?):</code> followed by <code>x!</code> warns, since another thread can empty it in between.</p>
 <pre><code>class Node:
     shared Node? next
@@ -348,7 +351,7 @@ while(let node = walker):
 
 def worker2(shared String msg):
     print(msg)</code></pre>
-<p><code>shared List&lt;Int&gt;</code> is a shared list. The <code>shared</code> modifier applies to the outermost type only - <code>List&lt;shared Int&gt;</code> is not valid.</p></div>
+<p><code>shared List&lt;Int&gt;</code> is a shared list. The <code>shared</code> modifier applies to the outermost type only - <code>List&lt;shared Int&gt;</code> is not valid. Class types are the exception: <code>List&lt;shared Inbox&gt;</code> is a list of <a href="/Floral/Classes/Classes.html">shared objects</a>.</p></div>
 
     <div id="__right__"></div>
 

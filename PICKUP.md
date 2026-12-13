@@ -20,7 +20,7 @@ It compiles `.bud` files to C++20, then builds them with a C++ runtime.
 - Branch: `fix/audit-and-todos`, pushed up to `fe89c4f`. See CHANGES.md "Unreleased" for what changed.
 - Last full suite (2026-12-07, after restricted was removed and the T? object copy fix): 223 passed,
   4 print-only, 15 skipped, 0 failed. Only `--generate` formatting changed after it.
-- Suite: `npm run build && node dist/test.js`. Takes several minutes. `node dist/test.js <text>` runs a subset.
+- Suite: `npm run build && node dist/test.js`. Takes several minutes. `node dist/test.js <text>` runs a subset. The whole suite asks for "yes" at a real terminal (/dev/tty): a pipe cannot answer, so an agent cannot run it; ask the user to.
 - Benchmarks: `npm run bench` (tests/bench, about 10 s). The pre-commit hook (`.githooks`, enabled with
   `git config core.hooksPath .githooks`) runs them and commits the new line of `bench.log`.
   Do not switch branches while it runs; the runner crashes on the missing files.

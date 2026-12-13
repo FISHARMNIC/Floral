@@ -15,7 +15,7 @@ def work(Int a, Int b) -> Int:
     return a - b
 print(f(c: 3, a: 1, b: 2))
 print(f(1, c: 3, b: 2))
-let b = Box(step: 2, start: 1)
+shared b = Box(step: 2, start: 1)
 print(b.get(times: 2, plus: 0))
 let p = Pair<Int>()
 p.go(4)

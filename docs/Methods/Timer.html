@@ -194,14 +194,15 @@
     </div>
 
     <div id="__main__"><h1 id="timer">Timer</h1>
-<p>A stopwatch. Declare one, start it, and <code>finish</code> gives the milliseconds since <code>start</code>.</p>
-<pre><code>let Timer t
-t.start()
-sleep_ms(100)
-let ms = t.elapsed()   // elapsed milliseconds as an Int</code></pre>
-<p><code>let t = Timer()</code> makes one too.</p>
-<p>Each <code>Timer</code> is its own value, so several can run at once, and a copy keeps timing on its own.<br />
-Calling <code>finish</code> before <code>start</code> is a runtime error.</p></div>
+<p>A stopwatch, from the <code>timer</code> library: <code>import &lt;timer&gt; as T</code>.</p>
+<pre><code>import &lt;timer&gt; as T
+
+const t = T.Timer()      // the clock starts here
+sleepMs(100)
+let ms = t.elapsed()     // milliseconds since the start, an Int
+t.start()                // start again from zero</code></pre>
+<p>Or bring the name in directly: <code>import Timer from &lt;timer&gt;</code>, then <code>Timer()</code>.</p>
+<p>A <code>Timer</code> is an object, so every thread that sees it reads the same clock, and restarting it from any thread is safe. For a clock of your own, make one in each thread.</p></div>
 
     <div id="__right__"></div>
 

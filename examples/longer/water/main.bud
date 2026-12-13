@@ -25,6 +25,7 @@ Controls:
 
 import "lib" as gpu
 import <sdl> as sdl
+import Timer from <timer>
 import "vec" as v
 import "hall" as h
 import "sound" as sound
@@ -61,7 +62,7 @@ def update_water(Int id):
 
 def worker(Int id):
     while(true):
-        const command = await thread.parent.receive()
+        const command = (await thread.parent.receive())!
         if(command == "quit"):
             break
         if(command == "speed"):
@@ -150,9 +151,7 @@ sdl.captureMouse(true)
 let running = true
 let frames = 0
 let fps_clock = Timer()
-fps_clock.start()
-let sim_clock = Timer()
-sim_clock.start()
+const sim_clock = Timer()
 let last_ms = 0
 let steps_done = 0
 let dt = 1.0 / 60.0

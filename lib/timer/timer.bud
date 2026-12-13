@@ -1,0 +1,18 @@
+// A stopwatch that threads can share: `import <timer> as T`
+//     const t = T.Timer()       // the clock starts here
+//     print(t.elapsed())        // milliseconds since the start
+//     t.start()                 // starts again from zero
+// A Timer is an object, so every thread that sees it uses the same clock, and restarting it is safe.
+declare def nowMs() -> Int = "Daisy::Timing::now_ms"
+
+export class Timer:
+    shared Int started = 0
+
+    def constructor():
+        started = nowMs()
+
+    def start():
+        started = nowMs()
+
+    def elapsed() -> Int:
+        return nowMs() - started

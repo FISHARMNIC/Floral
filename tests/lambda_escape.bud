@@ -30,7 +30,7 @@ def fromClass2() -> Function<Int, Int>:
     return c.caller()
 
 def apply(Function<Int, Int> f) -> Int:
-    sleep_ms(50)
+    sleepMs(50)
     return f(1)
 
 def start:

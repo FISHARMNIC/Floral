@@ -45,7 +45,7 @@ a.link(Node(5))
 print(a.nextValue())
 
 // while (let n = x): reads x before each pass, stops when it is empty; continue rereads it
-let List<Int> queue = [1, 2, 3, 4]
+shared List<Int> queue = [1, 2, 3, 4]
 def take() -> Int?:
     if(queue.length() == 0):
         return None

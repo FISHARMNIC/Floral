@@ -1,0 +1,17 @@
+// a function reads an unshared global as const, also through a local name
+class Bag:
+    let Int n = 0
+    def add:
+        n = n + 1
+
+let bag = Bag()
+
+def work:
+    let b = bag
+    b.add()
+
+work()
+
+/*
+@@@FAILS@@@
+*/

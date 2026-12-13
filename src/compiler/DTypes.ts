@@ -36,13 +36,19 @@ export namespace DTypes {
 
     // wrapped: true means this value requires ->get() to read
     // typeParam: a generic class's type parameter. typeArgs/retype: how to rebuild a generic type with other arguments
-    export type Type = TypeBase & { wrapType?: undefined | "shared" | "local", pureCppClass?: boolean, const?: boolean, unsafe?: boolean, autoCasts?: Type[], typeParam?: TypeParam, typeArgs?: Type[], retype?: (args: Type[]) => Type };
+    export type Type = TypeBase & { wrapType?: undefined | "shared" | "local", pureCppClass?: boolean, const?: boolean, unsafe?: boolean, sharedObject?: boolean,
+        // an unshared global seen from inside a function: reads as const
+        globalView?: boolean,
+        // on a variable: the object in it is reached through a field, or through this parameter of its function
+        root?: "field" | number, autoCasts?: Type[], typeParam?: TypeParam, typeArgs?: Type[], retype?: (args: Type[]) => Type };
 
     // needsNonClass: some generic declares `shared T x` without a value, which a class object cannot fill
     export type TypeParam = { name: string, pack: boolean, needsNonClass?: boolean };
 
     // locked: set on fields reached through a shared struct. `expr` reads the field from `__s` inside root's lock
-    export type TypedValue = { name: string, type: Type, isGlobal?: boolean, elements?: TypedValue[], locked?: { root: string, expr: string }, label?: string };
+    export type TypedValue = { name: string, type: Type, isGlobal?: boolean, elements?: TypedValue[], locked?: { root: string, expr: string }, label?: string, source?: unknown,
+        // on a parameter: C++ that makes its default value
+        defaultValue?: string, fresh?: boolean };
     export type MarkedFunctions = Record<string, Function>;
     export type MarkedTypes = Record<string, Type>;
 
@@ -62,6 +68,12 @@ export namespace DTypes {
         isValue?: boolean,
         // a lambda that captures an object of a local class
         local?: boolean,
+        // a lambda that captured an object that is neither const nor shared: it cannot reach another thread
+        holds?: string,
+        // indexes of the parameters whose function reaches another thread, checked at each call
+        escaping?: Set<number>,
+        // by parameter index: whether the object given there gets changed, asked once everything is walked
+        changed?: Map<number, ((seen: Set<unknown>) => boolean)[]>,
         // cannot be the target of `spawn`
         noSpawn?: boolean,
         // the argument is wrapped in a lambda so the builtin can re-evaluate it
@@ -105,7 +117,16 @@ export namespace DTypes {
         parent?: Class,
         hasChildren?: boolean,
         // its fields as the walker declared them, so a child class sees them too
-        fieldScope?: { variables: Record<string, Type>, cnames?: Map<string, string> }
+        fieldScope?: { variables: Record<string, Type>, cnames?: Map<string, string> },
+        // to tell which methods change the object (walker: changesObject): the methods declared here,
+        // those writing a field themselves, the methods each calls on this object or a field, and subclasses
+        own?: Set<string>,
+        plain?: Set<string>,
+        direct?: Set<string>,
+        calls?: Map<string, [Class, string, boolean][]>,
+        // by method: whether what it passes on to functions gets changed there
+        passes?: Map<string, ((seen: Set<unknown>) => boolean)[]>,
+        children?: Class[]
     };
 
     export type List = {
@@ -129,18 +150,6 @@ export namespace DTypes {
         "Float": { kind: "primitive", type: Primitive.Float },
         "Bool": { kind: "primitive", type: Primitive.Bool },
         "None": { kind: "primitive", type: Primitive.None },
-        // a stopwatch: `let Timer t`, `t.start()`, `t.elapsed()` gives the milliseconds since
-        "Timer": {
-            kind: "class",
-            type: {
-                name: "Daisy::Timer",
-                properties: {},
-                methods: {
-                    "start": { name: "start", noSpawn: true, mutates: true, params: [], returnType: { kind: "primitive", type: Primitive.None } },
-                    "elapsed": { name: "elapsed", noSpawn: true, params: [], returnType: { kind: "primitive", type: Primitive.Integer } },
-                }
-            }
-        },
         "Complex": {
             kind: "class",
             type: {
@@ -192,6 +201,17 @@ export namespace DTypes {
                         params: [],
                         returnType: resolveGeneric("Future", resolve("String"))
                     },
+                    "onFinish": {
+                        name: "onFinish",
+                        noSpawn: true,
+                        // (status, result, error), a thread without a result passes (status, error)
+                        params: [{ name: "fn", type: { kind: "function", type: { name: "Function", params: [
+                            { name: "status", type: resolve("Int") },
+                            ...(StringifyType(t) === "None" ? [] : [{ name: "result", type: isOptional(t) ? t : resolveGeneric("Optional", t) }]),
+                            { name: "error", type: resolveGeneric("Optional", resolve("String")) },
+                        ], returnType: resolve("None") } } }],
+                        returnType: resolve("None")
+                    },
                     "done": {
                         name: "done",
                         noSpawn: true,
@@ -222,7 +242,7 @@ export namespace DTypes {
                     name: RECEIVE_FUTURE,
                     properties: {},
                     methods: {
-                        "await": { name: "await", noSpawn: true, params: [], returnType: t }
+                        "await": { name: "await", noSpawn: true, params: [], returnType: resolveGeneric("Optional", t) }
                     }
                 }
             };
@@ -748,7 +768,7 @@ export namespace DTypes {
     export function minParams(func: Function): number {
         if (func.minParams !== undefined) return func.minParams;
         let n = func.params.length;
-        while (n > 0 && isOptional(func.params[n - 1].type)) n--;
+        while (n > 0 && (func.params[n - 1].defaultValue !== undefined || isOptional(func.params[n - 1].type))) n--;
         return n;
     }
 

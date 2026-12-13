@@ -69,6 +69,7 @@ template <typename F> void waitUntil(F condition)
             } checking;
             if (condition()) return;
         }
+        _Released released;
         std::unique_lock<std::mutex> lock(_writes.mtx);
         _writes.cv.wait(lock, [&] { return _writes.epoch != seen || killed->load(); });
         if (killed->load()) throw _CancelledException();
@@ -122,6 +123,7 @@ struct Signal
     std::enable_if_t<!std::is_same_v<U, void>, U> wait() const
     {
         Threads::checkAlive();
+        _Released released;
         Threads::_CancelWake wake(state->cv_mutex, state->cv);
         std::unique_lock<std::mutex> lock(state->cv_mutex);
         block(lock);
@@ -132,6 +134,7 @@ struct Signal
     std::enable_if_t<std::is_same_v<U, void>> wait() const
     {
         Threads::checkAlive();
+        _Released released;
         Threads::_CancelWake wake(state->cv_mutex, state->cv);
         std::unique_lock<std::mutex> lock(state->cv_mutex);
         block(lock);

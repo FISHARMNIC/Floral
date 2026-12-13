@@ -96,7 +96,7 @@ auto job_time = static_cast<Daisy::Integer>(Daisy::math::randomInt(static_cast<D
         if (!(++__daisyPasses & 1023))
             Daisy::Threads::checkAlive();
         task_log->with([&](auto &__self) { return Daisy::util::listpush(__self, (Daisy::String("job [") + Daisy::util::toString(job.get().name) + Daisy::String("] working...."))); });
-        Daisy::Timing::sleep_ms(static_cast<Daisy::Integer>(10));
+        Daisy::Timing::sleepMs(static_cast<Daisy::Integer>(10));
     }
 }
 task_log->with([&](auto &__self) { return Daisy::util::listpush(__self, (Daisy::String("\t[DONE] ") + Daisy::util::toString(job.get().name))); });
@@ -158,14 +158,14 @@ int main()
 * functions and lambdas: `lambda(Int n) -> String: ...`
 * types
   * primitives: `Integer, String, Bool, Float, Byte, Complex, None`
-  * templates: `Handler, Future, List, Timeout, Signal, Timer`, `genlist<Int>(n)`
+  * templates: `Handler, Future, List, Timeout, Signal`, `genlist<Int>(n)`
   * custom structs: `type` (with `==`)
   * classes: `class Dog extends Animal:`, `this`, `local class`, field `exposes(get: ..., set: ...)`
   * string interpolation: `"my name is ${name}"`
 * `unsafe` for opting out of the thread-safety checks
 * threading: `spawn, await (also await a, b, c, or a list of handlers), timeout, signal`
 * the `thread` object: `thread.parent.send/receive/..., await thread.children`, or just `send(), receive(), canReceive(), pending()`
-* `receive()` gives a future: `await` it, or `timeout(receive(), ms)`
+* `receive()` gives a future: `await` it, or `timeoutMs(receive(), ms)`
 * spawned handler methods `.send, .receive, .done, .pending, ...etc`
 * js-like methods: `.split, .join, .map, ...etc`
 * type conversions: `.toInteger(), .toString(), ...etc` (first class versions too)

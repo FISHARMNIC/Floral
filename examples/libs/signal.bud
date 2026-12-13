@@ -1,10 +1,10 @@
 shared Signal<Int> sig
 
 def receiver(Int n):
-    sleep_ms(n) // just to keep order always the same for the test cases
+    sleepMs(n) // just to keep order always the same for the test cases
     print("[${n}] Waiting....")
     let res = sig.wait()
-    sleep_ms(n)
+    sleepMs(n)
     print("[${n}] Got signal....")
 
 def signaller:
@@ -13,7 +13,7 @@ def signaller:
 
 spawn receiver(1)
 spawn receiver(2)
-sleep_ms(10)
+sleepMs(10)
 signaller()
 
 /*

@@ -1,6 +1,6 @@
 // threads that are never awaited must not crash the program at exit
 def leaf:
-    sleep_ms(1)
+    sleepMs(1)
 def w:
     repeat(let i = 0, 200):
         spawn leaf()

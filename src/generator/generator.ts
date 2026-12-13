@@ -80,6 +80,15 @@ function isSubclass(actual: DTypes.Type, expected: DTypes.Type): boolean {
     return false;
 }
 
+// A place declared `shared SomeClass` only takes objects made with `shared`. CompareTypes ignores the mark
+export function requireShared(expected: DTypes.Type, actual: DTypes.Type, what: string): void {
+    if (DTypes.isUserClass(expected) && expected.sharedObject && !actual.sharedObject) {
+        throw new DSError(`${what}: a shared '${StringifyType(expected)}' is expected, make the object with 'shared x = ...'`);
+    }
+    if (DTypes.isList(expected) && DTypes.isList(actual)) requireShared(expected.type.itemType, actual.type.itemType, what);
+    if (DTypes.isOptional(expected) && DTypes.isOptional(actual) && !DTypes.isAny(actual.typeArgs![0])) requireShared(expected.typeArgs![0], actual.typeArgs![0], what);
+}
+
 // An Integer going where a Float is declared becomes a Float, also inside a list literal
 export function Widen(value: DTypes.TypedValue, expected: DTypes.Type): DTypes.TypedValue {
     // `label`: a named argument keeps its name
@@ -122,6 +131,7 @@ export function CheckArgumentTypes(args: DTypes.TypedValue[], params: DTypes.Typ
         if (!CompareTypes(arg.type, param.type)) {
             throw new DSError(`Argument ${i + 1} of '${context}': expected ${StringifyType(param.type)}, got ${StringifyType(arg.type)}`);
         }
+        requireShared(param.type, arg.type, `Argument ${i + 1} of '${context}'`);
 
         if (param.type.wrapType === "shared" && arg.type.wrapType !== "shared") {
             const typeName = DTypes.isPrimitive(param.type) ? param.type.type.replace('Daisy::', '') : StringifyType(param.type);
@@ -149,7 +159,7 @@ export function Isolate(value: DTypes.TypedValue): DTypes.TypedValue {
     if (!isNested(t) || (DTypes.isOptional(t) && DTypes.isUserClass(t.typeArgs![0]))) return value;
     const plain = Plain(value);
     // an Optional is read with x!, not through a local handle's .get()
-    return TypeString({ ...plain.type, const: false, wrapType: DTypes.isOptional(plain.type) ? undefined : "local" }, `Daisy::deepCopy(${plain.name})`);
+    return TypeString({ ...plain.type, const: false, globalView: false, wrapType: DTypes.isOptional(plain.type) ? undefined : "local" }, `Daisy::deepCopy(${plain.name})`);
 }
 
 export function DetachArgs(args: DTypes.TypedValue[], params: DTypes.TypedValue[]): DTypes.TypedValue[] {
@@ -241,8 +251,9 @@ export namespace Generator {
             const base = parent ? `public ${parent}` : `public std::enable_shared_from_this<${self}>`;
             const params = ctor?.params ?? [];
             const construct = ctor ? `__obj->constructor(${["Daisy::Threads::activeSlaveChannel", ...params.map(p => p.name)].join(", ")});\n` : "";
+            const lock = parent ? "" : "Daisy::_ObjectLock _daisyLock;\n";
             return `\nexport ${templateHeader(typeParams)}struct ${name} : ${base} {
-static constexpr const char *_daisyName = "${sourceName(name)}"; // printed for an object without toString
+${lock}static constexpr const char *_daisyName = "${sourceName(name)}"; // printed for an object without toString
 ${members}
 static std::shared_ptr<${name}> _Daisy_new(${params.map(p => DTypes.toCppTypedValue(p)).join(", ")}) {
 Daisy::Threads::checkAlive();
@@ -600,7 +611,7 @@ ${construct}return __obj;
         // virtual: the class has a parent or children, so an override is found through a parent's handle
         export function method(func: DTypes.Function, virtual = false): string {
             const params = ["Daisy::Threads::SlaveChannel __DAISY_channel", ...func.params.map(p => DTypes.toCppTypedValue(p))];
-            return `${virtual ? "virtual " : ""}${DTypes.toCpp(func.returnType)} ${func.name}(${params.join(", ")}) {\nDaisy::Threads::activeSlaveChannel = __DAISY_channel;\nDaisy::Threads::checkAlive();\n`;
+            return `${virtual ? "virtual " : ""}${DTypes.toCpp(func.returnType)} ${func.name}(${params.join(", ")}) {\nDaisy::Threads::activeSlaveChannel = __DAISY_channel;\nDaisy::Threads::checkAlive();\nDaisy::_ObjectGuard __object(this->_daisyLock);\n`;
         }
 
         export function end(): string {
@@ -634,7 +645,7 @@ ${construct}return __obj;
             if (func.receiver) {
                 // The thread holds the object while it runs. It moves it out of the lambda because the
                 // future keeps the lambda, and the object may own that future (a reference cycle)
-                const run = `[__held = ${func.receiver}](auto __ch, auto... __a) mutable { auto __obj = std::move(__held); return __obj->${func.name}(__ch, std::move(__a)...); }`;
+                const run = `[__held = ${func.receiver}](auto __ch, auto... __a) mutable { auto __obj = std::move(__held); Daisy::_spawnedMethod = &__obj->_daisyLock; return __obj->${func.name}(__ch, std::move(__a)...); }`;
                 return TypeString(handlerType, `Daisy::Threads::spawn(${[run, argsStr].filter(Boolean).join(", ")})`);
             }
 

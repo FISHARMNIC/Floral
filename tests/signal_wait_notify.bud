@@ -8,7 +8,7 @@ def waiter -> Int:
 let h = spawn waiter()
 while(!h.done()):
     sig.notify(42)
-    sleep_ms(5)
+    sleepMs(5)
 let r = await h
 print(r)
 

@@ -1,0 +1,19 @@
+// the pool runs its jobs on other threads, so a job cannot hold an unshared object
+import <pool> as Pool
+
+class Bag:
+    let items = [1]
+    def add:
+        items.push(2)
+
+def work:
+    let pool = Pool.Pool<None>(2)
+    let b = Bag()
+    pool.append(lambda(): b.add())
+    pool.destroy()
+
+work()
+
+/*
+@@@FAILS@@@
+*/

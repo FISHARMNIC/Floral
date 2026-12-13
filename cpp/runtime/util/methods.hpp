@@ -27,20 +27,6 @@
 
 namespace Daisy {
 
-// Timer in Bud: a stopwatch. A plain value, so copies time on their own
-struct Timer {
-    std::optional<std::chrono::steady_clock::time_point> started;
-
-    void start() { started = std::chrono::steady_clock::now(); }
-
-    // milliseconds since start()
-    Integer elapsed() const
-    {
-        if (!started) throw std::runtime_error("elapsed() called on a Timer before start()");
-        return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - *started).count();
-    }
-};
-
 template <typename T>
 struct IsString : std::integral_constant<bool, std::is_same_v<std::string, std::decay_t<T>>> {};
 

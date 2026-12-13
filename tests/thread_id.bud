@@ -17,7 +17,7 @@ def worker -> Int:
     return thread.id
 end
 
-let p = Probe()
+shared p = Probe()
 let a = await spawn worker()
 let b = await spawn worker()
 let f = myId

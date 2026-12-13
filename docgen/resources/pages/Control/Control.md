@@ -88,7 +88,7 @@ catch(e):
     print("could not convert:", e)
 ```
 
-Thread cancellation (from `timeout`) is never caught, so it always unwinds the thread.
+Thread cancellation (from `timeoutMs`) is never caught, so it always unwinds the thread.
 
 ## Operators
 

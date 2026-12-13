@@ -204,7 +204,7 @@ def worker:
 end
 
 spawn worker()
-sleep_ms(10) // if notify triggers before wait, thread will never see it
+sleepMs(10) // if notify triggers before wait, thread will never see it
 sig.notify(42)</code></pre>
 <p><code>.wait()</code> blocks the calling thread until <code>.notify()</code> is called and returns the value passed to <code>notify</code>. All threads currently waiting on the signal are unblocked at once.</p>
 <p><code>.notify(value)</code> sets the signal's value and wakes every waiting thread. If no value is given it uses the zero value of <code>T</code>.</p></div>

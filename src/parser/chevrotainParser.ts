@@ -2,7 +2,7 @@ import { CstParser } from 'chevrotain';
 import {
   Let, Function, Def, Return, If, Else, Elif, True, False, String, Integer, Boolean, Float,
   Spawn, Await, Lam, LParen, RParen, LBrace, RBrace, LBracket, RBracket, Dot,
-  Comma, Colon, Semicolon, Arrow, Equals, EqualEqual, NotEqual, Less, Greater, LessEqual, GreaterEqual, Plus, Minus, Power, Star, Slash, Percent, Bang, Question, PlusEquals, Const, AndAnd, OrOr, Lambda, Int,
+  Comma, Colon, Semicolon, Arrow, Equals, EqualEqual, NotEqual, Less, Greater, LessEqual, GreaterEqual, Plus, Minus, Power, Star, Slash, Percent, QuestionDot, Bang, Question, PlusEquals, Const, AndAnd, OrOr, Lambda, Int,
   StringLiteral, IntegerLiteral, FloatLiteral, Identifier, While, Repeat, Break, Continue, Try, Catch, Shared, Restricted, Unsafe, Type, Struct, None, End, Import, Export, As, Class, Declare, Exposes, Ellipsis, allTokens
 } from './lexer';
 import { cppName } from './cppNames';
@@ -42,15 +42,22 @@ export class DaisyLangParser extends CstParser {
     this.OPTION(() => this.CONSUME(Semicolon));
   });
 
+  // `import "file" as m`, `import <lib> as m`, or `import A, B from <lib>` to use names without `m.`
   importStatement = this.RULE('importStatement', () => {
     this.CONSUME(Import);
+    this.OPTION(() => {
+      this.AT_LEAST_ONE_SEP({ SEP: Comma, DEF: () => this.CONSUME(Identifier, { LABEL: 'names' }) });
+      this.CONSUME2(Identifier, { LABEL: 'from' }); // the word `from`, checked when printed
+    });
     // "file" next to this one, or <name> from the libs folders in the .bconfig (see DaisyParser.resolveLib)
     this.OR([
       { ALT: () => this.CONSUME(StringLiteral) },
       { ALT: () => { this.CONSUME(Less); this.CONSUME1(Identifier, { LABEL: 'lib' }); this.CONSUME(Greater); } },
     ]);
-    this.CONSUME(As);
-    this.CONSUME(Identifier);
+    this.OPTION2(() => {
+      this.CONSUME(As);
+      this.CONSUME3(Identifier, { LABEL: 'alias' });
+    });
   });
 
   exportDeclaration = this.RULE('exportDeclaration', () => {
@@ -185,6 +192,10 @@ export class DaisyLangParser extends CstParser {
       { GATE: () => this.startsTypedName(), ALT: () => {
         this.SUBRULE(this.type);
         this.CONSUME(Identifier);
+        this.OPTION(() => {
+          this.CONSUME(Equals);
+          this.SUBRULE(this.expression);
+        });
       }},
       { ALT: () => this.CONSUME2(Identifier) },
     ]);
@@ -525,6 +536,14 @@ export class DaisyLangParser extends CstParser {
 
   suffix = this.RULE('suffix', () => {
     this.OR([
+      // `f?.(args)` and `obj?.method(args)`: the call happens only when there is something to call it on
+      { ALT: () => {
+        this.CONSUME(QuestionDot);
+        this.OPTION3(() => this.CONSUME3(Identifier));
+        this.CONSUME3(LParen);
+        this.OPTION4(() => this.SUBRULE3(this.argList));
+        this.CONSUME3(RParen);
+      }},
       { ALT: () => {
         this.CONSUME(Dot);
         // Field/method name can be identifier or keyword

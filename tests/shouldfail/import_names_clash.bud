@@ -1,0 +1,5 @@
+// @@@FAILS@@@
+import twice from "../import_names_helper"
+def twice(Int v) -> Int:
+    return v
+print(twice(1))

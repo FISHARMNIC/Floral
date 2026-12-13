@@ -15,6 +15,49 @@ This branch is a code audit of Floral (the language that compiles to C++20). It 
 
 ## Unreleased
 
+### `onFinish` reports how the thread ended (2026-12-12)
+
+- `handle.onFinish(fn)` now runs however the thread ends and passes `(Int status, T? result, String? error)`, or `(status, error)` for a thread with no result: 0 returned, 1 error, 2 cancelled by a timeout. Files: `Spawn.hpp`, `Channel.hpp`, `DTypes.ts`. Test: `on_finish.bud`.
+
+### Thread safety holes, `?.`, default parameters, `onFinish`, renames (2026-12-12)
+
+- **Breaking, renamed:** `sleep_ms` is `sleepMs`, `timeout` is `timeoutMs`.
+- **Breaking:** `await` of a receive future gives `String?`. None means there is no parent, or the thread has finished with nothing left (was `"__DT_NO_SPAWN"` and a runtime error).
+- **Breaking:** a spawned or shared-stored lambda may capture only `const`/`shared` objects. Returning a `const` object needs `-> const T`, a `shared` one `-> shared T`, and `let x = constObject` stays `const`. Inside a function or lambda an unshared global object, list or struct reads as `const`. An untyped parameter is `const` unless the argument is `shared`. Passing a `const` object to a parameter the function changes is an error.
+- **Not closed, so the "method changes unshared field" warning stays:** a `const` object (not a global) can still be stored in a list, struct or field and changed through it; a function value or lambda called with a `const` object, and an override that changes its parameter, are not checked; a lambda passed through a plain `Function` parameter into a generic place keeps its capture mark only where the walker follows the parameter.
+- New: `f?.(args)`, `obj?.method(args)`; default values for typed `def` parameters; `handler.onFinish(fn)`; `spawn SomeClass().method()`; `shared b = shareCopy(x)`; `done()` on a handler with no thread is a runtime error.
+- Fixed: a nested `def` failed in the C++ compiler, it is now a clear error.
+
+### Shared objects, and thread safety rules as errors (2026-12-12)
+
+- **`shared x = SomeClass()`** (and `shared T? x`) is allowed. Every method call on such an object holds the object's recursive lock; unshared objects only check a flag (`_ObjectGuard`, `Channel.hpp`). The lock is released in `sleep_ms`, `await`, `receive`, `Signal.wait`, `waitUntil`, `timeout`, `next`. A spawned method takes no lock and may only change shared fields. `shared Cls` parameters and `List<shared Cls>` only take shared objects. A `shared` object variable cannot be reassigned. `lib/pool.bud` is unchanged.
+- **Breaking, now errors:** a function or lambda changing an unshared global (also through a changing method); passing an object that is not `const` or `shared` to another thread, also inside a list or struct, or as the receiver of `spawn`; a plain list or struct parameter (both "is a copy" and "never changed"); putting a shared list into a list. Updated `lib`-free call sites in `examples/widget.bud`, `examples/longer/mandlebrot` and tests.
+- Not caught: a spawned stored lambda's captured objects, an object returned from a thread, an untyped (template) parameter that is copied, a method changing a global object through a local alias.
+
+### `shareCopy(x)` and a warning for returning a plain field as shared (2026-12-12)
+
+- **Warning** when a `-> shared` method returns a field that is not `shared`: the caller silently got a new shared copy (`visitReturnStatement`). A `shared` field is returned as before, without a warning.
+- **`shareCopy(x)`** makes that copy explicitly: a new shared value with a deep copy of a number, String, Bool, list, struct or optional. Class objects are rejected. Files: `Scope.ts`, `callFunction` in `walker.ts`, `language.js`, Variables docs.
+
+### `const` objects cannot be changed, `copy()` of an optional object (2026-12-12)
+
+- **Breaking:** calling a method that changes the object on a `const` object is an error. No keyword: a method changes it if it writes a field (`shared` ones too), calls a changing method on itself or on a field, or a subclass override does (`changesObject` in `walker.ts`, checked at the end so declaration order does not matter). So `const t = Timer()` cannot `start()`. Changed to `let`: `examples/widget.bud`, `longer/particles`, `longer/water`, `tests/timer_lib.bud`. A `let` global used in a function may now get the unshared-global warning.
+- **`copy(x)` on a `T?` holding a class object** is an error, as for `copy(object)`: it gave the same object.
+
+### The whole test suite asks first (2026-12-11)
+
+- `node dist/test.js` with no filter asks for "yes" at the terminal and exits otherwise. The answer is read from `/dev/tty`, not stdin, so a pipe cannot answer, and with no terminal it stops (`src/test.ts`). `node dist/test.js <text>` is unchanged.
+
+### `<timer>` library (2026-12-11)
+
+- **`import <timer> as T`**: `T.Timer()` is an object with a shared `started` field, so one `const` timer is read and restarted by any thread without a race (`lib/timer/timer.bud`, the clock is `Daisy::Timing::now_ms` in the runtime, no C++ file in the library). It starts when it is made; `start()` restarts it, `elapsed()` gives milliseconds. Test: `timer_lib.bud`. `examples/watchdog.bud` uses it.
+- **The builtin `Timer` is removed** (breaking): `let Timer t`, `Timer()` without an import, `Daisy::Timer`, its docs and editor entries. Use `import Timer from <timer>` (or `import <timer> as T`). `Timer()` now starts the clock when made, so the `start()` call after it is not needed, and there is no "elapsed before start" error. A Timer is shared by reference, not copied per thread. Updated: `tests/timer_lib*.bud` (replace `timer.bud` and `shouldfail/const_timer_start.bud`), `examples/watchdog.bud`, `examples/longer/{mandlebrot,particles,water}`, `Timer.md`.
+
+### Import names directly (2026-12-11)
+
+- **`import Pair, Counter, twice, limit from "file"`** (or `from <lib>`) brings names in without the `m.` prefix: types, classes, functions and variables. The module still gets a hidden alias (`fromAlias`), so `import "file" as m` for the same file keeps working. `from` is an ordinary identifier, not a keyword. Files: `chevrotainParser.ts` (`importStatement`), `index.ts` (`loadImports`), `cstPrinter.ts` (types are registered under the bare name), `walker.ts` (`visitImportStatement` marks functions and variables). A missing export, a name already in use, or `from` together with `as` is an error. Tests: `import_names.bud`, `shouldfail/import_names_*.bud`.
+- Editor: not done. Completion and hover do not know the bare names yet (`parseSymbols` has no way to load the other file).
+
 ### Runtime batch: cancel cascade, finished receive, index bounds (2026-12-11)
 
 - **`timeout()` cancels the thread's children too** (`_Channel::kids`, `addChild`, `Channel.hpp`/`Spawn.hpp`): a child waiting on its parent used to hang the exit. A thread spawned by an already cancelled one is cancelled at once. Test: `timeout_cascade.bud` (hung before).

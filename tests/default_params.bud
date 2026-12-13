@@ -1,0 +1,31 @@
+// a default is made again on every call that leaves the argument out
+const base = 10
+
+def add(Int x, Int y = base + 1) -> Int:
+    return x + y
+
+def fill(Int x, const List<Int> into = []) -> Int:
+    let mine = copy(into)
+    mine.push(x)
+    return mine.length()
+
+class Counter:
+    def bump(Int by = 2, Int times = 3) -> Int:
+        return by * times
+
+def run:
+    print(add(1), add(1, 2), add(y: 5, x: 1))
+    print(fill(1), fill(2))
+    print(Counter().bump(), Counter().bump(times: 5))
+    print(await spawn add(2))
+
+run()
+
+/*
+@@@EXPECTS@@@
+12 3 6
+1 1
+6 10
+13
+@@@END@@@
+*/

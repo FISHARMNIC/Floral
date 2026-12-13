@@ -60,7 +60,7 @@ def step(unsafe List<Float> from_u, unsafe List<Float> from_v, unsafe List<Float
 // lives as long as the program: one step for every message, then reports back
 def worker(Int first):
     while(true):
-        const command = await thread.parent.receive()
+        const command = (await thread.parent.receive())!
         if(command == "quit"):
             break
         if(command == "forward"):
@@ -146,7 +146,7 @@ while(running):
         paint(sdl.mouseX().toInteger() / scale, sdl.mouseY().toInteger() / scale, 5)
     frame(workers)
     // a frame takes about a millisecond, too fast to watch
-    sleep_ms(10)
+    sleepMs(10)
 
 repeat(let i = 0, num_workers):
     workers[i].send("quit")

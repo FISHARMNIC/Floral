@@ -36,7 +36,7 @@ class LinkedNode<T>:
 
     
 class Linked<T>:
-    let LinkedNode<T>? head
+    const LinkedNode<T>? head
 
     def constructor(LinkedNode<T>? headNode):
         head = headNode
@@ -51,7 +51,7 @@ class Linked<T>:
             return s + "]"
         return "[]"
         
-let fourth = LinkedNode<Int>(4)
+let fourth = LinkedNode<Int>(3)
 let second = LinkedNode<Int>(2, fourth)
 let first  = LinkedNode<Int>(1, second)
 
@@ -63,6 +63,6 @@ second.insertNext(3)
 
 print(list)
 
-fourth.setValue(3)
+fourth.setValue(4)
 
 print(list)

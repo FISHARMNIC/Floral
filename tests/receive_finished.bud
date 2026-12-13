@@ -1,22 +1,19 @@
-// receive() on a thread that finished with nothing left fails instead of waiting forever
+// receive() on a thread that finished with nothing left gives None instead of waiting forever
 def worker:
     thread.parent.send("only")
 
 let child = spawn worker()
 print(await child.receive())
 await child
-try:
-    print(await child.receive())
-catch (e):
-    print("nothing more")
+print(await child.receive())
 
-let r = timeout(child.receive(), 50)
-print("timed out", r.fail)
+let r = timeoutMs(child.receive(), 50)
+print("timed out", r.fail, r.res)
 
 /*
 @@@EXPECTS@@@
 only
-nothing more
-timed out true
+None
+timed out false None
 @@@END@@@
 */

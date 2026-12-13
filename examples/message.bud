@@ -11,7 +11,7 @@ let talker = spawn knock()
 
 // do other work while the thread is running
 print("waiting for knock...")
-sleep_ms(20)
+sleepMs(20)
 
 let msg = await talker.receive()    // wait for the knock
 print("main got: ${msg}")

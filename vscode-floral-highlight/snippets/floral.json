@@ -79,9 +79,9 @@
     "description": "Spawn a thread and await it"
   },
   "Timeout": {
-    "prefix": "timeout",
+    "prefix": "timeoutMs",
     "body": [
-      "let ${1:res} = timeout(${2:spawn work()}, ${3:1000})",
+      "let ${1:res} = timeoutMs(${2:spawn work()}, ${3:1000})",
       "if(!${1:res}.fail):",
       "\t$0"
     ],

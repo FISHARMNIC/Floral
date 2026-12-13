@@ -53,6 +53,7 @@ export interface DeclareStatement extends Base {
 export interface Param {
   name: string;
   type?: DTypes.Type;
+  default?: Expression; // evaluated on every call that leaves the argument out
 }
 
 export interface Declaration extends Base {
@@ -148,6 +149,7 @@ export interface ImportStatement extends Base {
   type: 'ImportStatement';
   path: string;
   namespace: string;
+  names?: string[]; // `import A, B from ...`: used without the namespace
   module?: Module; // missing for a circular import
 }
 
@@ -176,6 +178,7 @@ export type Expression =
   | NoneExpr
   | FunctionCall
   | MethodCall
+  | OptionalCall
   | ExprCall
   | FieldAccess
   | IndexAccess
@@ -206,6 +209,8 @@ export interface GroupExpr extends Base { type: 'GroupExpr'; expression: Express
 
 // instance: set when constructing a generic class, `Name<...>(...)`
 export interface FunctionCall extends Base { type: 'FunctionCall'; name: string; args: Expression[]; instance?: DTypes.Type; self?: boolean }
+// `object?.method(args)`, or `object?.(args)` when there is no method
+export interface OptionalCall extends Base { type: 'OptionalCall'; object: Expression; method?: string; args: Expression[] }
 export interface MethodCall extends Base { type: 'MethodCall'; object: Expression; method: string; args: Expression[] }
 export interface ExprCall extends Base { type: 'ExprCall'; callee: Expression; args: Expression[] }
 export interface FieldAccess extends Base { type: 'FieldAccess'; object: Expression; field: string }

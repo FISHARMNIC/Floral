@@ -29,7 +29,7 @@ print(pending())
 @@@EXPECTS@@@
 ready
 go true 1 more
-__DT_NO_SPAWN false 0 __DT_NO_SPAWN
+None false 0 None
 user send x
 user send y
 3

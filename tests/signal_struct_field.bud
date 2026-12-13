@@ -9,7 +9,7 @@ def waiter -> Int:
 let h = spawn waiter()
 while(!h.done()):
     g.sig.notify(7)
-    sleep_ms(5)
+    sleepMs(5)
 print(await h)
 
 /*

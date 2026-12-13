@@ -50,7 +50,7 @@ class Pair:
 def bump(Counter c):
     c.add(100)
 
-let c = Counter("c", 10)
+shared c = Counter("c", 10)
 c.add(1)
 c.addTwice(2)
 print(c.describe())
@@ -67,8 +67,9 @@ let h = spawn c.talk()
 print(await h.receive())
 print(await h)
 
-// a spawned method keeps a temporary object alive
-let t = spawn Counter("temp", 7).get()
+// spawning a method of an object nothing else uses
+shared temp = Counter("temp", 7)
+let t = spawn temp.get()
 print(await t)
 
 let p = Pair()

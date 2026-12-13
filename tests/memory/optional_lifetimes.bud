@@ -28,16 +28,14 @@ repeat(let i = 0, 100):
     cells[0]!.n += 1
 print("3 growing list:", cells[0]!.n, cells[99]!.n, cells.length())
 
-// 4. emptying an optional while a narrowed block reads it: the read throws instead of crashing
+// 4. emptying an optional inside a narrowed block: a later read throws instead of crashing
 let Int? g = 5
-def clear():
-    g = None
 let trace = ""
 if (g?):
     trace += "before ${g} "
-    clear()
+    g = None
     try:
-        trace += "after ${g}"
+        trace += "after ${g!}"
     catch(e):
         trace += "caught: ${e}"
 print("4 emptied in block:", trace)
@@ -93,13 +91,13 @@ def spin(Counter? c, Int times) -> Int:
         c!.add(1)
     return c!.read()
 
-let Counter? solo = Counter()
+shared Counter? solo = Counter()
 let h = spawn spin(solo, 500)
 solo = None
 print("7 object kept by thread:", await h, solo?)
 
 // 8. many threads add to one object reached through copies of one optional
-let Counter? hub = Counter()
+shared Counter? hub = Counter()
 let List<Handler<Int>> adders = []
 repeat(let i = 0, 6):
     adders.push(spawn spin(hub, 100))

@@ -23,7 +23,11 @@ inline std::mutex _detached_mutex;
 inline thread_local std::deque<std::function<void()>> _spawned_here;
 
 // shared_future so a handle can be awaited more than once (and done() after await)
-template <typename T> inline T await(const std::shared_future<T> &f) { return f.get(); }
+template <typename T> inline T await(const std::shared_future<T> &f)
+{
+    _Released released;
+    return f.get();
+}
 
 template <typename T> inline bool done(const std::shared_future<T> &f)
 {
@@ -42,6 +46,10 @@ decltype(auto) prepare_arg(T&& arg) {
     }
 }
 
+
+// T? of a thread's result, a result that is already optional stays as it is
+template <typename T> struct _Maybe { using type = Daisy::Optional<T>; };
+template <typename T> struct _Maybe<Daisy::Optional<T>> { using type = Daisy::Optional<T>; };
 
 // Copies refer to the same thread (shared lists and `await list` copy handlers)
 template <typename T> struct Handler {
@@ -89,16 +97,56 @@ template <typename T> struct Handler {
         }
     }
 
-    inline bool done() const { return Daisy::Threads::done(this->handle); }
+    using Result = typename _Maybe<T>::type; // T?, never T??
+    using Callback = std::conditional_t<std::is_void_v<T>, std::function<void(Daisy::Integer, Daisy::Optional<Daisy::String>)>,
+                                        std::function<void(Daisy::Integer, Result, Daisy::Optional<Daisy::String>)>>;
+
+    // runs on the thread when it ends, or here and now if it already has. Captures are copied as for spawn.
+    // status: 0 returned (result), 1 error, 2 cancelled by a timeout (error)
+    void onFinish(const Callback &fn) const
+    {
+        if (!handle.valid()) throw std::runtime_error("onFinish() on a handler with no thread");
+        _Channel::Then then = [own = prepare_arg(fn)](Daisy::Integer status, const void *result, const Daisy::String *error) {
+            Daisy::Optional<Daisy::String> message = error ? Daisy::Optional<Daisy::String>(*error) : Daisy::Optional<Daisy::String>();
+            if constexpr (std::is_void_v<T>) own(status, message);
+            else own(status, result ? Result(prepare_arg(*static_cast<const T *>(result))) : Result(), message);
+        };
+        {
+            std::lock_guard<std::mutex> lock(channel.channel->mtx_then);
+            if (!channel.channel->returned) {
+                channel.channel->then.push_back(std::move(then));
+                return;
+            }
+        }
+        Daisy::Integer status = 0;
+        const void *result = nullptr;
+        Daisy::String error;
+        try {
+            if constexpr (std::is_void_v<T>) handle.get();
+            else result = &handle.get();
+        }
+        catch (const _CancelledException &) { status = 2; }
+        catch (const std::exception &e) { status = 1; error = e.what(); }
+        if (channel.channel->killchild->load()) status = 2, result = nullptr;
+        if (status == 2) error = "cancelled by timeout";
+        then(status, result, status ? &error : nullptr);
+    }
+
+    inline bool done() const
+    {
+        if (!handle.valid()) throw std::runtime_error("done() on a handler with no thread");
+        return Daisy::Threads::done(this->handle);
+    }
 
     // print(handle) shows the state, it does not wait
-    Daisy::String _daisyToString() const { return done() ? "Handler(done)" : "Handler(running)"; }
+    Daisy::String _daisyToString() const { return Daisy::Threads::done(this->handle) ? "Handler(done)" : "Handler(running)"; }
 };
 
 // `await thread.children`: awaits, in spawn order, every thread this thread spawned that has not been awaited.
 // Results are discarded. A child's error is rethrown here; the threads after it stay listed for the next call
 inline void awaitChildren()
 {
+    _Released released;
     while (!_spawned_here.empty()) {
         throwIfCancelled();
         auto next = std::move(_spawned_here.front());
@@ -136,6 +184,7 @@ template <typename T> Handler<T> nextFinished(Daisy::List<Handler<T>> &handlers)
     {
         _CancelWake wake(_finished_mtx, _finished_cv);
         auto &killed = activeSlaveChannel.channel->killchild;
+        _Released released;
         std::unique_lock<std::mutex> lock(_finished_mtx);
         _finished_cv.wait(lock, [&] {
             for (found = 0; found < handlers.size(); ++found) {
@@ -193,11 +242,30 @@ auto spawn(FuncT &&function, ArgsT &&...args)
                 _finished_cv.notify_all();
             }
         } running{parent, channel.channel};
+        auto self = channel.channel;
+        // a failed thread still runs its callbacks, also when the failure is its own cancellation
+        auto failed = [&self](Daisy::Integer status, const Daisy::String &error) {
+            _cooperative = true; // the callbacks must not be unwound by the cancellation they report
+            self->runThen(status, nullptr, &error);
+        };
+        auto finished = [&](const void *result) {
+            if (self->killchild->load()) failed(2, "cancelled by timeout");
+            else self->runThen(0, result);
+        };
+        auto run_fn = [&] {
+            try {
+                return std::invoke(std::move(fn), std::move(channel), std::move(a)...);
+            }
+            catch (const _CancelledException &) { failed(2, "cancelled by timeout"); throw; }
+            catch (const std::exception &e) { failed(1, e.what()); throw; }
+        };
         if constexpr (std::is_void_v<ReturnType>) {
-            std::invoke(std::move(fn), std::move(channel), std::move(a)...);
+            run_fn();
+            finished(nullptr);
         }
         else {
-            auto result = std::invoke(std::move(fn), std::move(channel), std::move(a)...);
+            auto result = run_fn();
+            finished(&result);
             // the result may still be reachable from this thread's side, such as a global or a field
             if constexpr (std::is_copy_constructible_v<ReturnType>) return prepare_arg(result);
             else return result;

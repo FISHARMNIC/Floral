@@ -48,6 +48,26 @@ def withBonus(const List<Int> scores) -> List<Int>:
 
 Builtin methods such as `forEach` hand their callback the list's own items.
 
+## Default values
+
+A typed parameter of a `def` can have a default. It is evaluated again on every call that leaves the argument out, with names meaning what they mean where the function is defined. `shared` and `unsafe` parameters cannot have one.
+
+```
+def add(Int x, Int y = 1) -> Int:
+    return x + y
+
+add(2)          // 3
+add(2, 5)       // 7
+```
+
+## Returning objects
+
+A `const` object stays `const` and a `shared` one stays `shared` when returned, so the return type says so: `-> const Bag`, `-> shared Bag`.
+
+## Nesting
+
+`def` cannot be nested inside a function or block: move it to the top level or use a lambda.
+
 ## Untyped parameters
 
 A function with a parameter that has no type is compiled once for each combination of argument types, and its body is checked for each of them. Typed and untyped parameters can be mixed:
@@ -62,7 +82,7 @@ add(1, "b")    // error: Operator '+' cannot be used with 'Integer' and 'String'
 ```
 
 - Without `->` the return type is inferred, and all returns must agree. A recursive call needs `->`, or an earlier non-recursive `return`.
-- A shared argument stays shared inside the function. Const and unsafe arguments are copied, as for a plain typed parameter.
+- A shared argument stays shared inside the function. Any other list, struct or object is `const` there: it is not copied, and changing it is an error (use `copy()` for a private list or struct).
 - Such a function must be declared at the top level. It can be exported, called and spawned, but not used as a value: wrap it in a lambda with typed parameters.
 - Class methods do not support untyped parameters yet.
 - A body that is never called is not checked.

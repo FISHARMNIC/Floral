@@ -21,9 +21,10 @@ let c = spawn child()
 print(await c.receive())
 c.send("go")
 c.send("extra")
-print(await c.receive() == "")
+print((await c.receive())! == "")
 await c
-let t = spawn Talker().talk()
+shared talker = Talker()
+let t = spawn talker.talk()
 print(await t.receive())
 print(local())
 // called normally there is no parent: these do nothing
@@ -36,6 +37,6 @@ go true 1
 true
 from a method
 4
-__DT_NO_SPAWN false 0
+None false 0
 @@@END@@@
 */

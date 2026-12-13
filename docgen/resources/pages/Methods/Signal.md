@@ -12,7 +12,7 @@ def worker:
 end
 
 spawn worker()
-sleep_ms(10) // if notify triggers before wait, thread will never see it
+sleepMs(10) // if notify triggers before wait, thread will never see it
 sig.notify(42)
 ```
 

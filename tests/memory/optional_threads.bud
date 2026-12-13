@@ -33,10 +33,11 @@ def describe(Int? n) -> String:
 print("3 empty across thread:", await spawn describe(None), await spawn describe(5), await spawn describe())
 
 // 4. many threads each fill their own copy of one job, the job itself is untouched
-def work(Job job, Int id) -> Int:
+def work(const Job job, Int id) -> Int:
+    let own = copy(job)
     repeat(let i = 0, 500):
-        job.data!.push(id)
-    return job.data!.length()
+        own.data!.push(id)
+    return own.data!.length()
 
 let job = Job {name: "job", data: [1, 2, 3]}
 let List<Handler<Int>> handles = []
@@ -83,7 +84,6 @@ captured!.push(2)
 print("7 lambda:", await spawn f(), captured!)
 
 /*
-@@@WARNS@@@ parameter 'job' is a copy, so the caller will not see its changes
 @@@EXPECTS@@@
 1 spawned lengths: 1001 2001 mine: [0]
 2 same value twice: 2 1 caller: [0]

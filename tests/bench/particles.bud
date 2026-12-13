@@ -60,7 +60,7 @@ def step(unsafe List<Float> x, unsafe List<Float> y, unsafe List<Float> u, unsaf
 // lives until told to quit: one step of its slice per message
 def worker(Int id, Int first, Int last):
     while(true):
-        const command = await thread.parent.receive()
+        const command = (await thread.parent.receive())!
         if(command == "quit"):
             break
         const mine = step(px, py, vx, vy, first, last, bounces)

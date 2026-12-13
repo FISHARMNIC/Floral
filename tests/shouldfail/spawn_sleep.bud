@@ -1,4 +1,4 @@
-let h = spawn sleep_ms(10)
+let h = spawn sleepMs(10)
 await h
 
 /*

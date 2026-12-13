@@ -1,0 +1,11 @@
+def outer:
+    let x = 1
+    def inner:
+        x = x + 1
+    inner()
+
+outer()
+
+/*
+@@@FAILS@@@
+*/

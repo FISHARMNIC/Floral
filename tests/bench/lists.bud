@@ -1,9 +1,10 @@
 // One thread: list builtins on a large list, and struct copies through calls and copy()
 type Point = {Int x, Int y, List<Int> tags}
 
-def shift(Point p) -> Int:
-    p.x = p.x + 1
-    return p.x + p.tags.length()
+def shift(const Point p) -> Int:
+    let q = copy(p)
+    q.x = q.x + 1
+    return q.x + q.tags.length()
 end
 
 let nums = genlist<Int>(1000000)

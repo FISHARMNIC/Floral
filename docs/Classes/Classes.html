@@ -215,8 +215,19 @@ c.add(2)</code></pre>
 <h2 id="visibility">Visibility</h2>
 <p>Methods are called from outside with <code>object.method()</code>. Methods whose names start with <code>__</code> are private: only the class's own code calls them, also on other objects of the class (<code>child.__redraw()</code>), and so do its parent and child classes. Fields are private too: add a method to read or change them.</p>
 <h2 id="references">References</h2>
-<p>Objects are references. Assigning an object, passing it to a function, or passing it to a spawned function never copies it. Make a field <code>shared</code> if more than one thread writes it. A method that changes a plain field (by assigning it, its items, or calling <code>push</code> and similar) gives a warning, except in the constructor. Objects themselves cannot be declared <code>shared</code>.</p>
+<p>Objects are references. Assigning an object, passing it to a function, or passing it to a spawned function never copies it. Only <code>const</code> or <code>shared</code> objects can go to another thread, also inside a list or struct. A function or lambda cannot call a changing method on a global object unless it is <code>shared</code>.</p>
+<h2 id="shared-objects">Shared objects</h2>
+<p><code>shared inbox = Inbox()</code> makes an object every thread can use: each method call locks the object until it returns, so its plain fields need no <code>shared</code> and a check-then-change inside one method is atomic. A parameter or list item that must be such an object is written <code>shared Inbox</code>, <code>List&lt;shared Inbox&gt;</code>. A shared object cannot be given another object later.</p>
+<ul>
+<li>The lock is released while the method waits in <code>sleepMs</code>, <code>await</code>, <code>receive</code> or <code>Signal</code> <code>wait</code>, so other threads can change the object meanwhile.</li>
+<li>A spawned method (<code>spawn inbox.run()</code>) takes no lock and may only change <code>shared</code> fields.</li>
+<li>Two calls are not atomic together, and two objects whose methods call each other can deadlock.</li>
+</ul>
 <p>A <code>shared</code> <code>Int</code>, <code>Float</code>, <code>Bool</code> or <code>Byte</code> field is lock-free, see <a href="/Floral/Variables/Variables.html">shared</a>, so a flag or counter costs almost nothing, and <code>count = count + 1</code> in a method loses no change when threads call it at once.</p>
+<h2 id="const-objects">Const objects</h2>
+<p>A <code>const</code> object only allows methods that leave it unchanged. The compiler works this out: a method changes the object if it writes a field, also a <code>shared</code> one, calls such a method on itself or on a field, or a subclass overrides it with one that does.</p>
+<pre><code>const c = Counter("hits")
+c.add(1)       // error: add changes total. Use `let c`</code></pre>
 <h2 id="const-fields">Const fields</h2>
 <p>A <code>const</code> field without a value is set by the constructor, once, and is read-only after that. It needs no lock, so it is the best choice for anything that does not change after the object is made.</p>
 <pre><code>class Dog:
@@ -250,7 +261,7 @@ rio.updateAge(lambda(Int a) -&gt; Int: a + 1)</code></pre>
 
     def __run:
         while(!stop):
-            sleep_ms(1)
+            sleepMs(1)
 
     def constructor:
         handlers.push(spawn __run())

@@ -1,6 +1,6 @@
 // list.next() hands out threads in the order they finish and removes them
 def napper(Int ms) -> Int:
-    sleep_ms(ms)
+    sleepMs(ms)
     return ms
 end
 
@@ -10,7 +10,7 @@ def broken -> Int:
 end
 
 def quiet:
-    sleep_ms(200)
+    sleepMs(200)
 end
 
 def run:
@@ -55,7 +55,7 @@ def waits:
 end
 
 run()
-print(timeout(spawn waits(), 30).fail)
+print(timeoutMs(spawn waits(), 30).fail)
 
 /*
 @@@EXPECTS@@@

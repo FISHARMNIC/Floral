@@ -17,7 +17,7 @@ def run:
     const h = spawn work()
     print(h.done() || true, await h)
     const t = spawn work()
-    let r = timeout(t, 1000)
+    let r = timeoutMs(t, 1000)
     print(r.fail, r.res)
     const Signal<Int> s
     s.notify(3)

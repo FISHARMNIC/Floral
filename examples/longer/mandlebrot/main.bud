@@ -23,6 +23,7 @@ But doesn't really do much if at all
 */
 
 import <sdl> as sdl
+import Timer from <timer>
 
 // start options
 shared iters = 50
@@ -87,8 +88,7 @@ def computer(Int start_y, Int height, Float start_im, Float sx, Float sy):
 // tell all workers to compute regions
 // @todo use message passing a keep workers alive
 def draw():
-    let frame = Timer()
-    frame.start()
+    const frame = Timer()
     const sx = zoom/out_width
     const sy = zoom/out_height
     let List<Handler<None>> workers
@@ -108,7 +108,7 @@ def draw():
 sdl.hint("SDL_MOUSE_TOUCH_EVENTS", "1")
 sdl.window("Mandelbrot", out_width, out_height, out_width, out_height, false)
 draw()
-let running = true
+shared running = true
 let disablePinch = 0
 
 def kill():

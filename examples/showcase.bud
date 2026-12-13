@@ -9,7 +9,7 @@ def calculator(const Report report, shared Int total) -> Int:
     total       = total + sum
     // send a status update to our parent
     thread.parent.send("About to do some more work...")
-    sleep_ms(50) // simulate some heavy job
+    sleepMs(50) // simulate some heavy job
     print("Worker", report.name, "is done!")
     // return this persons contribution
     return sum

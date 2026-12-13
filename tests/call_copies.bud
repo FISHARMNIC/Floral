@@ -1,16 +1,20 @@
-// a normal call has the same side effects as a spawn: plain list and struct parameters are full copies
+// a normal call has the same side effects as a spawn: a const list or struct parameter is changed through a copy()
 type Box = {List<Int> xs}
 
-def nest(List<List<Int>> x):
-    x[0][0] = 9
+def nest(const List<List<Int>> x):
+    let y = copy(x)
+    y[0][0] = 9
 end
 
-def inbox(Box b):
-    b.xs[0] = 9
+def inbox(const Box b):
+    let c = copy(b)
+    c.xs[0] = 9
 end
 
+// an untyped parameter is const unless the argument is shared
 def untyped(x):
-    x[0][0] = 9
+    let y = copy(x)
+    y[0][0] = 9
 end
 
 def read(const List<List<Int>> x) -> Int:
@@ -18,8 +22,9 @@ def read(const List<List<Int>> x) -> Int:
 end
 
 class Keeper:
-    def poke(List<List<Int>> x):
-        x[0][0] = 9
+    def poke(const List<List<Int>> x):
+        let y = copy(x)
+        y[0][0] = 9
     end
 end
 
@@ -50,8 +55,6 @@ end
 run()
 
 /*
-@@@WARNS@@@ parameter 'x' is a copy, so the caller will not see its changes
-@@@WARNS@@@ parameter 'b' is a copy, so the caller will not see its changes
 @@@EXPECTS@@@
 [[0]] [0] 0 0
 [[0]]

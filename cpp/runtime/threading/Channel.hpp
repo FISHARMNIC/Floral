@@ -7,15 +7,17 @@
 #include <cstddef>
 #include <memory>
 #include <mutex>
+#include <functional>
 #include <optional>
 #include <queue>
 #include <stdexcept>
 #include <vector>
+#include <atomic>
 #include <algorithm>
 
+#include "../types/Optional.hpp"
 #include "../types/Types.hpp"
 
-#define __DT_NOSPAWN "__DT_NO_SPAWN"
 
 namespace Daisy {
 namespace Threads {
@@ -24,6 +26,58 @@ namespace Threads {
 // shortcut: every end wakes every next(), upgrade to per-list waiters if many threads wait at once
 inline std::mutex _finished_mtx;
 inline std::condition_variable _finished_cv;
+
+} // namespace Threads
+
+// --- shared class objects: a method call holds the object's lock ---
+struct _ObjectLock {
+    std::atomic<bool> shared{false}; // set by `shared x = ...`, unshared objects never touch the mutex
+    std::recursive_mutex mtx;
+};
+// this thread's held object locks, one entry per guard
+inline thread_local std::vector<std::recursive_mutex *> _objectLocks;
+// the object of the method a thread was spawned to run: that call takes no lock
+inline thread_local const _ObjectLock *_spawnedMethod = nullptr;
+
+// shortcut: waiting for an object's lock is not woken by a cancel, and two objects locking each other deadlock
+struct _ObjectGuard {
+    std::recursive_mutex *held = nullptr;
+    explicit _ObjectGuard(_ObjectLock &lock)
+    {
+        if (_spawnedMethod == &lock) {
+            _spawnedMethod = nullptr;
+            return;
+        }
+        if (!lock.shared.load(std::memory_order_relaxed)) return;
+        held = &lock.mtx;
+        held->lock();
+        _objectLocks.push_back(held);
+    }
+    ~_ObjectGuard()
+    {
+        if (!held) return;
+        _objectLocks.pop_back();
+        held->unlock();
+    }
+    _ObjectGuard(const _ObjectGuard &) = delete;
+};
+
+// lets go of every object lock while this thread waits. Declare it before the wait's own mutex lock,
+// so the objects are taken back only after that one is released
+struct _Released {
+    std::vector<std::recursive_mutex *> was = _objectLocks;
+    _Released() { for (auto i = was.rbegin(); i != was.rend(); ++i) (*i)->unlock(); }
+    ~_Released() { for (auto *mtx : was) mtx->lock(); }
+    _Released(const _Released &) = delete;
+};
+
+template <typename T> std::shared_ptr<T> shareObject(std::shared_ptr<T> object)
+{
+    object->_daisyLock.shared.store(true);
+    return object;
+}
+
+namespace Threads {
 
 struct _Channel {
     std::queue<Daisy::String> s2m; // spawn -> main
@@ -54,7 +108,25 @@ struct _Channel {
     std::mutex mtx_kids;
     std::vector<std::weak_ptr<_Channel>> kids;
 
+    // handler.onFinish() callbacks: run by the thread once its function ends, so before any await does.
+    // status: 0 returned, 1 error, 2 cancelled. result points at the thread's value, only with status 0
+    using Then = std::function<void(Daisy::Integer status, const void *result, const Daisy::String *error)>;
+    std::mutex mtx_then;
+    std::vector<Then> then;
+    bool returned = false;
+
     _Channel() : killchild(std::make_shared<std::atomic<bool>>(false)) {}
+
+    void runThen(Daisy::Integer status, const void *result = nullptr, const Daisy::String *error = nullptr)
+    {
+        std::vector<Then> callbacks;
+        {
+            std::lock_guard<std::mutex> lock(mtx_then);
+            returned = true;
+            callbacks.swap(then);
+        }
+        for (auto &fn : callbacks) fn(status, result, error);
+    }
 
     // Sets the kill flag and wakes the thread out of a blocking wait.
     // The waiter's mutex is taken before notifying, so a thread about to sleep cannot miss it
@@ -97,9 +169,10 @@ struct ReceiveFuture {
     };
     std::shared_ptr<State> state;
 
-    // empty if no message arrived within timeoutMs. Throws if the awaiting thread is cancelled
-    std::optional<Daisy::String> get(std::optional<Daisy::Integer> timeoutMs = std::nullopt) const;
-    Daisy::String await() const { return *get(); }
+    // nullopt: timed out. An empty Optional: no parent, or the other thread finished with nothing left.
+    // Throws if the awaiting thread is cancelled
+    std::optional<Daisy::Optional<Daisy::String>> get(std::optional<Daisy::Integer> timeoutMs = std::nullopt) const;
+    Daisy::Optional<Daisy::String> await() const { return *get(); }
 };
 
 inline ReceiveFuture _receiveFrom(std::shared_ptr<_Channel> channel, bool fromChild)
@@ -151,7 +224,7 @@ struct SlaveChannel {
 
     ReceiveFuture receive() const
     {
-        if (!isSpawned) return {std::make_shared<ReceiveFuture::State>(ReceiveFuture::State{nullptr, false, __DT_NOSPAWN})};
+        if (!isSpawned) return {std::make_shared<ReceiveFuture::State>(ReceiveFuture::State{nullptr, false, std::nullopt})};
         return _receiveFrom(channel, false);
     }
 
@@ -217,11 +290,11 @@ inline void _markEnded(_Channel &ch)
     ch.cv_s2m.notify_all();
 }
 
-inline std::optional<Daisy::String> ReceiveFuture::get(std::optional<Daisy::Integer> timeoutMs) const
+inline std::optional<Daisy::Optional<Daisy::String>> ReceiveFuture::get(std::optional<Daisy::Integer> timeoutMs) const
 {
     checkAlive();
     if (!state) throw std::runtime_error("cannot await a future that was never given a value");
-    if (!state->channel) return state->msg;
+    if (!state->channel) return Daisy::Optional<Daisy::String>(); // no parent
 
     auto &ch = *state->channel;
     auto &queue = state->fromChild ? ch.s2m : ch.m2s;
@@ -230,6 +303,7 @@ inline std::optional<Daisy::String> ReceiveFuture::get(std::optional<Daisy::Inte
 
     _CancelWake wake(mtx, cv);
     auto &killed = activeSlaveChannel.channel->killchild;
+    _Released released;
     std::unique_lock<std::mutex> lock(mtx);
     // a child that has ended and left nothing in the queue will never send again
     auto ready = [&] { return state->msg || !queue.empty() || killed->load() || (state->fromChild && ch.ended.load()); };
@@ -237,15 +311,14 @@ inline std::optional<Daisy::String> ReceiveFuture::get(std::optional<Daisy::Inte
     else if (!cv.wait_for(lock, std::chrono::milliseconds(*timeoutMs), ready)) return std::nullopt;
     if (killed->load()) throw _CancelledException();
     if (!state->msg && queue.empty()) {
-        if (timeoutMs) return std::nullopt;
-        throw std::runtime_error("receive() on a thread that has finished with nothing left to send");
+        return Daisy::Optional<Daisy::String>(); // the child has finished
     }
     if (!state->msg) {
         state->msg = std::move(queue.front());
         queue.pop();
         cv.notify_all(); // others may be awaiting this same future
     }
-    return state->msg;
+    return Daisy::Optional<Daisy::String>(*state->msg);
 }
 
 inline std::pair<MasterChannel, SlaveChannel> make_channel()

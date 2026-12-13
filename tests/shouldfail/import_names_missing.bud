@@ -1,0 +1,3 @@
+// @@@FAILS@@@
+import nothing from "../import_names_helper"
+print(1)

@@ -29,9 +29,26 @@ Methods are called from outside with `object.method()`. Methods whose names star
 
 ## References
 
-Objects are references. Assigning an object, passing it to a function, or passing it to a spawned function never copies it. Make a field `shared` if more than one thread writes it. A method that changes a plain field (by assigning it, its items, or calling `push` and similar) gives a warning, except in the constructor. Objects themselves cannot be declared `shared`.
+Objects are references. Assigning an object, passing it to a function, or passing it to a spawned function never copies it. Only `const` or `shared` objects can go to another thread, also inside a list or struct. A function or lambda cannot call a changing method on a global object unless it is `shared`.
+
+## Shared objects
+
+`shared inbox = Inbox()` makes an object every thread can use: each method call locks the object until it returns, so its plain fields need no `shared` and a check-then-change inside one method is atomic. A parameter or list item that must be such an object is written `shared Inbox`, `List<shared Inbox>`. A shared object cannot be given another object later.
+
+- The lock is released while the method waits in `sleepMs`, `await`, `receive` or `Signal` `wait`, so other threads can change the object meanwhile.
+- A spawned method (`spawn inbox.run()`) takes no lock and may only change `shared` fields.
+- Two calls are not atomic together, and two objects whose methods call each other can deadlock.
 
 A `shared` `Int`, `Float`, `Bool` or `Byte` field is lock-free, see [shared](/Floral/Variables/Variables.html), so a flag or counter costs almost nothing, and `count = count + 1` in a method loses no change when threads call it at once.
+
+## Const objects
+
+A `const` object only allows methods that leave it unchanged. The compiler works this out: a method changes the object if it writes a field, also a `shared` one, calls such a method on itself or on a field, or a subclass overrides it with one that does.
+
+```
+const c = Counter("hits")
+c.add(1)       // error: add changes total. Use `let c`
+```
 
 ## Const fields
 
@@ -86,7 +103,7 @@ class Worker:
 
     def __run:
         while(!stop):
-            sleep_ms(1)
+            sleepMs(1)
 
     def constructor:
         handlers.push(spawn __run())

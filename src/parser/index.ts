@@ -1,7 +1,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
-import { daisyLangLexer, Class, Less, Greater, Type, Import, As, StringLiteral, Identifier } from './lexer';
-import { cppName } from './cppNames';
+import { daisyLangLexer, Class, Less, Greater, Type, Import, As, StringLiteral, Identifier, Comma } from './lexer';
+import { cppName, fromAlias } from './cppNames';
 import { parser } from './chevrotainParser';
 import { CSTPrinter } from './cstPrinter';
 import { DSError } from '../compiler/DSError';
@@ -16,17 +16,19 @@ export class DaisyParser {
     const toSourceLine = (line: number) => lineMap[line - 1] || undefined;
     const t = this.lex(code, toSourceLine);
     // modules are parsed first: this file needs to know the types they export
-    const imports = this.loadImports(t, toSourceLine);
+    const named = new Map<string, string>(); // imported name -> the alias of its module
+    const imports = this.loadImports(t, toSourceLine, named);
     const declared = (keyword: any) => t.filter((_, i) => t[i - 1]?.tokenType === keyword);
     const localTypes = new Set([...declared(Type), ...declared(Class)].map(x => x.image));
     parser.genericNames = new Set([...declared(Type), ...declared(Class)].filter(x => t[t.indexOf(x) + 1]?.tokenType === Less).map(x => x.image));
     for (const [alias, module] of imports) {
       for (const [name, type] of module?.types ?? []) {
         if (isGeneric(type)) parser.genericNames.add(`${alias}.${name}`);
+        if (isGeneric(type) && named.get(name) === alias) parser.genericNames.add(name);
       }
     }
     const cst = this.run(t, 'program', toSourceLine);
-    return new CSTPrinter(lineMap, this, namespace, localTypes, imports).visit(cst) as ast.Program;
+    return new CSTPrinter(lineMap, this, namespace, localTypes, imports, named).visit(cst) as ast.Program;
   }
 
   parseExpression(code: string, line?: number): any {
@@ -34,17 +36,24 @@ export class DaisyParser {
   }
 
   // alias -> module, undefined for an import that closes a cycle
-  private loadImports(t: any[], toSourceLine: (line: number) => number | undefined): Map<string, ast.Module | undefined> {
+  private loadImports(t: any[], toSourceLine: (line: number) => number | undefined, named: Map<string, string>): Map<string, ast.Module | undefined> {
     const current = session.inputFileStack.getActive();
     if (!session.importCache.has(current)) session.importCache.set(current, undefined);
 
     const imports = new Map<string, ast.Module | undefined>();
     t.forEach((token, i) => {
       if (token.tokenType !== Import) return;
-      // import <name> as x: three tokens where "file" is one
-      const lib = t[i + 1]?.tokenType === Less && t[i + 2]?.tokenType === Identifier && t[i + 3]?.tokenType === Greater ? t[i + 2] : undefined;
-      const [file, as, alias] = t.slice(lib ? i + 3 : i + 1, lib ? i + 6 : i + 4);
-      if (!lib && file?.tokenType !== StringLiteral || as?.tokenType !== As || alias?.tokenType !== Identifier) return;
+      // import <name> as x: three tokens where "file" is one. `import A, B from <name>` has the names first
+      let at = i + 1;
+      const names: any[] = [];
+      while (t[at]?.tokenType === Identifier && t[at + 1]?.tokenType === Comma) { names.push(t[at]); at += 2; }
+      if (t[at]?.tokenType === Identifier && t[at + 1]?.tokenType === Identifier) { names.push(t[at]); at += 2; }
+      const lib = t[at]?.tokenType === Less && t[at + 1]?.tokenType === Identifier && t[at + 2]?.tokenType === Greater ? t[at + 1] : undefined;
+      const file = lib ? undefined : t[at];
+      if (!lib && file?.tokenType !== StringLiteral) return;
+      let alias = t[lib ? at + 3 : at + 1]?.tokenType === As ? t[lib ? at + 4 : at + 2] : undefined;
+      if (names.length) alias = { image: fromAlias(lib ? `<${lib.image}>` : file.image.slice(1, -1)), startLine: token.startLine };
+      else if (alias?.tokenType !== Identifier) return;
       let importPath: string;
       if (lib) importPath = resolveLib(lib.image, toSourceLine(token.startLine));
       else {
@@ -57,6 +66,7 @@ export class DaisyParser {
         throw new DSError(`'${alias.image}' already names another module`, toSourceLine(alias.startLine));
       }
       imports.set(alias.image, module);
+      for (const n of names) named.set(n.image, alias.image);
       if (module) (session.aliases.get(current) ?? session.aliases.set(current, new Map()).get(current)!).set(module.cppNamespace, alias.image);
     });
     return imports;

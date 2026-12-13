@@ -75,8 +75,8 @@ const BUILTIN_FUNCTIONS: Record<string, DTypes.Function> = {
         minParams: 0,
         variadic: true,
     },
-    sleep_ms: {
-        name: "sleep_ms",
+    sleepMs: {
+        name: "sleepMs",
         noSpawn: true,
         cname: "Daisy::Timing::sleep_ms",
         params: [{ name: "value", type: DTypes.resolve("Integer") }],
@@ -115,6 +115,14 @@ const BUILTIN_FUNCTIONS: Record<string, DTypes.Function> = {
         params: [{ name: "value", type: { kind: "any" } as DTypes.Type }],
         returnType: { kind: "any" } as DTypes.Type,
     },
+    // a new shared value holding a deep copy, see callFunction in walker.ts
+    shareCopy: {
+        name: "shareCopy",
+        cname: "Daisy::shareCopy",
+        noSpawn: true,
+        params: [{ name: "value", type: { kind: "any" } as DTypes.Type }],
+        returnType: { kind: "any" } as DTypes.Type,
+    },
     complex: {
         name: "complex",
         cname: "Daisy::util::complex_new",
@@ -124,15 +132,8 @@ const BUILTIN_FUNCTIONS: Record<string, DTypes.Function> = {
         ],
         returnType: DTypes.resolve("Complex")
     },
-    // `let t = Timer()`, same as `let Timer t`
-    Timer: {
-        name: "Timer",
-        cname: "Daisy::Timer",
-        params: [],
-        returnType: DTypes.resolve("Timer")
-    },
-    timeout: {
-        name: "timeout",
+    timeoutMs: {
+        name: "timeoutMs",
         noSpawn: true,
         cname: "Daisy::Timing::timeout",
         params: [
@@ -147,7 +148,7 @@ const BUILTIN_FUNCTIONS: Record<string, DTypes.Function> = {
                 return DTypes.resolveGeneric("TimeoutResponse", innerType);
             }
             else {
-                throw new DSError(`timeout expects a Handler (result of "spawn") or a receive future as its first argument, but given "${StringifyType(handlerType)}"`)
+                throw new DSError(`timeoutMs expects a Handler (result of "spawn") or a receive future as its first argument, but given "${StringifyType(handlerType)}"`)
             }
         }
     }
@@ -472,14 +473,14 @@ export class Scope {
         },
         functions: {
             print: { kind: "function", type: BUILTIN_FUNCTIONS.print },
-            sleep_ms: { kind: "function", type: BUILTIN_FUNCTIONS.sleep_ms },
+            sleepMs: { kind: "function", type: BUILTIN_FUNCTIONS.sleepMs },
             waitUntil: { kind: "function", type: BUILTIN_FUNCTIONS.waitUntil },
             toInteger: { kind: "function", type: BUILTIN_FUNCTIONS.toInteger },
             toFloat: { kind: "function", type: BUILTIN_FUNCTIONS.toFloat },
-            timeout: { kind: "function", type: BUILTIN_FUNCTIONS.timeout },
+            timeoutMs: { kind: "function", type: BUILTIN_FUNCTIONS.timeoutMs },
             complex: { kind: "function", type: BUILTIN_FUNCTIONS.complex },
-            Timer: { kind: "function", type: BUILTIN_FUNCTIONS.Timer },
             copy: { kind: "function", type: BUILTIN_FUNCTIONS.copy },
+            shareCopy: { kind: "function", type: BUILTIN_FUNCTIONS.shareCopy },
         }
     };
     private stack: ScopeEntry[] = [];

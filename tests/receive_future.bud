@@ -1,20 +1,20 @@
 // receive() gives a Future<String>: the message is taken only when the future is successfully awaited
 def echo:
     repeat(let i = 0, 3):
-        thread.parent.send(await thread.parent.receive())
+        thread.parent.send((await thread.parent.receive())!)
     end
 end
 
 let h = spawn echo()
 let f = h.receive()
 // nothing sent yet: the timeout loses nothing and the future stays usable
-print(timeout(f, 20).fail)
+print(timeoutMs(f, 20).fail)
 let unused = h.receive()
 h.send("a")
 h.send("b")
 h.send("c")
 print(await f, await f)
-let r = timeout(f, 0)
+let r = timeoutMs(f, 0)
 print(r.fail, r.res)
 let List<Future<String>> fs = []
 fs.push(h.receive())
@@ -24,7 +24,7 @@ print(await fs)
 await h
 print(h.pending())
 
-// both directions unwind in a thread cancelled by timeout()
+// both directions unwind in a thread cancelled by timeoutMs()
 def silent:
     let m = await thread.parent.receive()
     print("unreachable")
@@ -32,7 +32,7 @@ end
 
 // ends on its own: cancelling a thread does not cancel its children
 def quiet:
-    sleep_ms(200)
+    sleepMs(200)
 end
 
 def waitsOnChild:
@@ -44,17 +44,17 @@ def waitsOnChild:
     end
 end
 
-print(timeout(spawn waitsOnChild(), 30).fail)
+print(timeoutMs(spawn waitsOnChild(), 30).fail)
 let s = spawn silent()
-print(timeout(s, 30).fail)
+print(timeoutMs(s, 30).fail)
 
 // a future can be awaited by another thread
-def waiter(Future<String> in) -> String:
+def waiter(Future<String> in) -> String?:
     return await in
 end
 
 def talker:
-    sleep_ms(20)
+    sleepMs(20)
     thread.parent.send("shared")
 end
 
@@ -65,7 +65,7 @@ print(await g, await w)
 
 // called normally there is no parent
 def alone:
-    let none = timeout(thread.parent.receive(), 5)
+    let none = timeoutMs(thread.parent.receive(), 5)
     print(none.fail, none.res)
 end
 
@@ -76,11 +76,11 @@ alone()
 true
 a a
 false a
-["b", "c", "a"]
+[b, c, a]
 0
 true
 true
 shared shared
-false __DT_NO_SPAWN
+false None
 @@@END@@@
 */

@@ -1,0 +1,16 @@
+// a stored lambda that captured an unshared object cannot be spawned
+class Bag:
+    let items = [1]
+    def add:
+        items.push(2)
+
+def work:
+    let b = Bag()
+    let f = lambda(): b.add()
+    await spawn f()
+
+work()
+
+/*
+@@@FAILS@@@
+*/

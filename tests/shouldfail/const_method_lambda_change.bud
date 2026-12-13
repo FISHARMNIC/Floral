@@ -1,0 +1,17 @@
+// a method changing a field's item through a lambda parameter changes the object
+class Bag:
+    let Int n = 0
+    def add:
+        n = n + 1
+
+class Holder:
+    let bags = [Bag()]
+    def all:
+        bags.forEach(lambda(Bag b): b.add())
+
+const h = Holder()
+h.all()
+
+/*
+@@@FAILS@@@
+*/

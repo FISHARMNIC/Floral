@@ -16,7 +16,6 @@ const groups = {
     List: DTypes.getPseudomethods(DTypes.resolveGeneric('List', T)),
     Handler: DTypes.resolveGeneric('Handler', T).type.methods,
     Signal: DTypes.resolveGeneric('Signal', T).type.methods,
-    Timer: DTypes.resolve('Timer').type.methods,
     Complex: DTypes.resolve('Complex').type.methods,
 };
 // results the compiler only works out from the call's arguments

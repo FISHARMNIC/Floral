@@ -12,3 +12,6 @@ export const cppName = (name: string) => RESERVED.has(name) ? name + SUFFIX : na
 
 // the name as it was written, for messages and printing
 export const sourceName = (text: string) => text.replaceAll(SUFFIX, "");
+
+// `import A, B from <lib>` has no alias of its own: the module gets this one, for the names to refer to
+export const fromAlias = (importPath: string) => '_from_' + importPath.replace(/^<|>$/g, '').replace(/.*\//, '').replace(/\.bud$/, '').replace(/\W/g, '_');

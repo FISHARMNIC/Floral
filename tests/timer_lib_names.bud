@@ -1,0 +1,12 @@
+// `import Timer from <timer>` replaces the builtin Timer with the library one
+import Timer from <timer>
+
+const t = Timer()
+sleepMs(20)
+print(t.elapsed() >= 20)
+
+/*
+@@@EXPECTS@@@
+true
+@@@END@@@
+*/
