@@ -23,7 +23,6 @@ FIX
     2. go only if the plain list step is about 2 ns or less with one thread and nothing gets slower with several
     3. objects first, then `_Local` and `Optional`, full test suite after each
     -> later, separate: borrowing references the compiler can prove safe (loop walks). Narrow, and a mistake reads freed memory
-* write a whole dart-style gui system with widget trees and v/h-stack/spacer() style 
 * audit untyped (templated) parameters with `unsafe`: they are now `const` unless the argument is `shared`, the `unsafe` case has not been looked at
 * ThreadSanitizer finds nothing, even a deliberate race: two spawned `bump()` adding to a plain global Int, built with `--cflags "-fsanitize=thread -O1"`. The tsan runtime is linked. Find out why (runtime locks creating happens-before? spawn order?) before trusting it on the runtime
 * audit the generated C++ (`--generate`) of several tests for excess work, like `x!` building a String for its error message on every read (fixed 2026-12-07)
@@ -41,7 +40,6 @@ TOOLING (CLI and extension):
 * extension: semantic highlighting for shared / unsafe / const values everywhere they are used (needs `--check` to report every use of a variable; also what rename/find references need)
 * precompile the runtime headers once (the build cache already skips clang when nothing changed)
 * `bud fmt` and format on save, rename symbol, find references
-* spawn tree: which function spawns or calls which, as a tree (main -> spawn watchdog_run -> spawn work). Shown in a VS Code side view (a tree view in the explorer or its own panel), clicking a node jumps to the spawn or call. Static from the source, the compiler can report the edges in `--check`; a live version could come from `--trace`
 * `bud new` (project scaffold), `bud test` and `bud bench` as commands
 
 FEATURES:

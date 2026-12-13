@@ -98,6 +98,7 @@ export namespace DTypes {
         instantiate?: (args: TypedValue[]) => Function,
         // set on such an instance: its name in errors, and whether its return type comes from its returns
         displayName?: string,
+        def?: string, // `file:line` of the `def`, for `bud --graph`
         inferReturn?: "pending" | "done",
         // set on class methods: C++ expression for the object the method runs on
         receiver?: string,
@@ -121,6 +122,8 @@ export namespace DTypes {
         globals?: Record<string, string>,
         // declared with `class`: values are references (std::shared_ptr) to one object
         isUserClass?: boolean,
+        // on a Handler: the `def` of the function it was spawned from, for `bud --graph`
+        spawned?: string,
         // `local class`: its objects never reach another thread (see Walker.checkNotLocal)
         local?: boolean,
         // set on a generic class

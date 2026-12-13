@@ -5,6 +5,11 @@ export type Diagnostic = { file: string; line: number; severity: 'error' | 'warn
 // or after the `=` of an assignment to `name`, or in front of `item` stored into a list, struct or push
 export type CopyHint = { file: string; line: number; kind: 'copy' | 'ref'; call?: string; def?: string; arg?: number; param?: string; name?: string; item?: string; column?: number };
 
+// `bud --graph`: who calls or spawns what, for the editor's spawn tree. `from` is missing for top level code,
+// `to` when the function is not known (a function value). A send or receive has no `to`: it has the `def` its handle
+// was spawned from, or the channel's variable name, or neither for `thread.parent`
+export type GraphEdge = { from?: string; to?: string; name?: string; kind: 'call' | 'spawn' | 'passed' | 'send' | 'receive'; handle?: string; channel?: string; file: string; line: number };
+
 export class Stack<T> {
     stack: T[];
 
@@ -28,6 +33,9 @@ class CompileSession {
     hints: CopyHint[] = [];
     // each declared variable's type, for the editor's completions (`bud --check`)
     types: { file: string; line: number; name: string; type: string }[] = [];
+    // by `file:line` of the `def`
+    functions: Map<string, { file: string; line: number; name: string }> = new Map();
+    edges: Map<string, GraphEdge> = new Map();
     // file -> a module's C++ namespace -> the alias that file imports it as, so `types` read as the source writes them
     aliases: Map<string, Map<string, string>> = new Map();
     // template instances not yet written into any file's code
@@ -45,6 +53,8 @@ class CompileSession {
         this.warnings = [];
         this.hints = [];
         this.types = [];
+        this.functions = new Map();
+        this.edges = new Map();
         this.aliases = new Map();
         this.instances = [];
     }

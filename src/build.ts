@@ -29,6 +29,7 @@ try {
         time: { type: Boolean, defaultValue: false },
         check: { type: Boolean, defaultValue: false },
         stdin: { type: Boolean, defaultValue: false },
+        graph: { type: Boolean, defaultValue: false },
         metal: { type: Boolean, defaultValue: false },
         docs: { type: Boolean, defaultValue: false },
     }, undefined, false);
@@ -41,6 +42,9 @@ if (args.docs) {
     console.log('https://fisharmnic.github.io/Floral/');
     process.exit(0);
 }
+
+// --graph is --check that answers with the calls and spawns instead of the diagnostics
+if (args.graph) args.check = true;
 
 session.reset(path.resolve(args.sourcePath ?? ''));
 
@@ -57,6 +61,7 @@ if (!session.inputFileStack.getActive() || (!shouldSave && !shouldRun && !should
 *    bud examples/showcase.bud -o a.out    | compile to binary
 *    bud examples/showcase.bud --generate  | generate C++ code
 *    bud examples/showcase.bud --check     | print errors and warnings as JSON (--stdin reads the source from stdin)
+*    bud examples/showcase.bud --graph     | print who calls and spawns what as JSON
 *    bud shaders.bud --metal -o out.metal  | GPU functions to Metal Shading Language
 *    bud --run examples/showcase.bud -w    | run again after every change (works with any of the above)
 *    bud --docs                            | link to the documentation`);
@@ -128,7 +133,9 @@ function report(error?: unknown): never {
     } else if (error) {
         diagnostics.push({ file: session.inputFileStack.getActive(), line: session.lineNumberStack.getActive(), severity: 'error', message: `Compiler crashed: ${error}` });
     }
-    fs.writeFileSync(1, JSON.stringify(diagnostics) + '\n');
+    const failed = diagnostics.find((d: any) => d.severity === 'error');
+    const graph = args.graph && { file: session.mainFile, functions: Object.fromEntries(session.functions), edges: [...session.edges.values()], error: failed };
+    fs.writeFileSync(1, JSON.stringify(graph || diagnostics) + '\n');
     process.exit(error ? 1 : 0);
 }
 try {

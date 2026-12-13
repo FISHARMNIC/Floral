@@ -64,6 +64,12 @@ At larger sizes: 1M string appends 21 s -> under 10 ms, 100k reads of a 100k ite
 
 ## Unreleased
 
+### Spawn tree (2026-12-13)
+
+- The VS Code extension has `Floral: Show Spawn Tree` (palette and editor title button): a tree from the top level code of what calls and spawns what, one more per class, spawns marked, sends and receives boxed and coloured by who is talking, an arrow box jumps to calls drawn elsewhere, `exposes` methods and the `toString` that printing runs included, drawn left to right, each function in a box with its collapsible source coloured by the active theme, Collapse all and Expand all, zoom (opens collapsed, fitted to the panel's height, at least 80%), click a `def` in the code or a name in the tree to show only what it reaches, animated, click to jump, pinned on the right and following the file on the left (`vscode-floral-highlight/spawntree.js`, test in `test.js`).
+- Fixed in the VS Code extension: if the compiler command could not be started, the next check could signal the whole extension host process group.
+- New `bud <file> --graph` prints the calls, spawns and functions passed as values, with their lines, as JSON (`walker.ts`, `build.ts`). Its own flag, so `--check` output is unchanged.
+
 ### Held-object rule gaps (2026-12-13)
 
 - A field object assigned to a local further down a loop could still be returned (a real race). Locals are now checked again once everything is read (`walker.ts`). Tests: `shouldfail/handout_loop.bud`, `handout_loop_chain.bud`.

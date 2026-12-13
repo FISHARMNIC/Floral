@@ -42,6 +42,12 @@
         "enablement": "isWorkspaceTrusted"
       },
       {
+        "command": "floral.spawnTree",
+        "title": "Show Spawn Tree",
+        "category": "Floral",
+        "icon": "$(type-hierarchy-sub)"
+      },
+      {
         "command": "floral.runScript",
         "title": "Run Script",
         "category": "Floral",
@@ -69,6 +75,11 @@
           "command": "floral.runFile",
           "when": "resourceLangId == floral",
           "group": "navigation@1"
+        },
+        {
+          "command": "floral.spawnTree",
+          "when": "resourceLangId == floral",
+          "group": "navigation@2"
         },
         {
           "command": "floral.runSanitized",
@@ -115,6 +126,10 @@
         },
         {
           "command": "floral.showCpp",
+          "when": "editorLangId == floral"
+        },
+        {
+          "command": "floral.spawnTree",
           "when": "editorLangId == floral"
         },
         {

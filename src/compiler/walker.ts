@@ -6,7 +6,7 @@ import { DTypes } from "./DTypes";
 import { Scope, ScopeType, CHILDREN_PENDING, PARENT_METHODS } from "./Scope";
 import { DSError, DSWarn } from "./DSError";
 import { Generator, CheckArgumentTypes, CompareTypes, StringifyType, Unwrap, Detach, DetachArgs, CallArgs, Plain, isNested, requireShared, isLocalValue, Isolate, Widen, rejectFuture } from "../generator/generator";
-import { session } from "./context";
+import { session, GraphEdge } from "./context";
 import { activeSourceCode, setActiveSourceCode, ProcessedLine } from "../parser/indent";
 
 export function TypeString(type: DTypes.Type, str: string, isGlobal = false): DTypes.TypedValue {
@@ -503,6 +503,13 @@ export class Walker {
         if ("line" in node && node.line) {
             session.lineNumberStack.setActive(node.line);
         }
+        const outer = this.callNode;
+        if (/Call$|^SpawnExpr$/.test(node.type)) this.callNode = node as ast.Expression;
+        try { return this.visitNode(node); }
+        finally { this.callNode = outer; }
+    }
+
+    private visitNode(node: ast.Node | ast.Program): DTypes.TypedValue {
 
         switch (node.type) {
             case 'Program': return this.visitProgram(node);
@@ -618,13 +625,13 @@ export class Walker {
         if (!this.scope.inGlobalScope()) throw new DSError(`'def ${node.name}' cannot be nested inside a function or block, move it to the top level or use a lambda`);
         // a top level function is a C++ global, where a libc function of the same name makes every mention ambiguous
         const name = !this.namespace && LIBC_NAMES.has(node.name) ? node.name + KEYWORD_SUFFIX : node.name;
-        const funcinfo: DTypes.Function = { name, params: this.functionParams(node), returnType: node.returnType, escaping: new Set(), changed: new Map(), leaks: new Set(), stores: new Set() };
+        const funcinfo: DTypes.Function = { def: this.graphFunction(node), name, params: this.functionParams(node), returnType: node.returnType, escaping: new Set(), changed: new Map(), leaks: new Set(), stores: new Set() };
         return TypeString(node.returnType, this.functionCode(funcinfo, node, Generator.Functions.create(funcinfo)), true);
     }
 
     private declareTemplate(node: ast.FunctionDef): DTypes.TypedValue {
         if (!this.scope.inGlobalScope()) throw new DSError(`'${node.name}' has untyped parameters, so it must be declared at the top level`);
-        const func: DTypes.Function = { name: node.name, params: this.functionParams(node, true), returnType: node.returnType, escaping: new Set(), changed: new Map(), leaks: new Set(), stores: new Set() };
+        const func: DTypes.Function = { def: this.graphFunction(node), name: node.name, params: this.functionParams(node, true), returnType: node.returnType, escaping: new Set(), changed: new Map(), leaks: new Set(), stores: new Set() };
         this.scope.function_mark(node.name, func);
         const template: Template = {
             node, params: func.params, scope: this.scope.snapshot(),
@@ -654,14 +661,16 @@ export class Walker {
         const cname = `${node.name}_Daisy${++session.renamed}`;
         const instance: DTypes.Function = {
             name: this.namespace ? `${this.namespace}::${cname}` : cname,
-            displayName: signature, params, returnType: node.returnType, escaping: new Set(), changed: new Map(), leaks: new Set(), stores: new Set(),
+            def: `${template.file}:${node.line}`, displayName: signature, params, returnType: node.returnType, escaping: new Set(), changed: new Map(), leaks: new Set(), stores: new Set(),
             inferReturn: node.inferReturn ? "pending" : undefined,
         };
         instances.set(key, instance);
         open.push(instance);
 
         const callLine = session.lineNumberStack.getActive();
-        const caller = { scope: this.scope, currentClass: this.currentClass, checking: this.checking, lines: activeSourceCode };
+        const caller = { scope: this.scope, currentClass: this.currentClass, checking: this.checking, lines: activeSourceCode, graph: this.graphCaller, callNode: this.callNode };
+        this.callNode = undefined;
+        this.graphCaller = `${template.file}:${node.line}`;
         this.scope = template.scope.snapshot();
         this.currentClass = undefined;
         this.checking = true;
@@ -688,6 +697,8 @@ export class Walker {
         this.scope = caller.scope;
         this.currentClass = caller.currentClass;
         this.checking = caller.checking;
+        this.graphCaller = caller.graph;
+        this.callNode = caller.callNode;
         open.pop();
 
         if (failure instanceof DSError && !open.length) {
@@ -1023,6 +1034,38 @@ export class Walker {
         });
     }
 
+    // the function being compiled, undefined at the top level. A lambda's calls count as its function's
+    private graphCaller?: string;
+    // the call being checked. Its line is where it starts: by the time it is resolved, the active line is its last argument's
+    private callNode?: ast.Expression;
+    // tells apart two calls that are otherwise the same, like two on one line
+    private callIds = new WeakMap<ast.Expression, number>();
+    private callCount = 0;
+
+    private graphFunction(node: ast.FunctionDef, owner?: string): string {
+        const file = session.inputFileStack.getActive(), line = node.line!;
+        // the methods one `exposes` makes are all on the field's line
+        const id = node.exposed ? `${file}:${line}:${node.name}` : `${file}:${line}`;
+        session.functions.set(id, { file, line, name: owner ? `${sourceName(owner)}.${sourceName(node.name)}` : sourceName(node.name) });
+        return id;
+    }
+
+    private graphEdge(kind: GraphEdge['kind'], to: string | undefined, name?: string, peer?: { handle?: string; channel?: string }) {
+        const edge = { from: this.graphCaller, to, name: name && sourceName(name), ...peer, kind, file: session.inputFileStack.getActive(), line: this.callNode?.line ?? session.lineNumberStack.getActive() };
+        const call = this.callNode;
+        if (call && !this.callIds.has(call)) this.callIds.set(call, ++this.callCount);
+        session.edges.set(JSON.stringify([edge, call && this.callIds.get(call)]), edge); // template instances repeat them
+    }
+
+    // turning an object into text runs its toString, though the source calls nothing
+    private graphPrinted(type: DTypes.Type): void {
+        if (DTypes.isList(type)) return this.graphPrinted(type.type.itemType);
+        if (type.kind !== 'class' || !DTypes.isUserClass(type)) return;
+        const methods = type.type.methods ?? {};
+        const own = Object.hasOwn(methods, "toString") ? methods["toString"] as DTypes.Function : undefined;
+        if (own?.def && !own.params.length) this.graphEdge('call', own.def);
+    }
+
     private atEnd(failure: () => string | false) {
         this.endChecks.push({ line: session.lineNumberStack.getActive(), failure });
     }
@@ -1238,6 +1281,8 @@ export class Walker {
     }
 
     private functionCode(funcinfo: DTypes.Function, node: ast.FunctionDef, header: string): string {
+        const caller = this.graphCaller;
+        this.graphCaller = funcinfo.def;
         this.scope.function_mark(node.name, funcinfo, true);
 
         const outerWrites = this.writtenNames, outerAliases = this.aliases, outerFlow = this.flowState();
@@ -1255,6 +1300,7 @@ export class Walker {
         this.setFlowState(outerFlow);
 
         this.scope.exit();
+        this.graphCaller = caller;
         return code;
     }
 
@@ -1270,7 +1316,7 @@ export class Walker {
         // shared_from_this gives the root class, a child's own methods need it as itself
         const receiver = parent ? `std::static_pointer_cast<${cls.name}>(this->shared_from_this())` : "this->shared_from_this()";
         const signatures = node.methods.map((method): DTypes.Function => ({
-            name: method.name, params: this.functionParams(method), returnType: method.returnType, receiver, escaping: new Set(), changed: new Map(), leaks: new Set(), stores: new Set(), ...(cls.local && { local: true })
+            def: this.graphFunction(method, node.name), name: method.name, params: this.functionParams(method), returnType: method.returnType, receiver, escaping: new Set(), changed: new Map(), leaks: new Set(), stores: new Set(), ...(cls.local && { local: true })
         }));
         const ownCtor = signatures.find(x => x.name === "constructor");
         // without its own constructor a child is built with its parent's
@@ -1280,7 +1326,7 @@ export class Walker {
         if (ctor && DTypes.toCpp(ctor.returnType) !== "void") throw new DSError(`The constructor of '${node.name}' cannot declare a return type`);
 
         // `Name(...)` constructs an object, also from inside the class itself. Generic classes go through findFunction
-        if (!cls.typeParams) this.scope.function_mark(node.name, { name: node.name, cname: `${cls.name}::_Daisy_new`, params: ctor?.params ?? [], returnType: node.classType });
+        if (!cls.typeParams) this.scope.function_mark(node.name, { def: ownCtor?.def ?? parentCtor?.def, name: node.name, cname: `${cls.name}::_Daisy_new`, params: ctor?.params ?? [], returnType: node.classType });
         this.currentClass = cls;
         this.constructorConsts = new Set();
         this.scope.enter(ScopeType.Class);
@@ -1365,6 +1411,7 @@ export class Walker {
     }
 
     private callObjectMethod(method: DTypes.Function, name: string, args: DTypes.TypedValue[]): DTypes.TypedValue {
+        if (method.def) this.graphEdge('call', method.def);
         args = orderArgs(args, method, name);
         this.objectArgs(method, args);
         const required = DTypes.minParams(method);
@@ -1459,7 +1506,7 @@ export class Walker {
         }
         const ctor = Object.values(generic.methods).find(m => m.name === "constructor");
         const params = ctor ? DTypes.bindMethod(instance, ctor).params : [];
-        return { name: node.name, cname: `${instance.type.name}::_Daisy_new`, params, returnType: instance };
+        return { def: ctor?.def, name: node.name, cname: `${instance.type.name}::_Daisy_new`, params, returnType: instance };
     }
 
     // what goes through a channel reaches another thread, like the argument of a spawn
@@ -1595,6 +1642,7 @@ export class Walker {
 
     visitInterpolatedString(node: ast.InterpolatedString): DTypes.TypedValue {
         const builder = node.parts.map(x => typeof x == 'string' ? x : this.visit(x));
+        builder.forEach(x => { if (typeof x != 'string') this.graphPrinted(x.type); });
         return Generator.Expressions.interpolateString(builder);
     }
 
@@ -1892,6 +1940,7 @@ export class Walker {
             if (fnType.type.params.some(p => p.type.unsafe)) throw new DSError(`'${node.name}' has unsafe parameters, so it cannot be used as a value, only called`);
             if (fnType.type.instantiate) throw new DSError(`'${node.name}' has untyped parameters, so it cannot be used as a value, wrap it in a lambda with typed parameters`);
             if (fnType.type.receiver) throw new DSError(`Method '${node.name}' cannot be used as a value yet, only called`);
+            if (fnType.type.def) this.graphEdge('passed', fnType.type.def);
             if (fnType.type.cname) {
                 return { name: fnType.type.cname, type: fnType };
             }
@@ -2071,6 +2120,7 @@ export class Walker {
                     structType = DTypes.resolve(structType.type.name) as typeof structType;
                 const fieldType = DTypes.getProperties(structType)[node.method];
                 if (fieldType && DTypes.isFunction(fieldType)) {
+                    this.graphEdge('call', undefined, node.method);
                     args = orderArgs(args, { ...fieldType.type, positional: true }, node.method);
                     rejectConstArgs(args, fieldType.type.params, node.method);
                     args.forEach((a, i) => fieldType.type.params[i] && requireShared(fieldType.type.params[i].type, a.type, `Argument ${i + 1} of '${node.method}'`));
@@ -2088,6 +2138,11 @@ export class Walker {
         }
         // a module's functions are called like any other function
         if (object.type.type.globals) return this.callFunction(methodDef, args);
+        const pipe = /^Daisy::(Threads::Handler|Channel)</.exec(object.type.type.name)?.[1];
+        if (pipe && (node.method === 'send' || node.method === 'receive')) {
+            const channel = pipe === 'Channel' ? node.object.type === 'Identifier' ? node.object.name : undefined : undefined;
+            this.graphEdge(node.method, undefined, undefined, { handle: object.type.type.spawned, channel });
+        }
         // Signal.notify and the like hand the value to whoever waits
         args.forEach((a, i) => this.leaves(node.args[i], a.type, `'${node.method}'`));
         checkConstReceiver(object, methodDef);
@@ -2275,7 +2330,14 @@ export class Walker {
     }
 
     private callFunction(func: DTypes.Function, args: DTypes.TypedValue[]): DTypes.TypedValue {
+        if (func.def) this.graphEdge('call', func.def);
+        const toParent = func.cname?.match(/^__DAISY_channel\.(send|receive)$/);
+        if (toParent) this.graphEdge(toParent[1] as 'send' | 'receive', undefined);
         args = orderArgs(args, func, func.name);
+        args.forEach((a, i) => {
+            const param = (func.params[i] ?? func.params.at(-1))?.type;
+            if (a && param?.kind === 'any' && param.text) this.graphPrinted(a.type);
+        });
         const minParams = DTypes.minParams(func);
         const maxParams = func.params.length;
 
@@ -2331,6 +2393,7 @@ export class Walker {
 
         let args = orderArgs(this.visitArgs(node.args), { ...callee.type.type, positional: true }, callee.name);
         const funcType = this.expandPack(callee.type.type, args.length);
+        this.graphEdge('call', undefined, node.callee.type === 'Identifier' ? node.callee.name : undefined);
         args.forEach(a => a && this.leaves(a.source, a.type, "passing it to a function value"));
 
         const minParams = DTypes.minParams(funcType);
@@ -2583,6 +2646,8 @@ export class Walker {
     visitSpawnExpr(node: ast.SpawnExpr): DTypes.TypedValue {
         const target = this.resolveCallTarget(node.expression);
         const { func } = target;
+        if (func.isValue) this.graphEdge('spawn', undefined, node.expression.type === 'ExprCall' && node.expression.callee.type !== 'Identifier' ? undefined : func.name);
+        else if (func.def) this.graphEdge('spawn', func.def);
         let args = orderArgs(target.args, func, func.name);
         if (func.noSpawn) throw new DSError(`'${func.name}' cannot be spawned: it only makes sense on the calling thread, call it directly`);
         if (func.local) throw new DSError(`'${sourceName(func.name)}' uses a local object, so it cannot be spawned, call it directly`);
@@ -2613,7 +2678,9 @@ export class Walker {
         const instance = func.instantiate?.(args) ?? func;
         this.objectArgs(instance, passedIn);
 
-        return Generator.Functions.spawn(instance, args);
+        const spawned = Generator.Functions.spawn(instance, args);
+        if (DTypes.isClass(spawned.type)) spawned.type.type.spawned = func.def;
+        return spawned;
     }
 
     visitFieldAccess(node: ast.FieldAccess, setterValue?: DTypes.TypedValue): DTypes.TypedValue {

@@ -4,6 +4,7 @@ const os = require('os');
 const path = require('path');
 const { execFile } = require('child_process');
 const lang = require('./language');
+const spawnTree = require('./spawntree');
 
 const compiler = () => vscode.workspace.getConfiguration('floral').get('compilerPath') || 'bud';
 
@@ -388,7 +389,8 @@ function registerDiagnostics(context) {
 
     const stop = key => {
         clearTimeout(timers.get(key));
-        running.get(key)?.kill();
+        const old = running.get(key);
+        if (old?.pid) old.kill(); // one that never started has no pid, and kill() on it signals our own process group
         running.delete(key);
     };
 
@@ -580,6 +582,7 @@ function activate(context) {
     registerCopyHints(context);
     registerSpawnLens(context);
     registerBconfigView(context);
+    spawnTree.register(context, vscode, compiler, readFile);
 }
 
 function deactivate() {}
