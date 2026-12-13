@@ -89,6 +89,54 @@ function findClang(): string {
 }
 
 const PACKAGE_ROOT = path.join(__dirname, '..');
+const SOURCE_FILE = /\.(c|cc|cpp|cxx|m|mm)$/;
+
+// clang, with what it printed held back until it is known whether to show it
+function compile(args: string[], cwd?: string): Promise<{ code: number | null; output: string }> {
+    return new Promise((resolve, reject) => {
+        const proc = child = spawn(findClang(), args, { cwd });
+        let output = '';
+        proc.stdout?.on('data', data => output += data);
+        proc.stderr?.on('data', data => output += data);
+        proc.on('close', code => resolve({ code, output }));
+        proc.on('error', reject);
+    });
+}
+
+// The runtime, compiled once per set of flags and kept: its headers precompiled and util.cpp as an object, where
+// most of a rebuild's time went. undefined when it cannot be made: compile as usual, which shows any error
+async function prebuiltRuntime(codeFlags: string[], userFlags: string[], cacheDir: string) {
+    // these change what a header means in ways the key cannot see
+    if (userFlags.some(f => /^-(include|x|nostd)/.test(f))) return;
+    // of the program's flags, the ones that change compiled code, not those that find or link its libraries
+    const own = userFlags.filter((f, i) => (/^-(D|U|O|g|m|f|std=)/.test(f) && f !== '-framework') || /^-[DU]$/.test(userFlags[i - 1] ?? ''));
+    const flags = [...codeFlags, ...own, `-I${PACKAGE_ROOT}`, `-I${PACKAGE_ROOT}/cpp`];
+    const hash = crypto.createHash('sha256');
+    hash.update(spawnSync(findClang(), ['--version'], { encoding: 'utf8' }).stdout ?? '').update(JSON.stringify(flags));
+    const runtimeDir = path.join(PACKAGE_ROOT, 'cpp', 'runtime');
+    for (const f of (fs.readdirSync(runtimeDir, { recursive: true }) as string[]).sort()) {
+        const full = path.join(runtimeDir, f), stat = fs.statSync(full);
+        // clang also refuses a header that was only touched, so the time counts too
+        if (stat.isFile()) hash.update(`${full} ${stat.mtimeMs}`).update(fs.readFileSync(full));
+    }
+    const base = path.join(cacheDir, `runtime-${hash.digest('hex')}`);
+    const build = async (out: string, args: string[]) => {
+        if (fs.existsSync(out)) return true;
+        const tmp = `${out}.tmp${process.pid}`;
+        const { code } = await compile([...flags, ...args, '-o', tmp]);
+        if (code === 0) fs.renameSync(tmp, out);
+        return code === 0;
+    };
+    try {
+        fs.mkdirSync(cacheDir, { recursive: true });
+        const pch = `${base}.pch`, util = `${base}.o`;
+        const made = await build(pch, ['-x', 'c++-header', '-Wno-pragma-once-outside-header', path.join(runtimeDir, 'runtime.hpp')])
+            && await build(util, ['-c', UTIL_CPP]);
+        return made ? { pch, util } : undefined;
+    } catch {
+        return; // no temp folder to write to, say: only slower
+    }
+}
 
 // `--generate` output is formatted with the repo's .clang-format, wherever bud runs. Skipped if clang-format is missing
 function formatCpp(file: string) {
@@ -258,12 +306,15 @@ if (shouldGenerate) {
         }
         const allFlags = [...libFlags, ...extraCflags.split(/\s+/).filter(Boolean)];
         // arguments are passed as a list, so paths with spaces or quotes are safe
-        const clangArgs = [
+        const codeFlags = [
             '-std=c++20', '-pthread',
             '-O3', // an -O in --cflags comes later, so it wins
             // inlines the runtime's .cpp into the program. Only tried with macOS's linker, others may need a plugin
             ...(process.platform === 'darwin' ? ['-flto'] : []),
             ...(shouldSanitize ? ['-fsanitize=address'] : []),
+        ];
+        const clangArgs = [
+            ...codeFlags,
             ...allFlags,
             cppFile, UTIL_CPP,
             `-I${PACKAGE_ROOT}`, `-I${PACKAGE_ROOT}/cpp`,
@@ -281,7 +332,7 @@ if (shouldGenerate) {
         }
         for (const { src } of walker.localIncludes) hash.update(fs.readFileSync(src));
         // source files given as flags (an Objective-C++ .mm, say) are compiled too
-        for (const arg of allFlags) if (/\.(c|cc|cpp|cxx|m|mm)$/.test(arg) && fs.existsSync(arg)) hash.update(fs.readFileSync(arg));
+        for (const arg of allFlags) if (SOURCE_FILE.test(arg) && fs.existsSync(arg)) hash.update(fs.readFileSync(arg));
         const cacheDir = path.join(os.tmpdir(), 'floral-cache');
         const cached = path.join(cacheDir, hash.digest('hex'));
 
@@ -293,29 +344,29 @@ if (shouldGenerate) {
             fs.copyFileSync(cached, binPath);
             fs.chmodSync(binPath, 0o755);
             spinner.succeed(`${GREEN}Compiled${RESET} (unchanged, reused)`);
-        } else await new Promise<void>((resolve, reject) => {
-            const proc = child = spawn(findClang(), clangArgs, { cwd: buildDir });
-            proc.stdout?.pipe(process.stdout);
-            proc.stderr?.pipe(process.stderr);
-            proc.on('close', (code) => {
-                if (code === 0) {
-                    spinner.succeed(`${GREEN}Compiled${RESET}`);
-                    try {
-                        fs.mkdirSync(cacheDir, { recursive: true });
-                        fs.copyFileSync(binPath, `${cached}.tmp${process.pid}`);
-                        fs.renameSync(`${cached}.tmp${process.pid}`, cached); // two builds at once never see half a file
-                    } catch { } // no cache is only slower
-                    resolve();
-                } else {
-                    spinner.fail('Compilation failed');
-                    reject(new Error(`Compilation failed with code ${code}`));
-                }
-            });
-            proc.on('error', (err) => {
-                spinner.fail(`${RED}Compilation failed${RESET}`);
-                reject(err);
-            });
-        });
+        } else {
+            const ready = await prebuiltRuntime(codeFlags, allFlags, cacheDir);
+            // a .mm or .c given as a flag cannot take the C++ header, it still gets the ready util.cpp
+            const header = ready && !allFlags.some(f => SOURCE_FILE.test(f)) ? ['-include-pch', ready.pch] : [];
+            let result = await compile(ready ? clangArgs.flatMap(arg => arg === UTIL_CPP ? [ready.util] : arg === cppFile ? [...header, arg] : [arg]) : clangArgs, buildDir);
+            // clang refuses a precompiled header that no longer matches, after a system update say: build without
+            if (result.code !== 0 && ready && /precompiled|\bpch\b/i.test(result.output)) {
+                for (const file of [ready.pch, ready.util]) fs.rmSync(file, { force: true });
+                result = await compile(clangArgs, buildDir);
+            }
+            if (result.code !== 0) {
+                spinner.fail('Compilation failed');
+                process.stderr.write(result.output);
+                throw new Error(`Compilation failed with code ${result.code}`);
+            }
+            spinner.succeed(`${GREEN}Compiled${RESET}`);
+            process.stderr.write(result.output);
+            try {
+                fs.mkdirSync(cacheDir, { recursive: true });
+                fs.copyFileSync(binPath, `${cached}.tmp${process.pid}`);
+                fs.renameSync(`${cached}.tmp${process.pid}`, cached); // two builds at once never see half a file
+            } catch { } // no cache is only slower
+        }
 
         if (shouldSave) {
             const outPath = path.resolve(args.targetPath!);

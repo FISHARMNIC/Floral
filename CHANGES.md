@@ -64,6 +64,10 @@ At larger sizes: 1M string appends 21 s -> under 10 ms, 100k reads of a 100k ite
 
 ## Unreleased
 
+### Faster rebuilds (2026-12-13)
+
+- The runtime is compiled once per set of flags and kept in the build cache: its headers precompiled and `util.cpp` as an object (`build.ts`). A rebuild after an edit took about 1.5 s here and takes about 0.6 s; a program with SDL, 2.65 s and 1.65 s. The first build after the runtime, `clang` or the flags change makes them.
+
 ### Spawn tree (2026-12-13)
 
 - The VS Code extension has `Floral: Show Spawn Tree` (palette and editor title button): a tree from the top level code of what calls and spawns what, one more per class, spawns marked, sends and receives boxed and coloured by who is talking, an arrow box jumps to calls drawn elsewhere, `exposes` methods and the `toString` that printing runs included, drawn left to right, each function in a box with its collapsible source coloured by the active theme, Collapse all and Expand all, zoom (opens collapsed, fitted to the panel's height, at least 80%), click a `def` in the code or a name in the tree to show only what it reaches, animated, click to jump, pinned on the right and following the file on the left (`vscode-floral-highlight/spawntree.js`, test in `test.js`).

@@ -38,7 +38,6 @@ TOOLING (CLI and extension):
 * `bud --trace`: the runtime records spawn/await/send/receive/lock waits/timeouts with times, prints a per-thread timeline, writes a Perfetto (Chrome trace) JSON. Extension: Run with Trace opens it in a panel
 * show what each thread is stuck on: on Ctrl-C of a hung program print every thread's wait and its .bud line (`thread 3 waiting in receive() at message_drain.bud:9`)
 * extension: semantic highlighting for shared / unsafe / const values everywhere they are used (needs `--check` to report every use of a variable; also what rename/find references need)
-* precompile the runtime headers once (the build cache already skips clang when nothing changed)
 * `bud fmt` and format on save, rename symbol, find references
 * `bud new` (project scaffold), `bud test` and `bud bench` as commands
 
@@ -47,22 +46,9 @@ FEATURES:
     -> a name clashing with a local one or another import is an error, and editor completion needs to know the names
 * `final` for variables and fields (maybe later): the object can be changed but the name cannot be reassigned, filling the gap between `let` and `const`. No thread safety effect. Not for parameters
 * add generators for example useful for walking linked list example and toString calls that
-* double buffer + lockstep worker library (both new demos repeat it). Lean: write it in Floral first, bake in only if the compiler should check the rule
-    -> likely blocked today: functions with unsafe params cannot be stored as values, no -> unsafe returns, no unsafe on generic T
-* auto backprop to resolve if int or float so you dont have to type 0.0 on creation
-* add expression to call c++ with template strings (evals expression and calls template strings specially) callCPP("Daisy::util::print", v)
-    -> wraps in call appropriately
-    -> `declare` takes only a plain C++ name (no lambda or expression), so lib/timer needed `Daisy::Timing::now_ms` in the runtime
-
-* can you do something like let Handles<String> handles = functions.map(spawn function), handles.forEach(await)
-    -> requires await to be an actual function
-
-* allow comma or semi-c to separate lines in lambda, then multi-lines requires a return statement
-* maybe compile modules to c++20 modules
-* add a binary semaphores that can be used across threads to signal ready between threads, signal.wait(mySignal) and signal.send(mySignal)
-* DONT use atomic type instead of sharedptr for primitives, but keep sharedptr in all other types for reference counting across threads
-    -> wrapped with cancelled exception
-* semi colon insertion is lazy, worst case use clang tidy? or preproc that inserts semic into .bud and walker reads that and just adds semic in generator
+* a lockstep worker team in lib/, written in Floral (examples/longer/boids and reaction each write it by hand): workers start once, `step()` runs `job(worker)` on all of them and waits
+    -> works today if the job reaches its buffers as `unsafe` globals (prototyped 2026-12-13). Passing the buffers into the job is likely still blocked: functions with unsafe params cannot be stored as values
+* allow comma or semi-c to separate lines in lambda, then multi-lines requires a return statement. how does python?
 * value types: `value type Vec = {Float x, Float y, Float z}` copies on assignment like a C struct and compiles to a plain
   C++ struct, not _Local<T> (a shared_ptr). Opt in, so `let b = a` keeps meaning a reference for ordinary structs.
     Why: every struct value is a heap allocation today, so small math types (vectors) are malloc/free per operation;
