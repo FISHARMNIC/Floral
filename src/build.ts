@@ -20,7 +20,7 @@ let args: any;
 
 try {
     args = parse({
-        sourcePath: { type: String, defaultOption: true },
+        sourcePath: { type: String, defaultOption: true, defaultValue: '' },
         targetPath: { type: String, alias: 'o', defaultValue: '' },
         run: { type: Boolean, defaultValue: false, alias: 'r' },
         generate: { type: Boolean, defaultValue: false, alias: 'g' },
@@ -30,10 +30,16 @@ try {
         check: { type: Boolean, defaultValue: false },
         stdin: { type: Boolean, defaultValue: false },
         metal: { type: Boolean, defaultValue: false },
+        docs: { type: Boolean, defaultValue: false },
     }, undefined, false);
 }
 catch {
     args = {};
+}
+
+if (args.docs) {
+    console.log('https://fisharmnic.github.io/Floral/');
+    process.exit(0);
 }
 
 session.reset(path.resolve(args.sourcePath ?? ''));
@@ -52,7 +58,8 @@ if (!session.inputFileStack.getActive() || (!shouldSave && !shouldRun && !should
 *    bud examples/showcase.bud --generate  | generate C++ code
 *    bud examples/showcase.bud --check     | print errors and warnings as JSON (--stdin reads the source from stdin)
 *    bud shaders.bud --metal -o out.metal  | GPU functions to Metal Shading Language
-*    bud --run examples/showcase.bud -w    | run again after every change (works with any of the above)`);
+*    bud --run examples/showcase.bud -w    | run again after every change (works with any of the above)
+*    bud --docs                            | link to the documentation`);
     process.exit(1);
 }
 

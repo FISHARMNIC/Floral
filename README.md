@@ -60,6 +60,59 @@ module;
 
 export module daisy_main_p;
 
+namespace bud_timer_1 {
+
+export struct Timer : public std::enable_shared_from_this<Timer> {
+    Daisy::_ObjectLock _daisyLock;
+    static constexpr const char *_daisyName = "Timer";
+    Daisy::SharedInteger started = Daisy::NewShared(static_cast<Daisy::Integer>(0));
+    void constructor(const Daisy::Threads::SlaveChannel &__DAISY_channel)
+    {
+        Daisy::Threads::checkAlive();
+        Daisy::_ObjectGuard __object(this->_daisyLock);
+        started->modify([&](auto __v) { return []() -> Daisy::Integer { return Daisy::Timing::now_ms(); }(); });
+    }
+    void start(const Daisy::Threads::SlaveChannel &__DAISY_channel)
+    {
+        Daisy::Threads::checkAlive();
+        Daisy::_ObjectGuard __object(this->_daisyLock);
+        started->modify([&](auto __v) { return []() -> Daisy::Integer { return Daisy::Timing::now_ms(); }(); });
+    }
+    Daisy::Integer elapsed(const Daisy::Threads::SlaveChannel &__DAISY_channel)
+    {
+        Daisy::Threads::checkAlive();
+        Daisy::_ObjectGuard __object(this->_daisyLock);
+        return []() -> Daisy::Integer { return Daisy::Timing::now_ms(); }() - started->get();
+    }
+
+    virtual Daisy::String _daisyShow()
+    {
+        Daisy::util::_Printing __printing(this);
+        if (__printing.cycle)
+            return "Timer(...)";
+        auto __fields = [&] { Daisy::_ObjectGuard __object(this->_daisyLock); return std::make_tuple(Daisy::util::snapshot(this->started)); }();
+        return Daisy::String("Timer(") + "started: " + Daisy::util::repr(std::get<0>(__fields)) + ")";
+    }
+    virtual std::shared_ptr<void> _daisyClone(std::map<const void *, std::shared_ptr<void>> &__seen)
+    {
+        return Daisy::_clone(*this, __seen, [&](auto &__copy) {
+            Daisy::_copyField(__copy.started, this->started, __seen);
+        });
+    }
+    static std::shared_ptr<Timer> _Daisy_new()
+    {
+        Daisy::Threads::checkAlive();
+        auto __obj = std::make_shared<Timer>();
+        __obj->constructor(Daisy::Threads::activeSlaveChannel);
+        return __obj;
+    }
+};
+
+void _daisyInit()
+{
+}
+}
+
 export struct Job {
     Daisy::String name;
     Daisy::Integer timeout_ms;
@@ -96,7 +149,7 @@ auto job_time = static_cast<Daisy::Integer>(Daisy::math::randomInt(static_cast<D
         if (!(++__daisyPasses & 1023))
             Daisy::Threads::checkAlive();
         task_log->with([&](auto &__self) { return Daisy::util::listpush(__self, (Daisy::String("job [") + Daisy::util::toString(job.get().name) + Daisy::String("] working...."))); });
-        Daisy::Timing::sleepMs(static_cast<Daisy::Integer>(10));
+        Daisy::Timing::sleep_ms(static_cast<Daisy::Integer>(10));
     }
 }
 task_log->with([&](auto &__self) { return Daisy::util::listpush(__self, (Daisy::String("\t[DONE] ") + Daisy::util::toString(job.get().name))); });
@@ -112,7 +165,7 @@ else {
     return Daisy::_Local<ExitStatus>(((ExitStatus){.job = Daisy::deepCopy(job), .message = Daisy::String("FINISHED"), .status = static_cast<Daisy::Integer>(0)})).get();
 }
 }
-export Daisy::Timer timer = {};
+export std::shared_ptr<bud_timer_1::Timer> timer = {};
 export Daisy::LocalList<Daisy::Threads::Handler<Daisy::_Local<ExitStatus>>> wd_handles = {};
 export Daisy::LocalList<Daisy::_Local<ExitStatus>> res = {};
 
@@ -121,14 +174,14 @@ int main()
 {
     Daisy::builtin::file::_exe_path = "/Users/nico/Documents/DaisyLang/discard/p.bud";
 
+    bud_timer_1::_daisyInit();
     jobs = Daisy::LocalList<Daisy::_Local<Job>>(Daisy::List<Daisy::_Local<Job>>{Daisy::_Local<Job>(((Job){.name = Daisy::String("SENSOR   "), .timeout_ms = static_cast<Daisy::Integer>(100)})), Daisy::_Local<Job>(((Job){.name = Daisy::String("TIMER    "), .timeout_ms = static_cast<Daisy::Integer>(200)})), Daisy::_Local<Job>(((Job){.name = Daisy::String("HOUSEKEEP"), .timeout_ms = static_cast<Daisy::Integer>(50)}))});
-    timer = Daisy::Timer();
-    timer.start();
-    wd_handles = Daisy::util::listmap(Daisy::deepCopy(jobs).get(), [&](auto job) { return Daisy::Threads::spawn(watchdog_run, job.get()); });
+    timer = bud_timer_1::Timer::_Daisy_new();
+    wd_handles = Daisy::util::listmap(Daisy::deepCopy(jobs).get(), [&](const auto job, auto...) { return Daisy::Threads::spawn(watchdog_run, job.get()); });
     res = Daisy::Threads::awaitAll(wd_handles.get());
-    Daisy::builtin::io::print((Daisy::String("All tasks exited in ") + Daisy::util::toString(timer.elapsed()) + Daisy::String("ms\n")));
-    Daisy::builtin::io::print(Daisy::util::listjoin(Daisy::util::listmap(res.get(), [&](auto status) { return (Daisy::String("JOB[") + Daisy::util::toString(status.get().job.get().name) + Daisy::String("] EXIT[") + Daisy::util::toString(status.get().message) + Daisy::String("] ")); }).get(), Daisy::String("\n")));
-    Daisy::builtin::io::print((Daisy::String("\n") + Daisy::util::toString(Daisy::util::listjoin(task_log->with([&](auto &__self) { return Daisy::deepCopy(Daisy::util::listmap(__self, [&](auto s, auto i) { return (Daisy::String("(") + Daisy::util::toString(Daisy::util::strpadend(Daisy::util::toString(i), static_cast<Daisy::Integer>(3))) + Daisy::String(") : ") + Daisy::util::toString(s)); })); }).get(), Daisy::String("\n")))));
+    Daisy::builtin::io::print((Daisy::String("All tasks exited in ") + Daisy::util::toString(timer->elapsed(Daisy::Threads::activeSlaveChannel)) + Daisy::String("ms\n")));
+    Daisy::builtin::io::print(Daisy::util::listjoin(Daisy::util::listmap(res.get(), [&](const auto status, auto...) { return (Daisy::String("JOB[") + Daisy::util::toString(status.get().job.get().name) + Daisy::String("] EXIT[") + Daisy::util::toString(status.get().message) + Daisy::String("] ")); }).get(), Daisy::String("\n")));
+    Daisy::builtin::io::print((Daisy::String("\n") + Daisy::util::toString(Daisy::util::listjoin(task_log->with([&](auto &__self) { return Daisy::deepCopy(Daisy::util::listmap(__self, [&](auto s, auto i, auto...) { return (Daisy::String("(") + Daisy::util::toString(Daisy::util::strpadend(Daisy::util::toString(i), static_cast<Daisy::Integer>(3))) + Daisy::String(") : ") + Daisy::util::toString(s)); })); }).get(), Daisy::String("\n")))));
 
     Daisy::Threads::join_all();
     return 0;
@@ -147,6 +200,7 @@ int main()
 * compile: `bud examples/showcase.bud -o a.out`
 * rerun on every save: `bud --run examples/showcase.bud --watch`
 * see generated code: `bud examples/showcase.bud --generate`  
+* documentation link: `bud --docs`
 
 ## Status
 * variables: `let, shared, const, declare`

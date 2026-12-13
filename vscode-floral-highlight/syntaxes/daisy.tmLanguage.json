@@ -78,7 +78,7 @@
         {
           "comment": "import <name>: a library from the .bconfig's libs",
           "name": "string.quoted.other.lt-gt.floral",
-          "match": "(?<=\\bimport\\s)\\s*<\\w+>"
+          "match": "(?<=\\bimport\\s|\\bfrom\\s)\\s*<\\w+>"
         },
         {
           "name": "string.quoted.double.floral",
@@ -122,7 +122,7 @@
       "patterns": [
         {
           "name": "keyword.control.floral",
-          "match": "\\b(if|elif|else|while|repeat|break|continue|return|end|try|catch|spawn|await|import|void(?=\\s+[A-Za-z_])|export|as)\\b|\\block(?=\\s*\\(.*\\)\\s*:)"
+          "match": "\\b(if|elif|else|while|repeat|break|continue|return|end|try|catch|spawn|await|import|void(?=\\s+[A-Za-z_])|export|as)\\b|\\block(?=\\s*\\(.*\\)\\s*:)|\\bfrom(?=\\s*[<\"'])"
         },
         {
           "name": "storage.type.floral",
