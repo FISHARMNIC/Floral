@@ -30,7 +30,7 @@ A call and a `spawn` have the same effect on the caller. For a list or struct pa
 | `shared List<T> x` | the caller's shared value, locked | no |
 | `unsafe List<T> x` | the caller's [unsafe](/Floral/Variables/Variables.html) data, no lock | no |
 
-Class objects are always references. A `const` parameter is not copied on a call, so if the same data is changed during the call (through a global, say) the function sees the change.
+Class objects are always references, so a parameter that takes one must be marked: `const` to only read it, `shared` to change it (the argument is then made with `shared x = ...`, or is a new object such as `Bag()`; `shared Bag?` also takes `None`). An override marks its parameters as the base does. A `const` parameter is not copied on a call, so if the same data is changed during the call (through a global, say) the function sees the change.
 
 Only `unsafe` data can be passed to an `unsafe` parameter. Such a parameter cannot be reassigned, change its items or fields instead, and a function that has one cannot be used as a value.
 
@@ -125,7 +125,7 @@ def clamp(Int x, Int lo, Int hi) -> Int:
 
 ## Lambdas
 
-Anonymous functions are written with `lam` or `lambda`. A return type annotation is required when passing to methods like `map`.
+Anonymous functions are written with `lam` or `lambda`. A return type annotation is required when passing to methods like `map`. Parameters that take an object, list or struct are marked `const` or `shared` like function parameters (lists and structs also allow `unsafe`).
 
 ```
 let double = lambda(Int x) -> Int: x * 2

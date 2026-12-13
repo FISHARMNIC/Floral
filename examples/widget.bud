@@ -16,14 +16,14 @@ shared bar = W.Progress(sliderValue, gap)
 def showBar(Float value, Bool on):
     bar.setFraction(value if on else 0.0)
 
-const checkbox = W.Checkbox(
+shared checkbox = W.Checkbox(
     text: "Show bar",
     on: true,
     padding: gap,
     onChange: lambda(Bool on): showBar(sliderValue, on)
 )
 
-const slider = W.Slider(
+shared slider = W.Slider(
     low: 0.0,
     high: 1.0,
     value: sliderValue,
@@ -39,7 +39,7 @@ let view = W.Widget(
                 W.Button(
                     text: "${counter}", 
                     padding: gap, 
-                    onClick: lambda(W.Button button): button.setText("${counter += 1}")),
+                    onClick: lambda(shared W.Button button): button.setText("${counter += 1}")),
                 W.Button(
                     text: "Hello", 
                     padding: gap, 

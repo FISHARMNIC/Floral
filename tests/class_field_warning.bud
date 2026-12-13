@@ -1,4 +1,4 @@
-// a method that changes a plain field warns: threads share the object
+// a method may change plain fields: an object only reaches another thread when it is 'const' or 'shared'
 class Bag:
     let n = 0
     let List<Int> items = []
@@ -25,8 +25,6 @@ b.add(2)
 b.show()
 
 /*
-@@@WARNS@@@ method 'add' changes unshared field 'n', consider using 'shared' for thread safety
-@@@WARNS@@@ method 'add' changes unshared field 'items', consider using 'shared' or 'unsafe'
 @@@EXPECTS@@@
 3 [2] 1 2 [2]
 @@@END@@@

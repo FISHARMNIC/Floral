@@ -17,7 +17,7 @@ class Node:
     shared Node? next
     def constructor(Int v):
         value = v
-    def link(Node n):
+    def link(shared Node n):
         next = n
     def unlink():
         next = None
@@ -29,7 +29,7 @@ class Node:
         return value
 
 let a = Node(1)
-let b = Node(2)
+shared b = Node(2)
 a.link(b)
 print(a.nextValue())
 a.unlink()

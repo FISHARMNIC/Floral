@@ -47,7 +47,7 @@ class Pair:
     def sum -> Int:
         return first.get() + second.get()
 
-def bump(Counter c):
+def bump(shared Counter c):
     c.add(100)
 
 shared c = Counter("c", 10)

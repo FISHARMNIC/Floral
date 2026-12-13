@@ -1,0 +1,15 @@
+// @@@FAILS@@@
+// what a method of a const object returns is const too
+class Item:
+    let Int x = 0
+    def set(Int v):
+        x = v
+
+class Box:
+    let Item item = Item()
+    def first() -> Item:
+        return item
+
+const b = Box()
+let i = b.first()
+i.set(1)

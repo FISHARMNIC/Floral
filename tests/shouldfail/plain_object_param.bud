@@ -1,0 +1,10 @@
+// a class object parameter must be marked const or shared, like a list
+class Bag:
+    let Int n = 0
+
+def read(Bag b):
+    print(b)
+
+/*
+@@@FAILS@@@
+*/

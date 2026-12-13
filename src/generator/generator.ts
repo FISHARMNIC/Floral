@@ -91,6 +91,11 @@ export function requireShared(expected: DTypes.Type, actual: DTypes.Type, what: 
 
 // An Integer going where a Float is declared becomes a Float, also inside a list literal
 export function Widen(value: DTypes.TypedValue, expected: DTypes.Type): DTypes.TypedValue {
+    // a brand new object, or `this`, going where a shared one is expected becomes shared
+    if ((value.fresh || value.share) && DTypes.isUserClass(expected) && expected.sharedObject && DTypes.isUserClass(value.type) && !value.type.sharedObject && !(value.type as any).type.local) {
+        value.share?.();
+        return { ...value, type: { ...value.type, sharedObject: true }, name: `Daisy::shareObject(${value.name})` };
+    }
     // `label`: a named argument keeps its name
     if (DTypes.isFloat(expected) && DTypes.isInteger(value.type)) {
         return { ...TypeString(DTypes.resolve("Float"), `static_cast<${DTypes.Primitive.Float}>(${Unwrap(value)})`), label: value.label };
@@ -102,14 +107,25 @@ export function Widen(value: DTypes.TypedValue, expected: DTypes.Type): DTypes.T
         const isNone = DTypes.isPrimitive(value.type) && value.type.type === DTypes.Primitive.None && value.name === "";
         if (isNone) return { ...TypeString(optional, `${cpp}()`), label: value.label };
         const item = Widen(value, expected.typeArgs![0]);
-        if (CompareTypes(item.type, expected.typeArgs![0])) return { ...TypeString(optional, `${cpp}(${Plain(item).name})`), label: value.label };
+        const want = expected.typeArgs![0];
+        // the box says what is really in it, for the shared and const checks
+        const held = DTypes.isUserClass(want) ? DTypes.resolveGeneric("Optional", { ...want, sharedObject: item.type.sharedObject, const: item.type.const })
+            : DTypes.isList(want) && DTypes.isList(item.type) ? DTypes.resolveGeneric("Optional", { ...item.type, wrapType: want.wrapType })
+            : optional;
+        if (CompareTypes(item.type, want)) return { ...TypeString(held, `${cpp}(${Plain(item).name})`), label: value.label };
     }
     if (DTypes.isList(expected) && value.elements) {
         const item = expected.type.itemType;
         const entries = value.elements.map(x => Widen(x, item));
+        entries.forEach(x => requireShared(item, x.type, 'A list entry'));
         // [Button(), Button()] where a List<Widget> goes: build the literal as one, each item is a Widget
         const asParent = entries.length > 0 && DTypes.isUserClass(item) && entries.every(x => CompareTypes(x.type, item));
-        if (asParent || entries.some((x, i) => x !== value.elements![i])) return { ...Generator.Expressions.arrayLiteral(entries, asParent ? { ...item, wrapType: undefined } : undefined), label: value.label };
+        if (asParent || entries.some((x, i) => x !== value.elements![i])) {
+            let { type, ...built } = Generator.Expressions.arrayLiteral(entries, asParent ? { ...item, wrapType: undefined } : undefined);
+            // const objects in it stay const
+            if (DTypes.isList(type) && DTypes.isList(value.type) && value.type.type.itemType.const) type = { ...type, type: { ...type.type, itemType: { ...type.type.itemType, const: true } } };
+            return { ...built, type, label: value.label };
+        }
     }
     return value;
 }
@@ -306,7 +322,7 @@ ${construct}return __obj;
             }
 
             // not on lambdas: a const closure could not be called if it is mutable
-            const constant = target.const && !DTypes.isFunction(target) ? "const " : "";
+            const constant = target.const && !target.rebindable && !DTypes.isFunction(target) ? "const " : "";
             return TypeString(target, `${constant}auto ${name} = ${wrappedValue};\n`);
         }
 

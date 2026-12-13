@@ -4,7 +4,7 @@ class Node:
     shared Int count = 0
     shared List<Int> items = []
 
-    def constructor(Node? n):
+    def constructor(shared Node? n):
         // nobody else has the object yet
         if(n?):
             next = n

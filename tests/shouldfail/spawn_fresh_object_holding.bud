@@ -1,17 +1,17 @@
 // the new object holds an unshared one, so it is not on its own
 class Bag:
-    let Int n = 0
+    let Int n = 0 exposes(get: size)
 
 class Worker:
-    let Bag? bag = None
-    def constructor(Bag b):
-        bag = b
+    let Function<None>? f = None
+    def constructor(Function<None> g):
+        f = g
     def run:
         print(1)
 
 def work:
     let b = Bag()
-    await spawn Worker(b).run()
+    await spawn Worker(lambda(): print(b.size())).run()
 
 work()
 

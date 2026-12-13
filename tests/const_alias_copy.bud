@@ -29,10 +29,10 @@ def leak() -> List<Int>:
 let e = leak()
 e.push(2)
 
-grid.forEach(lambda(List<Int> r) -> None: r.push(2))
-let m = grid.map(lambda(List<Int> r) -> List<Int>: r)
+grid.forEach(lambda(unsafe List<Int> r) -> None: r.push(2))
+let m = grid.map(lambda(const List<Int> r) -> List<Int>: r)
 m[0].push(2)
-let f = grid.filter(lambda(List<Int> r) -> Bool: true)
+let f = grid.filter(lambda(const List<Int> r) -> Bool: true)
 f[0].push(2)
 
 print(a)

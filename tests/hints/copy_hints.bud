@@ -104,9 +104,9 @@ def pushUnsafe(unsafe List<Int> xs):
 def pushOptional(const List<Int>? xs):
     let own = copy(xs!)
     own.push(1)
-def ageDog(Dog d):
+def ageDog(shared Dog d):
     d.birthday()
-def ageOptionalDog(Dog? d):
+def ageOptionalDog(shared Dog? d):
     d!.birthday()
 
 shared Int p2 = 0
@@ -117,11 +117,11 @@ unsafe List<Int> p3 = [0]
 pushUnsafe(p3) // case call_unsafe
 print("case call_unsafe:", kind(p3.length() == 2))
 
-let p6 = Dog()
+shared p6 = Dog()
 ageDog(p6) // case call_object
 print("case call_object:", kind(p6.getAge() == 1))
 
-let Dog? p7 = Dog()
+shared Dog? p7 = Dog()
 ageOptionalDog(p7) // case call_optional_object
 print("case call_optional_object:", kind(p7!.getAge() == 1))
 

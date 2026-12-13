@@ -69,11 +69,44 @@ function typeWithoutValue(kind: ast.Declaration['kind'], varType: DTypes.Type): 
     }
 }
 
-// a const object stays const wherever it goes: copying the reference would lose that
+// whether `type` reaches a const object: itself, or one inside a list, T? or struct
+function constObject(type: DTypes.Type, inConst = false, seen = new Set<string>()): boolean {
+    if (holdsObject(type) && type.const) return true;
+    if (DTypes.isUserClass(type)) return inConst && !type.sharedObject;
+    const within = inConst || !!type.const;
+    if (DTypes.isList(type)) return constObject(type.type.itemType, within, seen);
+    if (DTypes.isOptional(type)) return constObject(type.typeArgs![0], within, seen);
+    if (!DTypes.isStruct(type) || seen.has(StringifyType(type))) return false;
+    seen.add(StringifyType(type));
+    return Object.values(type.type.properties).some(t => constObject(t, within, seen));
+}
+
+// a const object stays const wherever it goes: copying the reference would lose that.
+// A `const` place (`const List<Bag>`) may hold it
 function rejectConst(expected: DTypes.Type | undefined, value: DTypes.Type, what: string) {
-    if (expected && !expected.const && holdsObject(value) && value.const) {
+    if (expected && !expected.const && !DTypes.isAny(expected) && constObject(value)) {
         throw new DSError(`${what} would lose 'const': a const object${value.globalView ? " (a global read inside a function)" : ""} cannot be used where it could be changed`);
     }
+}
+
+// what a method of a const object returns may be the object itself or a part of it, so it is const too
+// shortcut: a new object from a factory method is const as well, track what a method returns if that bites
+function handedOut(receiver: DTypes.Type, result: DTypes.Type): DTypes.Type {
+    if (!receiver.const || result.wrapType === "shared") return result;
+    const inside = inherit(receiver, result);
+    return constObject(inside) ? inside : result;
+}
+
+// a value picked or built from ones that hold const objects keeps them const
+function keepConst(result: DTypes.TypedValue, from: DTypes.TypedValue[]): DTypes.TypedValue {
+    if (!from.some(v => constObject(v.type))) return result;
+    const t = result.type;
+    return { ...result, type: DTypes.isList(t) ? { ...t, type: { ...t.type, itemType: { ...t.type.itemType, const: true } } } : { ...t, const: true } };
+}
+
+// the arguments of a Bud function or method: const only goes to const parameters
+function rejectConstArgs(args: DTypes.TypedValue[], params: DTypes.TypedValue[], name: string) {
+    args.forEach((a, i) => a && params[i] && rejectConst(params[i].type, a.type, `Argument ${i + 1} of '${sourceName(name)}'`));
 }
 
 // a function reads an unshared global object, list or struct as const, so it cannot keep the reference for later
@@ -122,7 +155,7 @@ function asUnsafe(type: DTypes.Type): DTypes.Type {
 // The type of a declaration with a value. An explicit type wins over the value's type.
 function typeWithValue(kind: ast.Declaration['kind'], varType: DTypes.Type | undefined, valueType: DTypes.Type): DTypes.Type {
     if (kind === 'const') {
-        const constType: DTypes.Type = { ...(varType ?? valueType), const: true, unsafe: false };
+        const constType: DTypes.Type = { ...(varType ?? valueType), const: true, unsafe: false, rebindable: false };
         if (constType.wrapType === "shared") throw new DSError(`Constant declarations do not need to be shared, as they cannot be modified`);
         return asLocal(constType);
     }
@@ -150,7 +183,8 @@ function typeWithValue(kind: ast.Declaration['kind'], varType: DTypes.Type | und
     const raw: DTypes.Type = !varType && inferred.wrapType === "shared" ? { ...inferred, wrapType: undefined } : inferred;
     const base = asLocal(raw);
     if (kind === 'unsafe') return asUnsafe(base);
-    return base;
+    // `let w = constObject`: w may be given another object, which stays read only through it
+    return holdsObject(base) ? { ...base, rebindable: !!base.const } : base;
 }
 
 // an existing value, not one made by the expression: `a`, `a.b`, `a[0]`, `a!`
@@ -175,7 +209,18 @@ function isLockFree(t: DTypes.Type): boolean {
 // a list or struct parameter without 'shared', 'const' or 'unsafe' is copied on every call
 // C++ types (`cppType`) are passed by reference, so they are never copied
 function isPlainParam(t: DTypes.Type): boolean {
+    // a class object is never copied, so plain would let the function change the caller's object unannounced
+    if (holdsObject(t)) {
+        const object = (DTypes.isOptional(t) ? t.typeArgs![0] : t) as Extract<DTypes.Type, { kind: "class" }>;
+        return !t.const && t.wrapType !== "shared" && !object.sharedObject && !object.type.local;
+    }
     return (DTypes.isStruct(t) || DTypes.isList(t)) && !t.typeParam && t.wrapType !== "shared" && !t.const && !t.unsafe && !t.pureCppClass;
+}
+
+// what a function may do with a parameter
+function access(t: DTypes.Type): string {
+    const shared = t.wrapType === "shared" || t.sharedObject || (DTypes.isOptional(t) && !!t.typeArgs![0].sharedObject);
+    return `${!!t.const} ${shared} ${!!t.unsafe}`;
 }
 
 function checkConstReceiver(object: DTypes.TypedValue, method: DTypes.Function) {
@@ -250,7 +295,7 @@ function carry(target: DTypes.Type, value: DTypes.Type) {
 
 // which objects in a type are marked shared: C++ cannot tell them apart, the checks can
 function sharedShape(t: DTypes.Type): string {
-    return t.sharedObject ? "s" : DTypes.isList(t) ? `[${sharedShape(t.type.itemType)}]` : "";
+    return t.sharedObject ? "s" : DTypes.isList(t) ? `[${sharedShape(t.type.itemType)}]` : DTypes.isOptional(t) ? sharedShape(t.typeArgs![0]) : "";
 }
 
 // top level names become C++ globals, next to the generated entry point
@@ -262,6 +307,7 @@ function checkNotMain(name: string) {
 function inherit(parent: DTypes.Type, child: DTypes.Type): DTypes.Type {
     // objects reached through a global seen from a function are const too
     if (parent.globalView && DTypes.isUserClass(child)) return child.sharedObject ? child : { ...child, const: true, globalView: true };
+    if (parent.const && DTypes.isUserClass(child)) return child.sharedObject ? child : { ...child, const: true };
     if (!(DTypes.isList(child) || DTypes.isStruct(child) || DTypes.isOptional(child))) return child;
     const { const: _const, unsafe, globalView } = parent;
     if (globalView) return { ...child, const: true, globalView };
@@ -270,7 +316,7 @@ function inherit(parent: DTypes.Type, child: DTypes.Type): DTypes.Type {
 
 // The type a parameter or inferred return type takes from a value
 function valueType(type: DTypes.Type): DTypes.Type {
-    const { wrapType, const: _const, unsafe, ...rest } = type;
+    const { wrapType, const: _const, unsafe, rebindable, ...rest } = type;
     const plain = rest as DTypes.Type;
     if (!DTypes.isFunction(plain)) return plain;
     // only the signature: a named function's C++ name must not follow the value around
@@ -749,7 +795,6 @@ export class Walker {
     }
 
     // the field or parameter of the function being compiled that `node` reaches an object through
-    // shortcut: an override changing its parameter is not seen through a call on the base class
     private rootOf(node?: ast.Expression): "field" | number | undefined {
         if (!node) return;
         const root = placeRoot(node);
@@ -781,12 +826,7 @@ export class Walker {
         args.forEach((arg, i) => {
             if (!arg || !holdsObject(arg.type) || arg.type.sharedObject) return;
             const changes = (seen: Set<unknown>) => changesParam(func, i, seen);
-            if (arg.type.const) {
-                const name = sourceName(func.name);
-                this.atEnd(() => changes(new Set()) && `Argument ${i + 1} of '${name}' is ${arg.type.globalView ? "a global object, which a function reads as const" : "const"}, and '${name}' changes it`);
-            } else {
-                this.changedBy(this.rootOf(arg.source as ast.Expression | undefined), changes);
-            }
+            if (!arg.type.const) this.changedBy(this.rootOf(arg.source as ast.Expression | undefined), changes);
         });
     }
 
@@ -843,7 +883,6 @@ export class Walker {
         return method;
     }
 
-    // An object is shared by every thread that has it, so a method changing a plain field can race
     private warnFieldWrite(target: ast.Expression) {
         const written = target;
         target = placeRoot(target);
@@ -860,7 +899,7 @@ export class Walker {
         // `let r = p` then `r.push()` writes p
         for (let name = target.type === 'Identifier' && !target.self ? target.name : undefined, hops = 0; name && hops < 20; name = this.aliases.get(name), hops++) {
             const type = this.reachedGlobal(name);
-            if (type && !type.const && !type.unsafe && type.wrapType !== "shared" && !type.sharedObject) {
+            if (type && (!type.const || type.rebindable) && !type.unsafe && type.wrapType !== "shared" && !type.sharedObject) {
                 throw new DSError(`A function or lambda cannot change the global '${name}', declare it 'shared'`);
             }
         }
@@ -868,14 +907,6 @@ export class Walker {
         for (let name = target.type === 'Identifier' && !target.self ? target.name : undefined; name && !this.writtenNames?.has(name); name = this.aliases.get(name)) {
             this.writtenNames?.add(name);
         }
-        const method = this.scope.findParentScope(ScopeType.Function)?.info;
-        // an exposed method's field already got its warning in visitField
-        if (!this.currentClass || this.currentClass.local || !method || method.name === "constructor" || this.inExposed) return;
-        if (target.type !== 'Identifier' || !this.scope.variable_isField(target.name, target.self)) return;
-        const type = this.scope.variable_find(target.name, target.self);
-        if (type.wrapType === "shared" || type.const || type.unsafe) return;
-        const options = isNested(type) ? "'shared' or 'unsafe'" : "'shared'";
-        DSWarn(`method '${method.name}' changes unshared field '${target.name}', consider using ${options} for thread safety`);
     }
 
 
@@ -896,7 +927,8 @@ export class Walker {
             if (t.unsafe) this.unsafeParams.add(t);
             // shortcut: a template body is only walked per instance, so its typed parameters keep the general warning
             if (template && isPlainParam(t)) {
-                DSWarn(`parameter '${x.name}' is local, meaning mutations won't be visible across spawn/call boundaries, and passing it can be slow for a large list or struct. Consider using 'shared' or 'const', or use 'unsafe' to ignore this.`);
+                DSWarn(holdsObject(t) ? `parameter '${x.name}' is a class object, mark it 'const' to only read it or 'shared' to change it`
+                    : `parameter '${x.name}' is local, meaning mutations won't be visible across spawn/call boundaries, and passing it can be slow for a large list or struct. Consider using 'shared' or 'const', or use 'unsafe' to ignore this.`);
             }
             // what a call does with the argument, as argHints says for a call (spawn copies a const one)
             const kind = t.wrapType === "shared" || t.unsafe || holdsObject(t) ? "ref" : isNested(t) ? (t.const ? "ref" : "copy") : undefined;
@@ -954,6 +986,7 @@ export class Walker {
         session.lineNumberStack.enter(node.line!);
         for (const p of funcinfo.params) {
             if (!isPlainParam(p.type)) continue;
+            if (holdsObject(p.type)) throw new DSError(`parameter '${p.name}' is a class object, mark it 'const' to only read it or 'shared' to change it`);
             throw new DSError(this.writtenNames!.has(p.name)
                 ? `parameter '${p.name}' is a copy, so the caller will not see its changes. Use 'shared' to change the caller's value, or make it 'const' and copy it with 'let ${p.name}Copy = copy(${p.name})'`
                 : `parameter '${p.name}' is never changed, mark it 'const' to avoid copying it on every call`);
@@ -1036,6 +1069,10 @@ export class Walker {
             if (overridden && StringifyType({ kind: "function", type: overridden }) !== StringifyType({ kind: "function", type: sig })) {
                 throw new DSError(`'${sig.name}' in class '${node.name}' must take and return the same types as in '${sourceName(parent!.name)}'`);
             }
+            // a call through the parent is checked against the parent's parameters only
+            if (overridden && overridden.params.some((p, i) => access(p.type) !== access(sig.params[i].type))) {
+                throw new DSError(`'${sig.name}' in class '${node.name}' must mark its parameters 'const', 'shared' or 'unsafe' as '${sourceName(parent!.name)}' does`);
+            }
             cls.methods[sig.name] = sig;
             this.scope.function_mark(sig.name, sig);
         }
@@ -1049,9 +1086,7 @@ export class Walker {
             throw new DSError(`The constructor of '${node.name}' must call super(...), the constructor of '${sourceName(parent!.name)}'`);
         }
         node.methods.forEach((method, i) => {
-            this.inExposed = !!method.exposed;
             members += this.functionCode(signatures[i], method, Generator.Functions.method(signatures[i], (!!parent || !!cls.hasChildren) && method.name !== "constructor"));
-            this.inExposed = false;
         });
 
         cls.fieldScope = { variables: { ...classScope.variables }, cnames: classScope.cnames };
@@ -1092,6 +1127,7 @@ export class Walker {
         const given = method.params.map((_, i) => !!args[i]);
         args = fillOptional(args, method.params);
         CheckArgumentTypes(args, method.params, name);
+        rejectConstArgs(args, method.params, name);
         this.passed(method, args);
         this.argHints(method, given, false);
         return markLocalResult(Generator.Functions.call(method, args), method, args);
@@ -1127,7 +1163,8 @@ export class Walker {
         if (cls.typeParams) throw new DSError(`'this' alone cannot be used in a generic class yet, use this.name`);
         this.fieldUses++; // a lambda using it must capture the object
         const handle = cls.parent ? `std::static_pointer_cast<${cls.name}>(this->shared_from_this())` : "this->shared_from_this()";
-        return TypeString({ kind: "class", type: cls }, handle);
+        // given to a `shared` place the object is marked shared, which counts as changing it: never on a const one
+        return { ...TypeString({ kind: "class", type: cls }, handle), share: () => this.changedBy("field", () => true) };
     }
 
     // a variable named super wins
@@ -1217,6 +1254,7 @@ export class Walker {
         if (fn && original?.const && holdsObject(original) && !fn.returnType.const) {
             throw new DSError(`'${fnName}' returns a const object${original.globalView ? " (a global read inside a function)" : ""}, declare it '-> const ${StringifyType(fn.returnType)}'`);
         }
+        if (fn) rejectConst(fn.returnType, expr.type, `The return value of '${fnName}'`);
         if (fn && losesShared(fn.returnType, expr.type)) throw new DSError(`'${fnName}' returns a shared object, declare it '-> shared ${StringifyType(fn.returnType)}'`);
         if (fn) requireShared(fn.returnType, expr.type, `The return value of '${fn.displayName ?? fn.name}'`);
         if (fn?.returnType.wrapType === "shared" && expr.type.wrapType !== "shared" && returned?.type === 'Identifier' && this.scope.variable_isField(returned.name, returned.self)) {
@@ -1273,6 +1311,7 @@ export class Walker {
             const value = Widen(visited, expected);
             carry(expected, value.type);
             rejectStoredGlobal(visited.type);
+            rejectConst(expected, visited.type, `Property "${name}" of struct "${node.structName}"`);
             if (!CompareTypes(expected, value.type)) {
                 throw new DSError(`Property "${name}" of struct "${node.structName}" expects an "${StringifyType(expected)}" but was given a "${StringifyType(value.type)}"`);
             }
@@ -1350,7 +1389,10 @@ export class Walker {
         if (holdsObject(type)) type.root = isPlace(node.value) || node.value.type === 'Identifier' ? this.rootOf(node.value) : undefined;
         if (type.wrapType === "shared") (value.elements ?? [value]).forEach(v => this.escapes(v));
         if (node.varType && node.kind !== 'shared') requireShared(node.varType, widened.type, `'${node.name}'`);
-        if (node.kind === 'shared' && (DTypes.isUserClass(type) || (DTypes.isOptional(type) && DTypes.isUserClass(type.typeArgs![0])))) value = { ...value, name: `Daisy::shareObject(${value.name})` };
+        if (node.kind === 'shared' && holdsObject(type)) {
+            if (!source.type.sharedObject) this.changedBy(this.rootOf(node.value), () => true);
+            value = { ...value, name: `Daisy::shareObject(${value.name})` };
+        }
         const cname = this.uniqueName(node.name, atTopLevel, value.name);
         this.scope.variable_mark({ name: node.name, type }, atTopLevel, cname);
         this.taint.set(cname, this.flow(readsFrom, true));
@@ -1599,7 +1641,7 @@ export class Walker {
         const captured = this.scope.variable_isCopied(node.name) || (this.scope.findParentScope(ScopeType.Lambda) && this.scope.variable_resolvesFromGlobal(node.name));
         if (local && captured) this.localCaptures++;
         if (this.scope.variable_isCopied(node.name)) this.captured ??= unsharedObject(type) ?? heldObject(type);
-        const unshared = deferred && !local && this.scope.variable_resolvesFromGlobal(node.name) && type.wrapType != "shared" && !type.const && !type.unsafe && !type.sharedObject;
+        const unshared = deferred && !local && this.scope.variable_resolvesFromGlobal(node.name) && type.wrapType != "shared" && (!type.const || type.rebindable) && !type.unsafe && !type.sharedObject;
         if (unshared) {
             DSWarn(`function or lambda accesses unshared global variable '${node.name}', consider using 'shared' or 'const' for thread safety`);
         }
@@ -1646,7 +1688,10 @@ export class Walker {
             if (DTypes.isFuture(args[0].type)) CompareTypes(args[0].type, object.type.type.itemType); // throws for a List<String>
         }
 
-        if (DTypes.isUserClass(object.type)) return this.callObjectMethod(this.objectMethod(node.object, object, node.method), node.method, args);
+        if (DTypes.isUserClass(object.type)) {
+            const result = this.callObjectMethod(this.objectMethod(node.object, object, node.method), node.method, args);
+            return { ...result, type: handedOut(object.type, result.type) };
+        }
 
         if (!DTypes.isClass(object.type)) {
             if (DTypes.isPrimitive(object.type) || DTypes.isList(object.type)) {
@@ -1671,6 +1716,14 @@ export class Walker {
                     const itemType = object.type.type.itemType;
                     if (node.method === 'sort') checkSort(itemType, callbackType);
                     if (!takesItem && callbackType && DTypes.isFunction(callbackType)) {
+                        const item = holdsObject(itemType) ? inherit(object.type, itemType) : itemType;
+                        for (const i of node.method === 'sort' ? [0, 1] : node.method === 'reduce' ? [1] : [0]) {
+                            const param = callbackType.type.params[i]?.type;
+                            if (!param || DTypes.isAny(param)) continue;
+                            if (param.wrapType === "shared") throw new DSError(`The items of '${node.method}' are not shared variables, take the parameter as 'const'`);
+                            requireShared(param, itemType, `'${node.method}'`);
+                            rejectConst(param, item, `An item given to '${node.method}'`);
+                        }
                         const firstParamType = callbackType.type.params[0]?.type;
                         if (firstParamType && !DTypes.isAny(firstParamType) && !CompareTypes(firstParamType, itemType)) {
                             throw new DSError(`'${node.method}' callback parameter must be '${StringifyType(itemType)}' (the list's item type), but got '${StringifyType(firstParamType)}'`);
@@ -1689,8 +1742,12 @@ export class Walker {
                         }
                     }
                 }
+                // the objects in a result are the list's own: const ones stay const
+                const self = DTypes.isList(object.type) && holdsObject(object.type.type.itemType)
+                    ? { ...object.type, type: { ...object.type.type, itemType: inherit(object.type, object.type.type.itemType) } }
+                    : object.type;
                 if (methodDef.inferReturnTypeFromSelf) {
-                    methodDef = { ...methodDef, returnType: methodDef.inferReturnTypeFromSelf(object.type) };
+                    methodDef = { ...methodDef, returnType: methodDef.inferReturnTypeFromSelf(self) };
                 } else if (methodDef.inferReturnType) {
                     const fnReturnType = callbackType && DTypes.isFunction(callbackType)
                         ? callbackType.type.returnType
@@ -1698,7 +1755,7 @@ export class Walker {
                     if (!fnReturnType || DTypes.isAny(fnReturnType)) {
                         throw new DSError(`'${node.method}' requires a typed callback - the return type must be known (add '-> Type' on the lambda)`);
                     }
-                    methodDef = { ...methodDef, returnType: methodDef.inferReturnType(object.type, fnReturnType) };
+                    methodDef = { ...methodDef, returnType: methodDef.inferReturnType(self, fnReturnType) };
                 }
                 const minParams = DTypes.minParams(methodDef);
                 const maxParams = methodDef.params.length;
@@ -1713,6 +1770,7 @@ export class Walker {
                     requireShared(object.type.type.itemType, args[1].type, `'${node.method}'`);
                     rejectSharedCopied(args[1].type, `pushed into a list`);
                     rejectStoredGlobal(args[1].type);
+                    rejectConst(object.type.type.itemType, args[1].type, `'${node.method}'`);
                     if (isShared || object.locked) this.escapes(args[1]);
                     else carry(object.type.type.itemType, args[1].type);
                 }
@@ -1726,6 +1784,8 @@ export class Walker {
                 const fieldType = DTypes.getProperties(structType)[node.method];
                 if (fieldType && DTypes.isFunction(fieldType)) {
                     args = orderArgs(args, { ...fieldType.type, positional: true }, node.method);
+                    rejectConstArgs(args, fieldType.type.params, node.method);
+                    args.forEach((a, i) => fieldType.type.params[i] && requireShared(fieldType.type.params[i].type, a.type, `Argument ${i + 1} of '${node.method}'`));
                     const argsStr = CallArgs(args, fieldType.type.params, a => Plain(a).name).join(", ");
                     return TypeString(fieldType.type.returnType, `${Unwrap(object)}.${node.method}(${argsStr})`);
                 }
@@ -1764,7 +1824,7 @@ export class Walker {
             ? Generator.Expressions.sharedOptional(object, node.method, args, methodDef.returnType)
             : Generator.Expressions.methodCall(object, methodDef, args, methodDef);
         // x! of a const T? is const too
-        return DTypes.isOptional(object.type) ? { ...result, type: inherit(object.type, result.type) } : result;
+        return DTypes.isOptional(object.type) ? keepConst({ ...result, type: inherit(object.type, result.type) }, args) : result;
     }
 
     visitFunctionCall(node: ast.FunctionCall): DTypes.TypedValue {
@@ -1923,12 +1983,14 @@ export class Walker {
             const t = args[0].type;
             if (holdsObject(t)) throw new DSError(`Class objects are never copied, give '${StringifyType(DTypes.isOptional(t) ? t.typeArgs![0] : t)}' a method that returns a new one`);
             if (!isNested(t)) throw new DSError(`'copy' takes a list, struct or optional value, not '${StringifyType(t)}'`);
+            if (constObject(t)) throw new DSError(`The copy would hold the same objects and lose their 'const'`);
             return Isolate(args[0]);
         }
         if (func.cname === "Daisy::shareCopy") {
             const t = args[0].type;
             const plainValue = DTypes.isPrimitive(t) || DTypes.isList(t) || DTypes.isOptional(t) || (DTypes.isStruct(t) && !t.pureCppClass);
             if (!plainValue || holdsObject(t)) throw new DSError(`'shareCopy' takes a number, String, Bool, list, struct or optional value, not '${StringifyType(t)}'`);
+            if (constObject(t)) throw new DSError(`The copy would hold the same objects and lose their 'const'`);
             const type: DTypes.Type = { ...t, const: false, unsafe: false, wrapType: "shared" };
             return TypeString(type, `Daisy::NewShared(${Unwrap(Isolate(args[0]))})`);
         }
@@ -1938,6 +2000,7 @@ export class Walker {
         CheckArgumentTypes(args, func.params, func.name, func.variadic);
         if (func.instantiate) func = func.instantiate(args);
         this.objectArgs(func, passedIn);
+        if (!func.cname || func.isValue || func.cname.endsWith("_Daisy_new")) rejectConstArgs(args, func.params, func.name);
         // builtins and C++ functions take plain values, see Generator.Functions.call
         if (!func.cname || func.isValue || func.cname.endsWith("_Daisy_new")) this.argHints(func, given, false);
         this.passed(func, args);
@@ -1947,7 +2010,7 @@ export class Walker {
             : func;
         const result = markLocalResult(Generator.Functions.call(resolvedFunc, args), resolvedFunc, args);
         // a new object nothing else reaches: not given an unshared one to hold either
-        return func.cname?.endsWith("_Daisy_new") ? { ...result, fresh: !passedIn.some(a => a && (unsharedObject(a.type) || heldObject(a.type))) } : result;
+        return func.cname?.endsWith("_Daisy_new") ? { ...result, fresh: !passedIn.some((a, i) => a && (unsharedObject(args[i].type) || heldObject(a.type))) } : result;
     }
 
     visitExprCall(node: ast.ExprCall): DTypes.TypedValue {
@@ -1968,6 +2031,7 @@ export class Walker {
 
         args = fillOptional(args, funcType.params);
         CheckArgumentTypes(args, funcType.params, funcType.name || callee.name, funcType.variadic);
+        rejectConstArgs(args, funcType.params, callee.name);
         const argsStr = CallArgs(args, funcType.params, (a, i) => funcType.params[i]?.type.wrapType === "shared" ? a.name : Plain(a).name).join(", ");
         return TypeString(funcType.returnType, `${callee.name}(${argsStr})`);
     }
@@ -1983,6 +2047,9 @@ export class Walker {
         this.scope.enter(immediate ? ScopeType.If : ScopeType.Lambda);
         node.params.forEach((p, i) => {
             const type: DTypes.Type = p.type ?? { kind: 'any' };
+            if (isPlainParam(type)) throw new DSError(holdsObject(type)
+                ? `lambda parameter '${p.name}' is a class object, mark it 'const' to only read it or 'shared' to change it`
+                : `lambda parameter '${p.name}' is a copy, mark it 'const' to only read it or 'shared' to change the caller's value`);
             const item = items && (!items.last || i === node.params.length - 1) && (isNested(type) || holdsObject(type)) && !type.sharedObject;
             this.scope.variable_mark({ name: p.name, type: item ? { ...type, root: items.root, ...(items.view && { const: true, globalView: true }) } : type });
         });
@@ -2007,7 +2074,7 @@ export class Walker {
         // the object a method's lambda keeps alive may not be shared
         const holds = this.captured ?? (usesObject ? this.currentClass!.name : undefined);
         this.captured = outerCapture ?? this.captured;
-        if (holdsObject(body.type) && body.type.const && !node.returnType?.const) throw new DSError(`This lambda returns a const object${body.type.globalView ? " (a global read inside a function)" : ""}, which the caller could change`);
+        if (constObject(body.type) && !node.returnType?.const) throw new DSError(`This lambda returns a const object${body.type.globalView ? " (a global read inside a function)" : ""}, which the caller could change`);
         return DTypes.isFunction(lambda.type) && (local || holds)
             ? { ...lambda, type: { ...lambda.type, type: { ...lambda.type.type, ...(local && { local: true }), ...(holds && { holds }) } } }
             : lambda;
@@ -2035,7 +2102,7 @@ export class Walker {
         }
         const same = (() => { try { return CompareTypes(then.type, otherwise.type); } catch { return false; } })();
         if (!same) throw new DSError(`Both sides of 'if ... else' must have the same type, got '${StringifyType(then.type)}' and '${StringifyType(otherwise.type)}'`);
-        return TypeString(then.type, `(${Unwrap(condition)} ? ${then.name} : ${otherwise.name})`);
+        return keepConst(TypeString(then.type, `(${Unwrap(condition)} ? ${then.name} : ${otherwise.name})`), [then, otherwise]);
     }
 
     visitBinaryOp(node: ast.BinaryOp): DTypes.TypedValue {
@@ -2084,7 +2151,10 @@ export class Walker {
             const object = this.visit(node.object);
             const args = this.visitArgs(node.args);
 
-            if (DTypes.isUserClass(object.type)) return { func: this.objectMethod(node.object, object, node.method), args, object: object.type, fresh: object.fresh };
+            if (DTypes.isUserClass(object.type)) {
+                const method = this.objectMethod(node.object, object, node.method);
+                return { func: { ...method, returnType: handedOut(object.type, method.returnType) }, args, object: object.type, fresh: object.fresh };
+            }
 
             if (DTypes.isClass(object.type)) {
                 const methodDef = object.type.type.methods?.[node.method];
@@ -2184,6 +2254,7 @@ export class Walker {
         const passedIn = [...args];
         args = fillOptional(args, func.params);
         CheckArgumentTypes(args, func.params, func.name);
+        if (!func.cname || func.isValue || func.cname.endsWith("_Daisy_new")) rejectConstArgs(args, func.params, func.name);
         if (!func.cname || func.isValue) this.argHints(func, given, true);
         const instance = func.instantiate?.(args) ?? func;
         this.objectArgs(instance, passedIn);
@@ -2262,8 +2333,8 @@ export class Walker {
             throw new DSError(`Cannot assign to an element of const '${object.name.replaceAll('.get()', '')}'`);
         }
 
-        if (setterValue) requireShared(itemType, setterValue.type, 'This list');
         if (setterValue) setterValue = Widen(setterValue, itemType);
+        if (setterValue) requireShared(itemType, setterValue.type, 'This list');
         if (setterValue && !CompareTypes(setterValue.type, itemType)) {
             throw new DSError(`List expects type "${StringifyType(itemType)}" but setting with type "${StringifyType(setterValue.type)}"`);
         }
@@ -2277,9 +2348,11 @@ export class Walker {
             throw new DSError(`An empty list needs a type, e.g. let List<Integer> a = []`);
         }
         const itemType = expected && DTypes.isList(expected) ? expected.type.itemType : undefined;
+        let anyConst = false; // taken before a const list or struct entry is copied
         let entries = node.elements.map(arg => arg.type === 'ListLiteral' && itemType && DTypes.isList(itemType)
             ? this.visitListLiteral(arg, itemType)
-            : (() => { const value = this.visit(arg); this.itemHint(arg, value); rejectSharedCopied(value.type, `put in a list`); rejectStoredGlobal(value.type); return Plain(Detach(value)); })());
+            : (() => { const value = this.visit(arg); this.itemHint(arg, value); rejectSharedCopied(value.type, `put in a list`); rejectStoredGlobal(value.type); anyConst ||= constObject(value.type); return Plain(Detach(value)); })());
+        anyConst ||= entries.some(x => constObject(x.type));
         // `[1, 2.5]` is a List<Float>
         const target = itemType ?? entries.find(x => DTypes.isFloat(x.type))?.type;
         if (target) entries = entries.map(x => Widen(x, target));
@@ -2311,7 +2384,10 @@ export class Walker {
             asClass = { ...(asClass ?? entries[0].type), wrapType: undefined, sharedObject: all };
         } else if (asClass) asClass = { ...asClass, sharedObject: itemType!.sharedObject };
 
-        return Generator.Expressions.arrayLiteral(entries, asClass);
+        const list = Generator.Expressions.arrayLiteral(entries, asClass);
+        // const objects put in stay const
+        if (!anyConst || !DTypes.isList(list.type)) return list;
+        return { ...list, type: { ...list.type, type: { ...list.type.type, itemType: { ...list.type.type.itemType, const: true } } } };
     }
 
     visitGenList(node: ast.GenList): DTypes.TypedValue {
@@ -2330,10 +2406,12 @@ export class Walker {
             if (DTypes.isUserClass(type) && type.sharedObject) throw new DSError(`'${node.target.name}' is a shared object, other threads use it: it cannot be given another one`);
         }
         if (node.target.type !== 'Identifier') rejectStoredGlobal(value.type);
+        const given = value.type; // before a const list or struct is copied
         value = this.assigned(node.value, value, node.target.type === 'Identifier' ? node.target.name : undefined, node.target);
 
         if (node.target.type === 'IndexAccess') {
             const list = this.visit(node.target.object).type;
+            rejectConst(NONE, given, 'An element of this list');
             if (list.wrapType === "shared") this.escapes(value);
             else if (DTypes.isList(list)) carry(list.type.itemType, value.type);
             return this.visitIndexAccess(node.target, Plain(value));
@@ -2341,6 +2419,7 @@ export class Walker {
 
         if (node.target.type === 'FieldAccess') {
             const owner = this.visit(node.target.object).type;
+            rejectConst((DTypes.isStruct(owner) && owner.type.properties[node.target.field]) || NONE, given, `'${node.target.field}'`);
             if (owner.wrapType === "shared") this.escapes(value);
             else if (DTypes.isStruct(owner) && owner.type.properties[node.target.field]) carry(owner.type.properties[node.target.field], value.type);
             return this.visitFieldAccess(node.target, Plain(value));
@@ -2351,7 +2430,7 @@ export class Walker {
         if (this.scope.variable_find(targetName, self).wrapType === "shared") this.escapes(value);
         else carry(this.scope.variable_find(targetName, self), value.type);
         const varType = this.scope.variable_find(targetName, self);
-        if (varType.const && !this.setsConstField(targetName, self)) {
+        if (varType.const && !varType.rebindable && !this.setsConstField(targetName, self)) {
             throw new DSError(`Cannot modify constant '${targetName}'`);
         }
 
@@ -2363,8 +2442,9 @@ export class Walker {
         }
         if (this.scope.variable_isField(targetName, self)) this.fieldUses++;
 
-        rejectConst(varType, value.type, `'${targetName}'`);
+        rejectConst(varType, given, `'${targetName}'`);
         value = Widen(value, varType);
+        requireShared(varType, value.type, `'${targetName}'`);
         if (!CompareTypes(value.type, varType)) {
             throw new DSError(`Cannot assign ${StringifyType(value.type)} to variable '${targetName}' of type ${StringifyType(varType)}`);
         }
@@ -2418,8 +2498,6 @@ export class Walker {
 
     // the class whose body is being visited
     private currentClass?: DTypes.Class;
-    // visiting a method made by `exposes`
-    private inExposed = false;
 
         // reads of local objects from outside the lambda being visited, see visitLambdaExpr
     private localCaptures = 0;

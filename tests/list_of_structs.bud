@@ -4,9 +4,9 @@ type Item = {String name, Int qty}
 let List<Item> items = [Item { name: "apple", qty: 2 }, Item { name: "pear", qty: 5 }]
 print(items.length())
 print(items[1].name)
-let total = items.map(lambda(Item x) -> Int: x.qty).reduce(lambda(Int acc, Int x) -> Int: acc + x)
+let total = items.map(lambda(const Item x) -> Int: x.qty).reduce(lambda(Int acc, Int x) -> Int: acc + x)
 print(total)
-print(items.map(lambda(Item x) -> String: x.name).join(", "))
+print(items.map(lambda(const Item x) -> String: x.name).join(", "))
 
 /*
 @@@EXPECTS@@@

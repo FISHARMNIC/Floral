@@ -39,28 +39,49 @@ inline thread_local std::vector<std::recursive_mutex *> _objectLocks;
 // the object of the method a thread was spawned to run: that call takes no lock
 inline thread_local const _ObjectLock *_spawnedMethod = nullptr;
 
+struct _ObjectGuard;
+// every method running on this thread, newest first
+inline thread_local _ObjectGuard *_objectFrames = nullptr;
+
 // shortcut: waiting for an object's lock is not woken by a cancel, and two objects locking each other deadlock
 struct _ObjectGuard {
+    _ObjectLock &lock;
+    _ObjectGuard *outer = _objectFrames;
     std::recursive_mutex *held = nullptr;
-    explicit _ObjectGuard(_ObjectLock &lock)
+    explicit _ObjectGuard(_ObjectLock &l) : lock(l)
     {
+        _objectFrames = this;
         if (_spawnedMethod == &lock) {
             _spawnedMethod = nullptr;
             return;
         }
-        if (!lock.shared.load(std::memory_order_relaxed)) return;
+        if (lock.shared.load(std::memory_order_relaxed)) take();
+    }
+    void take()
+    {
         held = &lock.mtx;
         held->lock();
         _objectLocks.push_back(held);
     }
     ~_ObjectGuard()
     {
+        _objectFrames = outer;
         if (!held) return;
-        _objectLocks.pop_back();
+        // not always the last one: _share() takes locks for older frames
+        _objectLocks.erase(std::next(std::find(_objectLocks.rbegin(), _objectLocks.rend(), held)).base());
         held->unlock();
     }
     _ObjectGuard(const _ObjectGuard &) = delete;
 };
+
+// Marks an object shared. Methods already running on it (it was this thread's alone until now) took no
+// lock, so they take it here, before another thread can get the object
+inline void _share(_ObjectLock &lock)
+{
+    if (lock.shared.exchange(true)) return;
+    for (auto *frame = _objectFrames; frame; frame = frame->outer)
+        if (&frame->lock == &lock) frame->take();
+}
 
 // lets go of every object lock while this thread waits. Declare it before the wait's own mutex lock,
 // so the objects are taken back only after that one is released
@@ -73,7 +94,7 @@ struct _Released {
 
 template <typename T> std::shared_ptr<T> shareObject(std::shared_ptr<T> object)
 {
-    object->_daisyLock.shared.store(true);
+    _share(object->_daisyLock);
     return object;
 }
 

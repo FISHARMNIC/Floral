@@ -1,0 +1,8 @@
+// @@@FAILS@@@
+// lambda parameters are marked like function parameters
+class Bag:
+    let Int n = 0
+    def add():
+        n += 1
+
+let change = lambda(Bag x): x.add()

@@ -16,7 +16,7 @@ class LinkedNode<T>:
     shared LinkedNode<T>? next exposes(get: getNext)
     shared T value             exposes(get: getValue, set: setValue)
 
-    def constructor(T myValue, LinkedNode<T>? myNext):
+    def constructor(T myValue, shared LinkedNode<T>? myNext):
         value = myValue
         next = myNext 
 
@@ -36,9 +36,9 @@ class LinkedNode<T>:
 
     
 class Linked<T>:
-    const LinkedNode<T>? head
+    shared LinkedNode<T>? head
 
-    def constructor(LinkedNode<T>? headNode):
+    def constructor(shared LinkedNode<T>? headNode):
         head = headNode
 
     def toString() -> String:
@@ -51,9 +51,9 @@ class Linked<T>:
             return s + "]"
         return "[]"
         
-let fourth = LinkedNode<Int>(3)
-let second = LinkedNode<Int>(2, fourth)
-let first  = LinkedNode<Int>(1, second)
+shared fourth = LinkedNode<Int>(3)
+shared second = LinkedNode<Int>(2, fourth)
+shared first  = LinkedNode<Int>(1, second)
 
 let list = Linked<Int>(first)
 

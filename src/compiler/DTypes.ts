@@ -37,6 +37,7 @@ export namespace DTypes {
     // wrapped: true means this value requires ->get() to read
     // typeParam: a generic class's type parameter. typeArgs/retype: how to rebuild a generic type with other arguments
     export type Type = TypeBase & { wrapType?: undefined | "shared" | "local", pureCppClass?: boolean, const?: boolean, unsafe?: boolean, sharedObject?: boolean,
+        rebindable?: boolean, // a `let` holding a const object, which may be given another one
         // an unshared global seen from inside a function: reads as const
         globalView?: boolean,
         // on a variable: the object in it is reached through a field, or through this parameter of its function
@@ -48,7 +49,9 @@ export namespace DTypes {
     // locked: set on fields reached through a shared struct. `expr` reads the field from `__s` inside root's lock
     export type TypedValue = { name: string, type: Type, isGlobal?: boolean, elements?: TypedValue[], locked?: { root: string, expr: string }, label?: string, source?: unknown,
         // on a parameter: C++ that makes its default value
-        defaultValue?: string, fresh?: boolean };
+        defaultValue?: string, fresh?: boolean,
+        // on `this`: call when the object is marked shared
+        share?: () => void };
     export type MarkedFunctions = Record<string, Function>;
     export type MarkedTypes = Record<string, Type>;
 

@@ -5,7 +5,7 @@ class Animal:
 class Dog extends Animal:
     def g -> Int:
         return 2
-def walk(Dog d):
+def walk(const Dog d):
     print(d.g())
 walk(Animal())
 

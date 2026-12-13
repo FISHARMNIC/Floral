@@ -22,7 +22,7 @@ shared rio = Dog("Rio", t)
 t.push("changed")
 print(rio.describe())
 
-def read(Dog d) -> String:
+def read(const Dog d) -> String:
     return d.describe()
 print(await spawn read(rio))
 

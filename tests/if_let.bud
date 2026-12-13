@@ -31,7 +31,7 @@ class Node:
     shared Node? next
     def constructor(Int v):
         value = v
-    def link(Node n):
+    def link(shared Node n):
         next = n
     def nextValue() -> Int:
         if(let n = next):
@@ -41,7 +41,8 @@ class Node:
         return value
 let a = Node(1)
 print(a.nextValue())
-a.link(Node(5))
+shared tail = Node(5)
+a.link(tail)
 print(a.nextValue())
 
 // while (let n = x): reads x before each pass, stops when it is empty; continue rereads it

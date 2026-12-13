@@ -156,12 +156,12 @@ export class CSTPrinter {
     return { type: 'DeclareStatement', kind, name, target, valueType, params: this.visitParamList(children), line: this.lineOf(children) };
   }
 
-  private visitParamList(children: any, inDef = false): ast.Param[] {
+  private visitParamList(children: any, inDef = false, allowUnsafe = inDef): ast.Param[] {
     return (children.paramList?.[0].children.param ?? []).map((p: any) => {
       if (p.children.expression && !inDef) throw new DSError(`Only 'def' parameters can have a default value`, this.lineOf(children));
       return {
         name: p.children.Identifier[0].image,
-        type: p.children.type ? this.getType(p.children.type[0].children, false, inDef) : undefined,
+        type: p.children.type ? this.getType(p.children.type[0].children, false, allowUnsafe) : undefined,
         ...(p.children.expression && { default: this.visitExpression(p.children.expression[0].children) }),
       };
     });
@@ -541,7 +541,7 @@ export class CSTPrinter {
   }
 
   private visitLambda(children: any): ast.LambdaExpr {
-    const params = this.visitParamList(children);
+    const params = this.visitParamList(children, false, true);
     const returnType = children.type ? this.getType(children.type[0].children) : undefined;
     const body = this.visitExpression(children.expression[0].children);
     return { type: 'LambdaExpr', params, body, returnType, line: this.lineOf(children) };
@@ -619,6 +619,10 @@ export class CSTPrinter {
     if (children.Question) resolved = DTypes.resolveGeneric('Optional', resolved, this.lineOf(children));
     // a shared class object is still a reference: the mark says its method calls lock it
     if (children.Shared && DTypes.isUserClass(resolved)) return { ...resolved, sharedObject: true };
+    // `shared T?` of a class is the shared object or None, not a shared variable
+    if (children.Shared && DTypes.isOptional(resolved) && DTypes.isUserClass(resolved.typeArgs![0])) {
+      return DTypes.resolveGeneric('Optional', { ...resolved.typeArgs![0], sharedObject: true }, this.lineOf(children));
+    }
 
     if (children.Shared) return { ...resolved, wrapType: "shared" };
     if (children.Const) return { ...resolved, const: true };

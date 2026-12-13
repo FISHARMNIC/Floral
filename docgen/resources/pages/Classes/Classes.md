@@ -21,7 +21,7 @@ let c = Counter("hits")
 c.add(2)
 ```
 
-Inside a method, fields and other methods are used by name, without a prefix, or as `this.name` and `this.name()`. `this` alone is the object itself, so a method can `return this` to let calls chain: `Box().add(1).add(2)`. `this.name` always means the field, also where a parameter has the same name (`this.name = name`). `constructor` is optional and runs when the object is created with `Counter(...)`.
+Inside a method, fields and other methods are used by name, without a prefix, or as `this.name` and `this.name()`. `this` alone is the object itself, so a method can `return this` to let calls chain: `Box().add(1).add(2)`. `this` can also be given to a `shared` parameter, as in `onClick(this)`: the object is shared from then on and its methods lock. `this.name` always means the field, also where a parameter has the same name (`this.name = name`). `constructor` is optional and runs when the object is created with `Counter(...)`.
 
 ## Visibility
 
@@ -29,11 +29,21 @@ Methods are called from outside with `object.method()`. Methods whose names star
 
 ## References
 
-Objects are references. Assigning an object, passing it to a function, or passing it to a spawned function never copies it. Only `const` or `shared` objects can go to another thread, also inside a list or struct. A function or lambda cannot call a changing method on a global object unless it is `shared`.
+Objects are references. Assigning an object, passing it to a function, or passing it to a spawned function never copies it. A parameter that takes an object is marked `const` (only read it) or `shared` (may change it), also in a lambda. Only `const` or `shared` objects can go to another thread, also inside a list or struct. A function or lambda cannot call a changing method on a global object unless it is `shared`.
 
 ## Shared objects
 
-`shared inbox = Inbox()` makes an object every thread can use: each method call locks the object until it returns, so its plain fields need no `shared` and a check-then-change inside one method is atomic. A parameter or list item that must be such an object is written `shared Inbox`, `List<shared Inbox>`. A shared object cannot be given another object later.
+`shared inbox = Inbox()` makes an object every thread can use: each method call locks the object until it returns, so its plain fields need no `shared` and a check-then-change inside one method is atomic. A parameter or list item that must be such an object is written `shared Inbox`, `List<shared Inbox>`, or `shared Inbox?` for the object or `None`. Storing such a parameter keeps the object itself. A new object can be passed straight in (`add(Inbox())`, `[Inbox()]`), it becomes shared. A shared object variable cannot be given another object later.
+
+```
+class Node:
+    shared Node? next
+    def constructor(shared Node? n):
+        next = n
+
+shared tail = Node(None)
+let head = Node(tail)
+```
 
 - The lock is released while the method waits in `sleepMs`, `await`, `receive` or `Signal` `wait`, so other threads can change the object meanwhile.
 - A spawned method (`spawn inbox.run()`) takes no lock and may only change `shared` fields.
@@ -43,11 +53,19 @@ A `shared` `Int`, `Float`, `Bool` or `Byte` field is lock-free, see [shared](/Fl
 
 ## Const objects
 
-A `const` object only allows methods that leave it unchanged. The compiler works this out: a method changes the object if it writes a field, also a `shared` one, calls such a method on itself or on a field, or a subclass overrides it with one that does.
+A `const` object only allows methods that leave it unchanged. The compiler works this out: a method changes the object if it writes a field, also a `shared` one, calls such a method on itself or on a field, shares `this`, or a subclass overrides it with one that does.
 
 ```
 const c = Counter("hits")
 c.add(1)       // error: add changes total. Use `let c`
+```
+
+A `const` object stays `const` wherever it goes. It cannot be put in a list, struct or field that could be changed (a `const List<Counter>` may hold it), and what is read out of a `const` list, struct or object is `const` too, including what its methods return. A `let` that received a `const` object may be given another one, for example to walk a chain of them; a `const` variable may not.
+
+```
+let w = start            // start is a const Node
+while(let n = w):
+    w = n.after()        // after() returns const Node?
 ```
 
 ## Const fields
@@ -81,7 +99,7 @@ The operations are `get` (returns a copy), `set`, `update` (takes a function fro
 
 ## Local classes
 
-A `local class` keeps its objects on the thread that made them. Its fields need no lock and give no warnings. The compiler checks that no object of it reaches another thread: it cannot be passed to or returned from `spawn`, stored in something `shared`, held by a class that is not local, or used by a function through a global. Passing one to a normal function call is fine, the call runs on the same thread.
+A `local class` keeps its objects on the thread that made them. Its fields need no lock and give no warnings. The compiler checks that no object of it reaches another thread: it cannot be passed to or returned from `spawn`, stored in something `shared`, held by a class that is not local, or used by a function through a global. Passing one to a normal function call is fine, the call runs on the same thread. Its parameters need no `const` or `shared`: `def bump(Path p)` may change the object, and a `const` one cannot be passed to it.
 
 ```
 local class Path:
@@ -164,7 +182,7 @@ class Dog extends Animal:
     def sound -> String:
         return "woof"
 
-def show(Animal a):
+def show(const Animal a):
     print(a.describe())
 
 show(Dog("rex"))

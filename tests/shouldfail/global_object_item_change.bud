@@ -6,7 +6,7 @@ class Bag:
 let bags = [Bag()]
 
 def work:
-    bags.forEach(lambda(Bag b): b.add())
+    bags.forEach(lambda(shared Bag b): b.add())
 
 work()
 

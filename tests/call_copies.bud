@@ -35,8 +35,8 @@ def run:
     inbox(b)
     untyped(a)
     Keeper().poke(a)
-    let f = lambda(List<List<Int>> x): read(x)
-    const pick = lambda(Box y): y.xs
+    let f = lambda(const List<List<Int>> x): read(x)
+    const pick = lambda(const Box y): y.xs
     let got = pick(b)
     got[0] = 4
     print(a, b.xs, read(a), f(a))

@@ -15,6 +15,27 @@ This branch is a code audit of Floral (the language that compiles to C++20). It 
 
 ## Unreleased
 
+### `this` can be shared, methods of `const` objects return `const` (2026-12-12)
+
+- Inside a method `this` can go where a shared object is expected (`f(this)` with a `shared` parameter, `shared me = this`). The object locks from then on, and methods already running on it take the lock at that moment. It counts as changing the object, so it is not allowed on a `const` one. Files: `walker.ts`, `generator.ts`, `Channel.hpp`, `Optional.hpp`. Tests: `this_shared.bud`, `shouldfail/this_shared_const.bud`.
+- Fixed: `shared me = this` (or `shared x = field`) in a method changed a `const` object, and left methods already running on it unlocked.
+- **Breaking:** what a method of a `const` object returns is `const` when it holds objects, also a new object from a factory method. Test: `shouldfail/const_method_returns_part.bud`.
+- **Lib:** `W.Button`'s `onClick` gets a `shared Button` again, and the first button in `examples/widget.bud` changes its own text.
+
+### Thread safety holes closed, the unshared field warning removed (2026-12-12)
+
+- Fixed: a `shared T` / `shared T?` object parameter takes a shared object or None and keeps the object, not the caller's variable (`examples/linked.bud` segfaulted). A new object (`Node()`) may go straight into a shared parameter or list of shared objects. Files: `cstPrinter.ts`, `generator.ts`. Test: `shared_object_params.bud`.
+- **Breaking:** a `const` object cannot be put in a list, struct or field that can be changed, also not through a list, ternary or `valueOr`; objects read out of a `const` list, struct or object are `const`. `copy`/`shareCopy` of a list holding `const` objects is an error. Tests: `shouldfail/const_object_in_list.bud`, `shouldfail/const_list_element.bud`, `shouldfail/unshared_to_shared_optional.bud`.
+- **Breaking:** lambda parameters need `const` or `shared` (lists and structs also allow `unsafe`), like function parameters. Test: `shouldfail/lambda_plain_object_param.bud`.
+- A `let` that received a `const` object may be given another one (the object stays read-only), so a loop can walk a `const T?` chain. A `const` variable still cannot.
+- A `local class` object needs no marker: a plain parameter may change it, a `const` one cannot be passed to it.
+- **Breaking, lib:** widgets given to other widgets are shared objects, so `examples/widget.bud` declares its checkbox and slider with `shared`.
+- The "method changes unshared field" warning is removed.
+
+### Class object parameters must be `const` or `shared` (2026-12-12)
+
+- **Breaking:** a class object parameter (also `T?`) must be marked `const` or `shared`, as lists and structs are. An override must mark its parameters as the base does. Files: `walker.ts`. Tests: `shouldfail/plain_object_param.bud`, `shouldfail/override_param_access.bud`.
+
 ### `onFinish` reports how the thread ended (2026-12-12)
 
 - `handle.onFinish(fn)` now runs however the thread ends and passes `(Int status, T? result, String? error)`, or `(status, error)` for a thread with no result: 0 returned, 1 error, 2 cancelled by a timeout. Files: `Spawn.hpp`, `Channel.hpp`, `DTypes.ts`. Test: `on_finish.bud`.
@@ -24,7 +45,6 @@ This branch is a code audit of Floral (the language that compiles to C++20). It 
 - **Breaking, renamed:** `sleep_ms` is `sleepMs`, `timeout` is `timeoutMs`.
 - **Breaking:** `await` of a receive future gives `String?`. None means there is no parent, or the thread has finished with nothing left (was `"__DT_NO_SPAWN"` and a runtime error).
 - **Breaking:** a spawned or shared-stored lambda may capture only `const`/`shared` objects. Returning a `const` object needs `-> const T`, a `shared` one `-> shared T`, and `let x = constObject` stays `const`. Inside a function or lambda an unshared global object, list or struct reads as `const`. An untyped parameter is `const` unless the argument is `shared`. Passing a `const` object to a parameter the function changes is an error.
-- **Not closed, so the "method changes unshared field" warning stays:** a `const` object (not a global) can still be stored in a list, struct or field and changed through it; a function value or lambda called with a `const` object, and an override that changes its parameter, are not checked; a lambda passed through a plain `Function` parameter into a generic place keeps its capture mark only where the walker follows the parameter.
 - New: `f?.(args)`, `obj?.method(args)`; default values for typed `def` parameters; `handler.onFinish(fn)`; `spawn SomeClass().method()`; `shared b = shareCopy(x)`; `done()` on a handler with no thread is a runtime error.
 - Fixed: a nested `def` failed in the C++ compiler, it is now a clear error.
 

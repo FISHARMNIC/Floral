@@ -22,9 +22,7 @@ local class Kennel:
                 best = dogs[i].describe().length()
         return best
 
-def ageTwice(Dog d) -> String:
-    d.birthday()
-    d.birthday()
+def show(const Dog d) -> String:
     return d.describe()
 
 def makeAndTrain -> String:
@@ -34,7 +32,9 @@ def makeAndTrain -> String:
 
 let rio = Dog()
 rio.learn("roll")
-print(ageTwice(rio))
+rio.birthday()
+rio.birthday()
+print(show(rio))
 
 let kennel = Kennel()
 kennel.add(rio)

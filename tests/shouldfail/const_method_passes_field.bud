@@ -1,5 +1,5 @@
 // a method giving its field to a function that changes it changes the object
-class Bag:
+local class Bag:
     let Int n = 0
     def add:
         n = n + 1
@@ -7,7 +7,7 @@ class Bag:
 def change(Bag b):
     b.add()
 
-class Holder:
+local class Holder:
     let bag = Bag()
     def all:
         change(bag)

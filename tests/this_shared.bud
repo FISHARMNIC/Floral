@@ -1,0 +1,86 @@
+// `this` given to a shared parameter: the object locks from then on, also for methods already running
+shared done = 0
+
+// not sleepMs, which lets go of object locks while it waits
+def hold():
+    cpp("std::this_thread::sleep_for(std::chrono::milliseconds(100))")
+
+class Base:
+    let Int unused = 0
+    def set(Int v):
+        unused = v
+
+def poke(shared Base c):
+    c.set(2)
+    done += 1
+
+def start(shared Base? c):
+    if(let o = c):
+        spawn poke(o)
+
+class Cell extends Base:
+    let Int x = 0
+    let Function<None, shared Cell>? onClick
+
+    def set(Int v):
+        x = v
+
+    def show():
+        print(x)
+
+    // the other thread has to wait until this returns, so its 2 is written last
+    def direct():
+        start(this)
+        hold()
+        x = 1
+
+    def hand():
+        start(this)
+
+    def nested():
+        hand()
+        hold()
+        x = 1
+
+    def viaLocal():
+        shared me = this
+        spawn poke(me)
+
+    def declared():
+        viaLocal()
+        hold()
+        x = 1
+
+    def click():
+        if(let f = onClick):
+            f(this)
+
+    def setCallback():
+        onClick = lambda(shared Cell me): me.set(7)
+
+let a = Cell()
+a.direct()
+waitUntil(done == 1)
+a.show()
+
+let b = Cell()
+b.nested()
+waitUntil(done == 2)
+b.show()
+
+let c = Cell()
+c.declared()
+waitUntil(done == 3)
+c.show()
+
+let d = Cell()
+d.setCallback()
+d.click()
+d.show()
+
+/* @@@EXPECTS@@@
+2
+2
+2
+7
+@@@END@@@ */

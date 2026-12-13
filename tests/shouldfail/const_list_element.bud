@@ -1,0 +1,9 @@
+// @@@FAILS@@@
+// what is read out of a const list is const
+class Bag:
+    let Int n = 0
+    def add():
+        n += 1
+
+const bags = [Bag()]
+bags[0].add()

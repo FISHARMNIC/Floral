@@ -1,0 +1,9 @@
+// @@@FAILS@@@
+// a const object cannot go into a list that can be changed
+class Bag:
+    let Int n = 0
+    def add():
+        n += 1
+
+const b = Bag()
+let bags = [b]

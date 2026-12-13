@@ -59,22 +59,22 @@ class Node:
     def __visit -> Int:
         return id
 
-    def add(Node k):
+    def add(shared Node k):
         kids.push(k)
 
     def sum -> Int:
-        return kids.map(lambda(Node k) -> Int: k.__visit()).reduce(lambda(Int a, Int b) -> Int: a + b)
+        return kids.map(lambda(const Node k) -> Int: k.__visit()).reduce(lambda(Int a, Int b) -> Int: a + b)
 
 class Leaf extends Node:
-    def first(Node other) -> Int:
+    def first(const Node other) -> Int:
         return other.__visit()
 
 // a list literal of children goes where a List<Animal> is expected; `return this` chains, also in a child class
 class Pack:
     let List<Animal> members = []
 
-    def addAll(const List<Animal> more) -> Pack:
-        more.forEach(lambda(Animal a): members.push(a))
+    def addAll(const List<shared Animal> more) -> Pack:
+        more.forEach(lambda(shared Animal a): members.push(a))
         return this
 
     def size -> Int:
@@ -84,7 +84,7 @@ class Kennel extends Pack:
     def self -> Kennel:
         return this
 
-def speak(Animal a) -> String:
+def speak(const Animal a) -> String:
     return a.describe()
 
 let d = Dog("rex", 2)
@@ -104,7 +104,7 @@ print(p.describe())
 let List<Animal> zoo = []
 zoo.push(d)
 zoo.push(Cat("kit"))
-zoo.forEach(lambda(Animal x): print(x.sound()))
+zoo.forEach(lambda(const Animal x): print(x.sound()))
 
 let tree = Node(1)
 tree.add(Node(2))

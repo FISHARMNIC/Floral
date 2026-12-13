@@ -27,7 +27,7 @@ print(places, rio.getPlaces())
 print(rio.placeCount(), rio.kindLength())
 
 rio.setAge(5)
-def birthdays(Dog d):
+def birthdays(shared Dog d):
     repeat(let i = 0, 1000):
         d.updateAge(lambda(Int a) -> Int: a + 1)
 let a = spawn birthdays(rio)

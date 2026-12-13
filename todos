@@ -13,6 +13,7 @@ FIX
 * shared objects: no `lock(obj):` to make several method calls atomic, and waiting for an object's lock is not woken by a timeout() cancel
 * the read-then-write warning (checkedStep in walker.ts) doesn't follow values through function calls or across loop iterations, so it can miss some races
     -> e.g. a helper that returns a shared field's value, or a local read at the end of one loop pass and written back in the next
+* const hole: inside a method, changing what another call on this object returns does not count as changing it (`def sneak(): first().set(3)`, where first() returns a field), so it is allowed on a `const` object
 * the error for changing a const method result shows generated C++ (`Cannot call 'push' on const 'rio->places(activeSlaveChannel)'`)
 * cppFunction and cppType spawn args are still shared across threads uncopied
 * switch cpp backend to lock-free based system i.e. lock free queues and stuff maybe using CAS or best system
@@ -92,10 +93,9 @@ FEATURES:
     -> catch: storing n in a list or struct, returning it or passing it to a non-const parameter deep copies it, where let would share it
     -> needs parser, binding type, docs (Types.md) and editor support
 
-HOLES LEFT IN THE THREAD SAFETY ERRORS (remove the "method changes unshared field" warning once all are closed, then delete this section)
-* a const object (param or variable, not a global) stored in a list, struct or field loses const
-* a function value or lambda called with a const object is not checked
-* an override that changes its parameter is not checked
+OPEN, found while closing the thread safety holes (2026-12-12)
+* `list + list` does not compile (C++ error)
+* a lambda passed through a plain `Function` parameter into a generic place keeps its capture mark only where the walker follows the parameter
 
 DROPPED
 * `using` keyword for type aliases (author decision)
@@ -116,7 +116,7 @@ DONE (details in CHANGES.md)
 * the whole test suite asks for "yes" at a real terminal before running (src/test.ts)
 * runtime batch (2026-12-11): timeout() cancels children, receive() on a finished thread fails, list index bounds check
 * todo batch 1 (2026-12-11): String+Int error, shared const error, Timer.start mutates, libc global names, method-as-property message, list literals typed from the target, missing struct field error, shared-in-list warning
-* methods warn when they change an unshared class field: tests/class_field_warning.bud
+* the "method changes unshared field" warning is gone: the thread safety holes are closed (const stored in a mutable place, unmarked lambda parameters, `shared T?` parameters)
 * unsafe keyword, call copies match spawn, restricted writes blocked: tests/unsafe_basic.bud, call_copies.bud
 * list.next() on handlers, results in finishing order: tests/next_finished.bud
 * receive as a future, with await and timeout(): tests/receive_future.bud

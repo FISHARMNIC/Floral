@@ -1,0 +1,15 @@
+// an override can't take as shared what the base takes as const
+class Bag:
+    shared Int n = 0
+
+class Base:
+    def use(const Bag b):
+        print(b)
+
+class Sub extends Base:
+    def use(shared Bag b):
+        b.n = 1
+
+/*
+@@@FAILS@@@
+*/

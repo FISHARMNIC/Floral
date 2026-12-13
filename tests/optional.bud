@@ -44,26 +44,27 @@ ys!.push(4)
 print(xs!, ys!)
 
 class Linked<T>:
-    let Linked<T>? next
+    const Linked<T>? next
     let T value
 
-    def constructor(T myValue, Linked<T>? myNext):
+    def constructor(T myValue, const Linked<T>? myNext):
         value = myValue
         next = myNext
 
     def getValue -> T:
         return value
 
-    def getNext -> Linked<T>?:
+    def getNext -> const Linked<T>?:
         return next
 
     def toString -> String:
-        let out = "[${value}"
-        let walker = next
-        while (walker?):
-            out = "${out}, ${walker!.getValue()}"
-            walker = walker!.getNext()
-        return "${out}]"
+        return "[${items()}]"
+
+    // recursive: a loop can't step a const chain, 'walker = walker!.getNext()' changes a const
+    def items -> String:
+        if (next?):
+            return "${value}, ${next!.items()}"
+        return "${value}"
 
 let third = Linked<Int>(3)
 let second = Linked<Int>(2, third)

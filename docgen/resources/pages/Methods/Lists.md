@@ -45,7 +45,7 @@ let evens = [1, 2, 3, 4].filter(lambda(Int x) -> Bool: x % 2 == 0)
 Calls a function on each element. What the callback returns is ignored.
 
 ```
-jobs.forEach(lambda(Job job): spawn worker(job))
+jobs.forEach(lambda(const Job job): spawn worker(job))
 ```
 
 ## The index

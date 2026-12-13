@@ -1,0 +1,12 @@
+// @@@FAILS@@@
+// an object that is not shared cannot go into a shared T? parameter
+class Bag:
+    let Int n = 0
+    def add():
+        n += 1
+
+def keep(shared Bag? b):
+    print(1)
+
+let b = Bag()
+keep(b)

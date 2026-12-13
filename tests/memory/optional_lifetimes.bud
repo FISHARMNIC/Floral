@@ -49,25 +49,23 @@ print("5 valueOr:", fallback, none?)
 // 6. class objects held only through optionals stay alive while reachable
 class Counter:
     shared Int count = 0
-    let Counter? next
+    const Counter? next
 
-    def constructor(Counter? after):
+    def constructor(const Counter? after):
         next = after
 
     def add(Int n) -> Int:
         count = count + n
         return count
 
-    def getNext -> Counter?:
+    def getNext -> const Counter?:
         return next
 
     def total -> Int:
-        let sum = count
-        let walker = next
-        while (walker?):
-            sum += walker!.read()
-            walker = walker!.getNext()
-        return sum
+        // recursive: a loop can't step a const chain
+        if (next?):
+            return count + next!.total()
+        return count
 
     def read -> Int:
         return count
@@ -86,13 +84,13 @@ let Counter? head = build(1000)
 print("6 chain total:", head!.total())
 
 // 7. the only reference to an object is the optional a spawned method runs on
-def spin(Counter? c, Int times) -> Int:
+def spin(shared Counter c, Int times) -> Int:
     repeat(let i = 0, times):
-        c!.add(1)
-    return c!.read()
+        c.add(1)
+    return c.read()
 
 shared Counter? solo = Counter()
-let h = spawn spin(solo, 500)
+let h = spawn spin(solo!, 500)
 solo = None
 print("7 object kept by thread:", await h, solo?)
 
@@ -100,7 +98,7 @@ print("7 object kept by thread:", await h, solo?)
 shared Counter? hub = Counter()
 let List<Handler<Int>> adders = []
 repeat(let i = 0, 6):
-    adders.push(spawn spin(hub, 100))
+    adders.push(spawn spin(hub!, 100))
 repeat(let i = 0, 6):
     await adders[i]
 print("8 one object, many copies:", hub!.read(), hub)

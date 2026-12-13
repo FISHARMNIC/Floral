@@ -59,7 +59,7 @@ struct Optional {
 // `shared Dog? x = Dog()`: marks the object inside, see shareObject in Channel.hpp
 template <typename T> Optional<std::shared_ptr<T>> shareObject(Optional<std::shared_ptr<T>> value)
 {
-    if (value.ptr) (*value.ptr)->_daisyLock.shared.store(true);
+    if (value.ptr) _share((*value.ptr)->_daisyLock);
     return value;
 }
 

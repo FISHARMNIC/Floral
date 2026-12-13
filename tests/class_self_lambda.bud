@@ -4,10 +4,10 @@ class Node:
     const String name
     shared List<Node> kids = []
 
-    def constructor(String n, List<Node>? more):
+    def constructor(String n, const List<shared Node>? more):
         name = n
         if (let m = more):
-            m.forEach(lambda(Node k): kids.push(k))
+            m.forEach(lambda(shared Node k): kids.push(k))
 
     def count -> Int:
         return kids.length()

@@ -12,7 +12,7 @@ words.sort()
 print(words)
 
 let List<Item> items = [Item { name: "pear", qty: 5 }, Item { name: "apple", qty: 2 }]
-items.sort(lambda(Item a, Item b) -> Int: a.qty - b.qty)
+items.sort(lambda(const Item a, const Item b) -> Int: a.qty - b.qty)
 print(items[0].name, items[1].name)
 
 shared List<Float> f = [2.5, 0.5]

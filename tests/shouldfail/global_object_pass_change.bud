@@ -5,7 +5,7 @@ class Bag:
 
 let bag = Bag()
 
-def change(Bag b):
+def change(shared Bag b):
     b.add()
 
 def work:

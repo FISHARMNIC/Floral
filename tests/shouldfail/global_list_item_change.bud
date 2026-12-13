@@ -1,7 +1,7 @@
 let List<List<Int>> rows = [[1]]
 
 def work:
-    rows.forEach(lambda(List<Int> r): r.push(2))
+    rows.forEach(lambda(unsafe List<Int> r): r.push(2))
 
 work()
 

@@ -37,10 +37,10 @@ window.onInteraction(...render again)
 */
 export class Widget:
 
-    shared List<Widget> children   exposes(length: getLength)
+    shared List<shared Widget> children   exposes(length: getLength)
     shared WidgetInfo currentLooks
 
-    def constructor(const Widget? child, const WidgetInfo? looks):
+    def constructor(shared Widget? child, const WidgetInfo? looks):
         if(let ch = child):
             children.push(ch)
             setState()
@@ -48,7 +48,7 @@ export class Widget:
             currentLooks.padding = look.padding
             render(look, true)
 
-    def append(const Widget child):
+    def append(shared Widget child):
         children.push(child)
         setState()
 
@@ -58,7 +58,7 @@ export class Widget:
     // Default render handler, just update the children
     def __update_self(const WidgetInfo newLooks):
         const area = inside(newLooks)
-        children.forEach(lambda(Widget widget): widget.render(area, true))
+        children.forEach(lambda(shared Widget widget): widget.render(area, true))
         return
 
     // The canvas keeps old pixels, so every widget first paints its whole area with the background.
@@ -68,7 +68,7 @@ export class Widget:
 
     // Called every frame (after frame()): widgets that react to the mouse override it and redraw themselves
     def interact():
-        children.forEach(lambda(Widget child): child.interact())
+        children.forEach(lambda(shared Widget child): child.interact())
 
     // whether the mouse is inside the part of this widget that is drawn (inside its padding)
     def __mouseOver() -> Bool:
@@ -85,11 +85,11 @@ export class Widget:
 
 export class HStack extends Widget:
 
-    def constructor(const List<Widget>? children, const Padding? padding):
+    def constructor(const List<shared Widget>? children, const Padding? padding):
         if(let pa = padding):
             currentLooks.padding = pa
         if(let ch = children):
-            ch.forEach(lambda(Widget child): this.children.push(child))
+            ch.forEach(lambda(shared Widget child): this.children.push(child))
         super()
 
     def __update_self(const WidgetInfo newLooks):
@@ -112,11 +112,11 @@ export class HStack extends Widget:
 
 export class VStack extends Widget:
 
-    def constructor(const List<Widget>? children, const Padding? padding):
+    def constructor(const List<shared Widget>? children, const Padding? padding):
         if(let pa = padding):
             currentLooks.padding = pa
         if(let ch = children):
-            ch.forEach(lambda(Widget child): this.children.push(child))
+            ch.forEach(lambda(shared Widget child): this.children.push(child))
         super()
 
     def __update_self(const WidgetInfo newLooks):
@@ -139,7 +139,7 @@ export class VStack extends Widget:
 
 export class Centererd extends Widget:
 
-    def constructor(const Widget child, const Padding? padding):
+    def constructor(shared Widget child, const Padding? padding):
         if(let pa = padding):
             currentLooks.padding = pa
         super(child)
@@ -165,12 +165,12 @@ export class Button extends Widget:
     let scale = S.DEF_SCALE
     let textHeight = S.DEF_THEIGHT
     shared String text
-    let Function<None, Button>? onClick
+    let Function<None, shared Button>? onClick
     // 0 idle, 1 mouse over, 2 pressed: it redraws only when this changes
     shared Int look = 0
     shared Bool held = false
 
-    def constructor(String text, const Padding? padding, Function<None, Button>? onClick):
+    def constructor(String text, const Padding? padding, Function<None, shared Button>? onClick):
         if(let pa = padding):
             currentLooks.padding = pa
         super()
@@ -223,7 +223,7 @@ export class Label extends Widget:
 // A darker box behind its child
 export class Panel extends Widget:
 
-    def constructor(const Widget? child, const Padding? padding):
+    def constructor(shared Widget? child, const Padding? padding):
         if(let pa = padding):
             currentLooks.padding = pa
         super(child)

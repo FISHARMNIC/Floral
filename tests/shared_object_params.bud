@@ -1,0 +1,61 @@
+// a `shared T?` parameter is the object or None, and keeping it keeps the object, not the caller's variable.
+// A new object may go straight into a shared parameter or list
+class Node:
+    let Int v
+    shared Node? next
+
+    def constructor(Int x, shared Node? n):
+        v = x
+        next = n
+
+    def total -> Int:
+        if(let n = next):
+            return v + n.total()
+        return v
+
+shared tail = Node(3, None)
+shared Node? maybe = tail
+let head = Node(1, Node(2, maybe))
+maybe = None
+print(head.total())
+
+def count(const List<shared Node> nodes) -> Int:
+    return nodes.length()
+
+shared first = Node(0, None)
+print(count([Node(1, None), first]))
+
+// a `let` holding a const object may be given another one
+const root = Node(1, Node(2, None))
+def depth(const Node start) -> Int:
+    let w = start
+    let d = 1
+    w = root
+    return d + w.total()
+print(depth(root))
+
+// a local class object never leaves its thread, so a plain parameter may change it
+local class Counter:
+    let Int n = 0
+    def add():
+        n += 1
+    def get -> Int:
+        return n
+
+def bump(Counter c):
+    c.add()
+
+let c = Counter()
+bump(c)
+let again = lambda(Counter x): x.add()
+again(c)
+print(c.get())
+
+/*
+@@@EXPECTS@@@
+6
+2
+4
+2
+@@@END@@@
+*/

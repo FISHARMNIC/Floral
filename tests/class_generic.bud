@@ -81,7 +81,7 @@ def seven -> Int:
 def addUp(Int a, Int b) -> Int:
     return a + b
 
-def useBox(Box<Int> b) -> Int:
+def useBox(const Box<Int> b) -> Int:
     return b.newest() + 1
 
 let pool = Pool<None>(4)

@@ -1,0 +1,12 @@
+// @@@FAILS@@@
+// sharing `this` lets whoever gets it change the object, so not on a const one
+class Cell:
+    let Int x = 0
+    def set(Int v):
+        x = v
+    def leak():
+        shared me = this
+        me.set(1)
+
+const c = Cell()
+c.leak()

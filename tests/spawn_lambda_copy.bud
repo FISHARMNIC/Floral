@@ -21,7 +21,7 @@ def run:
     let outer = lambda(Int x): apply(f, x)
     let List<Function<None, Int>> fs = [f]
     let op = Op { f: f }
-    let useArg = lambda(List<Int> a): a.push(7)
+    let useArg = lambda(const List<Int> a): copy(a).push(7)
     await spawn f(2)
     await spawn apply(f, 3)
     await spawn g(4)

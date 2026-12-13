@@ -36,6 +36,8 @@ A global object, list or struct that is not `shared` (or `unsafe`) reads as `con
 
 ## const
 
+A `const` object cannot be put in a list, struct or field that could be changed. A `let` that received a `const` object stays read-only but may be given another one.
+
 Declares an immutable value. No warning is produced when accessing a global `const` from inside a function.
 
 ```
