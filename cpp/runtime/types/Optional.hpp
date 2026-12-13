@@ -20,7 +20,7 @@ struct Optional {
     std::shared_ptr<T> ptr;
 
     Optional() = default; // None
-    Optional(const T &value) : ptr(std::make_shared<T>(value)) {}
+    Optional(const T &value) : ptr(_makeShared<T>(value)) {}
     Optional(Optional &&other) noexcept : ptr(std::move(other.ptr)) {}
     Optional(const Optional &other) : ptr(other.ptr) { if (_threadCopies && ptr) detach(); }
     Optional &operator=(Optional &&other) noexcept { ptr = std::move(other.ptr); return *this; }
@@ -51,7 +51,7 @@ struct Optional {
             return;
         }
         auto original = std::move(ptr);
-        ptr = std::make_shared<T>(*original);
+        ptr = _makeShared<T>(*original);
         entry->second = ptr;
     }
 };

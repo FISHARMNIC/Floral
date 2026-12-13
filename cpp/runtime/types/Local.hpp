@@ -21,13 +21,68 @@ struct _Copying {
     ~_Copying() { _threadCopies = before; }
 };
 
+// set once a thread's block cache is destroyed: later frees go to the heap. Not a member of the cache, the
+// compiler may drop a write a destructor makes to its own object
+inline thread_local bool _blocksClosed = false;
+
+// Lists, structs and T? live on the heap and are often made and dropped in a loop (a struct per pixel), where
+// malloc and free dominate. Each thread keeps the blocks it freed, per size, and reuses them
+template <std::size_t Size> struct _Blocks {
+    void *items[32];
+    int count = 0;
+    int padded = 0;      // blocks given a whole cache line so far
+    ~_Blocks()
+    {
+        _blocksClosed = true;
+        while (count) ::operator delete(items[--count]);
+    }
+    static _Blocks &mine()
+    {
+        static thread_local _Blocks blocks;
+        return blocks;
+    }
+};
+
+template <typename T> struct _Reuse {
+    using value_type = T;
+    _Reuse() = default;
+    template <typename U> _Reuse(const _Reuse<U> &) {}
+    T *allocate(std::size_t n) // allocate_shared only asks for one
+    {
+        auto &blocks = _Blocks<sizeof(T)>::mine();
+        if (n == 1 && !_blocksClosed && blocks.count) return static_cast<T *>(blocks.items[--blocks.count]);
+        // A loop's temporaries keep reusing the first blocks their thread asked for. Those get a cache line
+        // each (128 bytes on Apple silicon): two threads writing reference counts in one line run many times slower
+        std::size_t bytes = n * sizeof(T);
+        if (blocks.padded < 64 && bytes < 128) ++blocks.padded, bytes = 128;
+        return static_cast<T *>(::operator new(bytes));
+    }
+    void deallocate(T *p, std::size_t n)
+    {
+        auto &blocks = _Blocks<sizeof(T)>::mine();
+        if (n == 1 && !_blocksClosed && blocks.count < 32) blocks.items[blocks.count++] = p;
+        else ::operator delete(p);
+    }
+    bool operator==(const _Reuse &) const { return true; }
+};
+
+template <typename T, typename... Args> std::shared_ptr<T> _makeShared(Args &&...args)
+{
+    static_assert(alignof(T) <= __STDCPP_DEFAULT_NEW_ALIGNMENT__);
+#if __has_feature(address_sanitizer)
+    return std::make_shared<T>(std::forward<Args>(args)...); // --sanitize must see every free
+#else
+    return std::allocate_shared<T>(_Reuse<T>(), std::forward<Args>(args)...);
+#endif
+}
+
 template <typename T> class _Local {
 
     std::shared_ptr<T> ptr;
 
   public:
-    _Local() : ptr(std::make_shared<T>()) {}
-    _Local(T value) : ptr(std::make_shared<T>(std::move(value))) {}
+    _Local() : ptr(_makeShared<T>()) {}
+    _Local(T value) : ptr(_makeShared<T>(std::move(value))) {}
     _Local(_Local &&other) noexcept : ptr(std::move(other.ptr)) {}
     _Local(const _Local &other) : ptr(other.ptr) { if (_threadCopies) detach(); }
     _Local &operator=(_Local &&other) noexcept { ptr = std::move(other.ptr); return *this; }
@@ -48,7 +103,7 @@ template <typename T> class _Local {
             return;
         }
         auto original = std::move(ptr);
-        ptr = std::make_shared<T>();
+        ptr = _makeShared<T>();
         entry->second = ptr;
         *ptr = *original;
     }
@@ -96,14 +151,14 @@ template <typename T> T deepCopy(const T &v, std::map<const void *, std::shared_
     else if constexpr (_IsLocal<T>::value) {
         auto found = seen.find(&v.get());
         if (found != seen.end()) return *std::static_pointer_cast<T>(found->second);
-        auto copy = std::make_shared<T>();
+        auto copy = _makeShared<T>();
         seen[&v.get()] = copy;
         copy->get() = deepCopy(v.get(), seen);
         return *copy;
     }
     else if constexpr (_IsOptional<T>::value) {
         T copy;
-        if (v.ptr) copy.ptr = std::make_shared<typename T::value_type>(deepCopy(*v.ptr, seen));
+        if (v.ptr) copy.ptr = _makeShared<typename T::value_type>(deepCopy(*v.ptr, seen));
         return copy;
     }
     else if constexpr (_IsList<T>::value) {

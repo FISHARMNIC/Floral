@@ -12,7 +12,7 @@ const out_width = 512
 const out_height = 512
 const num_workers = 16
 const worker_height = out_height / num_workers
-const frames = 200
+const frames = 60
 
 let List<Byte> pixels
 pixels.resize(out_width * out_height * 3)
@@ -59,6 +59,9 @@ def draw():
     await workers
 
 repeat(let f = 0, frames):
+    // zoom into seahorse valley, so the view stays full of detail
+    start_re = -0.745 - zoom / 2.0
+    start_im = 0.11 - zoom / 2.0
     draw()
     zoom = zoom * 0.98
     iters = iters + 2
@@ -69,6 +72,6 @@ print("frames:", frames, "low:", low, "high:", high)
 
 /*
 @@@EXPECTS@@@
-frames: 200 low: 786432 high: 0
+frames: 60 low: 173487 high: 545867
 @@@END@@@
 */

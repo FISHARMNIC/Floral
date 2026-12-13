@@ -13,19 +13,56 @@ This branch is a code audit of Floral (the language that compiles to C++20). It 
 - A bug fix names the symptom and the cause, and points to its regression test in `examples/tests/`.
 - When an open item is fixed, move it from **Open issues** to the right section above and note the date.
 
+## Speedups (branch `speedup`, 2026-12-12 to 2026-12-13)
+
+No language changes. About 5x faster on a typical benchmark, far more where the old code did needless work. A 100x or 1000x gain across the board is not possible: `calls`, `spawn` and `messages` are within 1.2 to 1.6x of the same work written by hand in C++, and `mandelbrot` matches it.
+
+### Fixes
+
+- **Reading `list[i]` of a shared list copied the whole list** to get one item. It now copies that item (`_SharedData::at`, `Shared.hpp`, `generator.ts`).
+- **`s = s + x` on a local String built a new string each time**, quadratic in a loop. It now appends in place (`concat` in `walker.ts`, `Statements.assignment` in `generator.ts`).
+- **Every `spawn` scanned all earlier child threads.** The list is now pruned only when it has doubled. A finished child with children of its own stays, so a cancel still reaches them (`addChild`, `Channel.hpp`).
+- **`x = x + n` / `x - n` on a shared `Int` was a compare-and-swap retry loop.** With `n` a literal or plain local it is one atomic add (`add` in `Shared.hpp`, `step` in `walker.ts`).
+- **Copying a list of numbers or strings went item by item.** It is now one vector copy (`_isFlat`, `Local.hpp`).
+- **Every call stored the thread's channel again**, which was already current. It is passed by const reference and not stored (`Spawn.hpp`, `generator.ts`).
+- **Each struct and `T?` was a `malloc` and a `free`.** Each thread now keeps up to 32 freed blocks per size and reuses them (`_Blocks`, `Local.hpp`, `Optional.hpp`). Off under `--sanitize`.
+- **Threads writing reference counts in one cache line ran 3x slower** with the reuse above, so a thread's first 64 blocks of each size get a whole line (128 bytes).
+- Programs build with `-O3`, plus `-flto` on macOS (not tried elsewhere). An `-O` in `--cflags` still wins (`build.ts`).
+
+### Timings
+
+Best of 3 on an M-series Mac, `npm run bench`, old compiler to new:
+
+| benchmark | before | after |
+|---|---|---|
+| shared_read | 697 ms | 7 ms |
+| append | 214 ms | 3 ms |
+| counter | 2178 ms | 230 ms |
+| shared | 424 ms | 56 ms |
+| lists | 1420 ms | 235 ms |
+| copies | 854 ms | 170 ms |
+| spawn | 1823 ms | 377 ms |
+| calls | 1143 ms | 239 ms |
+| chain | 638 ms | 171 ms |
+| structs | 1074 ms | 280 ms |
+| particles | 1420 ms | 430 ms |
+| strings | 272 ms | 125 ms |
+| messages | 519 ms | 500 ms |
+
+At larger sizes: 1M string appends 21 s -> under 10 ms, 100k reads of a 100k item shared list 6.9 s -> under 10 ms, 100k spawns 10 s -> 1.2 s.
+
+`mandelbrot` is not in the table: it first zoomed into a corner where every pixel escaped at once, so it did almost no maths. It now zooms into seahorse valley (330 ms -> 280 ms), and older times for it in `bench.log` are not comparable.
+
+### Tests and benchmarks
+
+- 11 new benchmarks in `tests/bench/`, among them a headless Mandelbrot.
+- Tests: `speedup_paths.bud`, `block_reuse.bud`. The test runner always sanitizes, so it does not exercise the block reuse. 80 related test programs were also run without it and matched their expected output. The full suite was not run.
+
+### Not fixed
+
+- Freeing a very long linked list (300,000 nodes) overflows the stack and segfaults at exit, as before these changes.
+
 ## Unreleased
-
-### Runtime speedups, no language changes (2026-12-12)
-
-- **Reading `list[i]` of a shared list copied the whole list.** It now copies the one item (`_SharedData::at`, `Shared.hpp`).
-- **`s = s + x` on a local String appends in place**, so building a string in a loop is no longer quadratic (`concat` in `walker.ts`, `Statements.assignment`).
-- **Every `spawn` scanned all earlier child threads.** The list is now pruned only when it has doubled (`addChild`, `Channel.hpp`).
-- `x = x + n` / `x - n` on a shared `Int` is one atomic add when `n` is a literal or a plain local.
-- Copying a list of numbers or strings is one vector copy (`_isFlat`, `Local.hpp`).
-- Functions take the thread's channel by reference and no longer store it again on every call.
-- Programs build with `-O3`, plus `-flto` on macOS. An `-O` in `--cflags` still wins.
-- Test: `speedup_paths.bud`. New benchmarks in `tests/bench/`, among them a headless Mandelbrot.
-- Not fixed, found on the way: freeing a very long linked list (300,000 nodes) overflows the stack and segfaults at exit.
 
 ### `this` can be shared, methods of `const` objects return `const` (2026-12-12)
 
