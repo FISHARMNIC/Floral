@@ -4,14 +4,15 @@ import path from "path";
 import { spawnSync } from "child_process";
 
 // Benchmarks in tests/bench: each is built once (like `bud -o`), run RUNS times, and its output
-// must match its @@@EXPECTS@@@ block. The best time of each is appended as one line to bench.log, with the
+// must match its @@@EXPECTS@@@ block. The runs go in rounds (all benchmarks, then all again), so a busy
+// moment on the machine does not hit every run of one benchmark. The best time of each is appended as one line to bench.log, with the
 // change from the previous line. Exits 1 if any benchmark fails to build or gives wrong output, so the
 // pre-commit hook (.githooks/pre-commit) stops the commit. Slower times are logged, not failed.
 // `node dist/bench.js particles` runs only the benchmarks whose name contains "particles", without logging.
 
 const benchDir = path.join(__dirname, "..", "tests", "bench");
 const logFile = path.join(benchDir, "bench.log");
-const RUNS = 3;
+const RUNS = 10;
 const TIMEOUT_MS = 120_000;
 
 const only = process.argv[2];
@@ -29,6 +30,9 @@ const buildDir = fs.mkdtempSync(path.join(os.tmpdir(), "floral-bench-"));
 const results: string[] = [];
 let failed = false;
 
+type Bench = { name: string; binary: string; expected?: string; best: number; wrong: string };
+const benches: Bench[] = [];
+
 for (const name of names) {
     const file = path.join(benchDir, `${name}.bud`);
     const contents = fs.readFileSync(file, "utf8");
@@ -42,17 +46,22 @@ for (const name of names) {
         failed = true;
         continue;
     }
+    benches.push({ name, binary, expected, best: Infinity, wrong: "" });
+}
 
-    let best = Infinity;
-    let wrong = "";
-    for (let run = 0; run < RUNS && !wrong; run++) {
+for (let run = 0; run < RUNS; run++) {
+    for (const bench of benches) {
+        if (bench.wrong) continue;
         const start = process.hrtime.bigint();
-        const res = spawnSync(binary, [], { encoding: "utf8", timeout: TIMEOUT_MS });
+        const res = spawnSync(bench.binary, [], { encoding: "utf8", timeout: TIMEOUT_MS });
         const ms = Number(process.hrtime.bigint() - start) / 1e6;
-        if (res.status !== 0) wrong = `exit code ${res.status}\n${res.stderr.trim()}`;
-        else if (expected !== undefined && res.stdout !== expected) wrong = `output differs\nGOT:\n${res.stdout}\nEXPECTED:\n${expected}`;
-        else best = Math.min(best, ms);
+        if (res.status !== 0) bench.wrong = `exit code ${res.status}\n${res.stderr.trim()}`;
+        else if (bench.expected !== undefined && res.stdout !== bench.expected) bench.wrong = `output differs\nGOT:\n${res.stdout}\nEXPECTED:\n${bench.expected}`;
+        else bench.best = Math.min(bench.best, ms);
     }
+}
+
+for (const { name, best, wrong } of benches) {
     if (wrong) {
         console.log(red(`[  FAIL  ] ${name}: ${wrong}`));
         failed = true;

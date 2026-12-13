@@ -22,3 +22,4 @@
 2026-12-13 00:07  after b71eea3  append 5ms  calls 239ms  chain 172ms  copies 170ms  counter 244ms  lists 318ms  mandelbrot 285ms  messages 502ms  particles 435ms  shared 56ms  shared_read 7ms  spawn 377ms  strings 125ms  structs 307ms
 2026-12-13 00:09  after b71eea3  append 3ms  calls 239ms  chain 171ms  copies 156ms  counter 239ms  lists 239ms  mandelbrot 286ms  messages 493ms  particles 431ms  shared 56ms  shared_read 5ms  spawn 378ms  strings 123ms  structs 304ms
 2026-12-13 10:32  after 4e285c0  append 3ms  calls 229ms  chain 152ms  copies 156ms  counter 294ms  join 62ms  lists 291ms  mandelbrot 284ms  messages 519ms  particles 416ms  shared 55ms  shared_read 7ms  spawn 379ms  strings 123ms  structs 307ms
+2026-12-13 10:35  after 683e111  append 2ms  calls 237ms  chain 151ms  copies 151ms  counter 230ms  join 64ms  lists 231ms  mandelbrot 284ms  messages 503ms  particles 430ms  shared 58ms  shared_read 5ms  spawn 374ms  strings 122ms  structs 301ms
