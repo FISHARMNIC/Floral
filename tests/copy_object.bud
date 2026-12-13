@@ -1,0 +1,65 @@
+// copy() of an object is independent of it: nested objects, shared fields, inheritance, generics, cycles
+class Node:
+    let String name = ""
+    shared Node? next
+    const List<Int> fixed = [1]
+    let List<Int> xs = [1]
+    shared Int hits = 0
+    shared List<Int> log = [0]
+    def constructor(String n): name = n
+    def link(shared Node o): next = o
+    def bump():
+        hits += 1
+        xs.push(2)
+        log.push(3)
+    end
+    def rename(String n): name = n
+    def other() -> Node?: return next
+end
+class Dog extends Node:
+    let Int age = 3
+    def birthday(): age += 1
+end
+class Box<T>:
+    let List<T> items = []
+    def add(T x): items.push(x)
+    def first() -> T: return items[0]
+end
+shared a = Node("a")
+shared b = Dog("rex")
+a.link(b)
+b.link(a)
+let c = copy(a)
+a.bump()
+a.rename("A")
+a.other()!.rename("REX")
+print(a)
+print(c)
+shared d = copy(a)
+d.bump()
+print(d)
+const k = Node("const")
+let k2 = copy(k)
+k2.bump()
+print(k2)
+let box = Box<Node>()
+box.add(Node("in"))
+let box2 = copy(box)
+box.first().rename("out")
+print(box2)
+let Node? maybe = Node("m")
+let m2 = copy(maybe)
+m2!.rename("m2")
+print(maybe, m2)
+
+
+/*
+@@@EXPECTS@@@
+Node(name: "A", next: Dog(name: "REX", next: Node(...), fixed: [1], xs: [1], hits: 0, log: [0], age: 3), fixed: [1], xs: [1, 2], hits: 1, log: [0, 3])
+Node(name: "a", next: Dog(name: "rex", next: Node(...), fixed: [1], xs: [1], hits: 0, log: [0], age: 3), fixed: [1], xs: [1], hits: 0, log: [0])
+Node(name: "A", next: Dog(name: "REX", next: Node(...), fixed: [1], xs: [1], hits: 0, log: [0], age: 3), fixed: [1], xs: [1, 2, 2], hits: 2, log: [0, 3, 3])
+Node(name: "const", next: None, fixed: [1], xs: [1, 2], hits: 1, log: [0, 3])
+Box(items: [Node(name: "in", next: None, fixed: [1], xs: [1], hits: 0, log: [0])])
+Node(name: "m", next: None, fixed: [1], xs: [1], hits: 0, log: [0]) Node(name: "m2", next: None, fixed: [1], xs: [1], hits: 0, log: [0])
+@@@END@@@
+*/

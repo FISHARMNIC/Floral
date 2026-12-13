@@ -21,6 +21,10 @@ struct _Copying {
     ~_Copying() { _threadCopies = before; }
 };
 
+// set while copy() of a value holding class objects runs: deepCopy then copies the objects too, and shared values
+inline thread_local bool _copyingObjects = false;
+template <typename T> auto NewShared(const T &value); // see Shared.hpp
+
 // set once a thread's block cache is destroyed: later frees go to the heap. Not a member of the cache, the
 // compiler may drop a write a destructor makes to its own object
 inline thread_local bool _blocksClosed = false;
@@ -90,6 +94,7 @@ template <typename T> class _Local {
 
     T &get() { return *ptr; }
     const T &get() const { return *ptr; }
+    bool unique() const { return ptr.use_count() == 1; }
 
     // == in Bud compares values, so a struct's list or struct fields compare by their contents
     friend bool operator==(const _Local &a, const _Local &b) { return a.ptr == b.ptr || *a.ptr == *b.ptr; }
@@ -110,6 +115,47 @@ template <typename T> class _Local {
 };
 
 template <typename T> using LocalList = _Local<List<T>>;
+
+// `a + b`. A part is a list handle, or a plain list that was just copied out of a shared one.
+// Items of a temporary nobody else holds are moved, all others copied
+template <typename T, typename P> void listinsert(List<T> &out, P &&part)
+{
+    auto &items = [&]() -> auto & {
+        if constexpr (requires { part.get(); }) return part.get();
+        else return part;
+    }();
+    bool temporary = !std::is_lvalue_reference_v<P>;
+    if constexpr (requires { part.unique(); }) temporary = temporary && part.unique();
+    if (temporary) out.insert(out.end(), std::make_move_iterator(items.begin()), std::make_move_iterator(items.end()));
+    else out.insert(out.end(), items.begin(), items.end());
+}
+
+template <typename P> std::size_t _listsize(const P &part)
+{
+    if constexpr (requires { part.get(); }) return part.get().size();
+    else return part.size();
+}
+
+template <typename T, typename... P> _Local<List<T>> listconcat(P &&...parts)
+{
+    List<T> out;
+    out.reserve((_listsize(parts) + ...));
+    (listinsert(out, std::forward<P>(parts)), ...);
+    return _Local<List<T>>(std::move(out));
+}
+
+// `a = a + b`: appends in place when nothing else refers to a's list (and no part is it), which nobody can tell
+// apart from building a new one. No reserve: growth has to stay geometric
+template <typename T, typename... P> _Local<List<T>> &listappend(_Local<List<T>> &a, P &&...parts)
+{
+    auto isSelf = [&](const auto &part) {
+        if constexpr (requires { part.get(); }) return static_cast<const void *>(&part.get()) == &a.get();
+        else return false;
+    };
+    if (a.unique() && !(isSelf(parts) || ...)) (listinsert(a.get(), std::forward<P>(parts)), ...);
+    else a = listconcat<T>(a, std::forward<P>(parts)...);
+    return a;
+}
 
 // A spawn argument for an `unsafe` parameter: the new thread gets the caller's own data, not a copy
 template <typename L> struct _Alias {
@@ -158,7 +204,9 @@ template <typename T> T deepCopy(const T &v, std::map<const void *, std::shared_
     }
     else if constexpr (_IsOptional<T>::value) {
         T copy;
-        if (v.ptr) copy.ptr = _makeShared<typename T::value_type>(deepCopy(*v.ptr, seen));
+        // an object's Optional holds the object's pointer, any other a box around the value
+        if constexpr (requires { typename T::value_type::element_type; }) { if (v.ptr) copy.ptr = deepCopy(v.ptr, seen); }
+        else if (v.ptr) copy.ptr = _makeShared<typename T::value_type>(deepCopy(*v.ptr, seen));
         return copy;
     }
     else if constexpr (_IsList<T>::value) {
@@ -174,6 +222,22 @@ template <typename T> T deepCopy(const T &v, std::map<const void *, std::shared_
         copy._daisyEachField([&](auto &field) { field = deepCopy(field, seen); });
         return copy;
     }
+    // a class object is a reference, except to copy(), see Generator.Types.createClass
+    else if constexpr (requires { v->_daisyClone(seen); }) {
+        if (!_copyingObjects || !v) return v;
+        auto found = seen.find(v.get());
+        return std::static_pointer_cast<typename T::element_type>(found != seen.end() ? found->second : v->_daisyClone(seen));
+    }
+    else if constexpr (requires { v->with([](auto &) {}); }) {
+        if (!_copyingObjects) return v;
+        auto value = v->with([&](auto &held) { return deepCopy(held, seen); });
+        _copyingObjects = false; // NewShared copies once more, the objects are new already
+        auto made = NewShared(value);
+        _copyingObjects = true;
+        return made;
+    }
+    // a shared number
+    else if constexpr (requires { v->set(v->get()); }) return _copyingObjects ? NewShared(v->get()) : v;
     else {
         _Copying copying; // a function's captured lists and structs are reachable only through its copy
         return T(v);
@@ -185,6 +249,22 @@ template <typename T> T deepCopy(const T &v)
     if constexpr (_isFlat<T>) return v;
     std::map<const void *, std::shared_ptr<void>> seen;
     return deepCopy(v, seen);
+}
+
+// `copy(x)` where x holds class objects
+template <typename T> T copyObjects(const T &v)
+{
+    struct Copying {
+        Copying() { _copyingObjects = true; }
+        ~Copying() { _copyingObjects = false; }
+    } copying;
+    std::map<const void *, std::shared_ptr<void>> seen;
+    return deepCopy(v, seen);
+}
+
+template <typename T> void _copyField(T &to, const T &from, std::map<const void *, std::shared_ptr<void>> &seen)
+{
+    if constexpr (std::is_copy_assignable_v<T>) to = deepCopy(from, seen);
 }
 
 } // namespace Daisy

@@ -1,0 +1,49 @@
+// `a + b` makes a new list; `a = a + b` and `a += b` leave other names for the old list alone
+let a = [1, 2]
+let b = a
+const k = [3]
+print(a + k + [4] + a)
+a += [9] + k
+print(a, b)
+a += a
+print(a)
+let List<Int> none = genlist<Int>(0)
+print(none + none, none + b)
+
+let n = [1]
+let nested = [n] + [[2]]
+n.push(7)
+print(nested)
+const fixed = [[1]]
+let copied = fixed + [[2]]
+copied[0].push(8)
+print(fixed, copied)
+
+let List<Float> f = [1.5]
+f = f + [1]
+print(f)
+
+shared s = [1]
+s += [2]
+s = s + b
+print(s += [3])
+s += s
+print(s.length(), s + [0])
+
+def make() -> List<Int>: return [7]
+print(make() + make())
+
+/*
+@@@EXPECTS@@@
+[1, 2, 3, 4, 1, 2]
+[1, 2, 9, 3] [1, 2]
+[1, 2, 9, 3, 1, 2, 9, 3]
+[] [1, 2]
+[[1, 7], [2]]
+[[1]] [[1, 8], [2]]
+[1.5, 1]
+[1, 2, 1, 2, 3]
+10 [1, 2, 1, 2, 3, 1, 2, 1, 2, 3, 0]
+[7, 7]
+@@@END@@@
+*/

@@ -1,9 +1,0 @@
-class Dog:
-    let Int age = 0
-end
-let d = Dog()
-let e = copy(d)
-
-/*
-@@@FAILS@@@
-*/

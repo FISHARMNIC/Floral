@@ -1,0 +1,8 @@
+let List<Int>? xs = [1]
+if(const l = xs):
+    l.push(2)
+end
+
+/*
+@@@FAILS@@@
+*/

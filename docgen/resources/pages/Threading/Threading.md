@@ -161,6 +161,33 @@ await spawn worker()
 
 `thread.parent.canReceive()` and `thread.parent.pending()` check for unread messages from the parent. `thread.parent` and the short forms can only be used inside a function. In a function that was called normally there is no parent: `send` does nothing, awaiting `receive()` gives `None` and `pending` returns 0. `thread` is a reserved name.
 
+## Channels
+
+A `Channel<T>` is a queue any number of threads send to and receive from. Each message goes to exactly one receiver.
+
+```
+def worker(shared Channel<Int> jobs, shared Channel<String> results):
+    while (let n = await jobs.receive()):
+        results.send("done ${n}")
+    end
+end
+
+shared jobs = Channel<Int>()
+shared results = Channel<String>()
+let a = spawn worker(jobs, results)
+let b = spawn worker(jobs, results)
+repeat(let i = 0, 10):
+    jobs.send(i)
+end
+jobs.close()
+await a, b
+```
+
+- `send(x)` never waits. It is an error after `close()`.
+- `await jobs.receive()` waits for a message and gives a `T?`: `None` once the channel is closed and empty. `timeoutMs(jobs.receive(), ms)` works as for [receive futures](#receive-futures), and a cancelled thread stops waiting.
+- `T` is a number, String, Bool, list, struct, or an object that is `const` or `shared` (`Channel<shared Account>`), by the same rules as spawn arguments. A list is copied when sent.
+- Messages between a thread and its parent stay Strings.
+
 ## onFinish
 
 `handle.onFinish(fn)` runs `fn` on the handle's thread when it ends, so after a normal return it has run by the time `await handle` returns. On a thread that already ended it runs at once, on the caller. What `fn` captured follows the rules of `spawn`: it is copied, and shared values stay shared.
@@ -179,6 +206,23 @@ A cancelled thread runs `fn` when it notices the cancellation, which can be afte
 shared List<Int> log = []
 handle.onFinish(lambda(Int status): log.push(status))
 ```
+
+## cancelWhen
+
+`cancelWhen(handle, lambda(): condition)` is `timeoutMs` waiting for a condition instead of a time: it cancels the thread once the condition is true, and returns when the thread ends by itself too. The result has the same `.fail` and `.res`. Like `waitUntil`, the condition is checked after each write to a shared variable.
+
+```
+shared Bool stop = false
+let r = cancelWhen(spawn search(), lambda(): stop)
+```
+
+## Errors in threads
+
+An error in a thread is thrown to whoever awaits it, and given to `onFinish`. When the handle is thrown away (`spawn work()` as its own statement) a warning is printed as soon as the error happens. A kept handle prints nothing.
+
+## What a cancel stops
+
+A cancelled thread stops at its next wait or call. A command run by `exec()` or `web.fetch` is killed with everything it started. Waiting for an object's lock ends only when the lock is free; the method then does not run.
 
 ## done / pending
 

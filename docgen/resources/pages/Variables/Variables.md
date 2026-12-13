@@ -64,7 +64,7 @@ Inside a thread, assigning a list or struct gives a reference: after `let b = a`
 - the value is read from, or stored into, a plain field of a class that is not `local`, since other threads can reach the object,
 - it is passed to a call or `spawn` (see [Functions](/Floral/Functions/Functions.html)).
 
-To get a separate list or struct, use `copy(x)`. It copies everything nested inside too, and works on `shared` and `const` values. Class objects are never copied.
+To get a separate list or struct, use `copy(x)`. It copies everything nested inside too, and works on `shared` and `const` values. `copy()` of a class object copies it and what it holds (see Classes).
 
 `shareCopy(x)` gives a new `shared` value holding such a copy. A `-> shared` method that returns a field which is not `shared` hands out a copy like that, and warns: write `return shareCopy(field)` to say that is meant, or make the field `shared`.
 

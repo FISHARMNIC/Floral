@@ -237,7 +237,7 @@ def greet(String name):
 </tr>
 </tbody>
 </table>
-<p>Class objects are always references. A <code>const</code> parameter is not copied on a call, so if the same data is changed during the call (through a global, say) the function sees the change.</p>
+<p>Class objects are always references, so a parameter that takes one must be marked: <code>const</code> to only read it, <code>shared</code> to change it (the argument is then made with <code>shared x = ...</code>, or is a new object such as <code>Bag()</code>; <code>shared Bag?</code> also takes <code>None</code>). An override marks its parameters as the base does. A <code>const</code> parameter is not copied on a call, so if the same data is changed during the call (through a global, say) the function sees the change.</p>
 <p>Only <code>unsafe</code> data can be passed to an <code>unsafe</code> parameter. Such a parameter cannot be reassigned, change its items or fields instead, and a function that has one cannot be used as a value.</p>
 <p>A plain list or struct parameter gives a warning, because copying large data on every call is slow. If the function never changes it, mark it <code>const</code>. If it does, the caller will not see the change: use <code>shared</code> to change the caller's value, or take it as <code>const</code> and copy it with <code>copy()</code> when a copy is what you want:</p>
 <pre><code>def fill(shared List&lt;Int&gt; items):
@@ -296,7 +296,7 @@ let Function&lt;Int, String, String&gt; f = total</code></pre>
         return hi
     return x</code></pre>
 <h2 id="lambdas">Lambdas</h2>
-<p>Anonymous functions are written with <code>lam</code> or <code>lambda</code>. A return type annotation is required when passing to methods like <code>map</code>.</p>
+<p>Anonymous functions are written with <code>lam</code> or <code>lambda</code>. A return type annotation is required when passing to methods like <code>map</code>. Parameters that take an object, list or struct are marked <code>const</code> or <code>shared</code> like function parameters (lists and structs also allow <code>unsafe</code>).</p>
 <pre><code>let double = lambda(Int x) -&gt; Int: x * 2
 
 let nums = [1, 2, 3]

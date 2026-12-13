@@ -21,6 +21,7 @@ export class DaisyParser {
     const declared = (keyword: any) => t.filter((_, i) => t[i - 1]?.tokenType === keyword);
     const localTypes = new Set([...declared(Type), ...declared(Class)].map(x => x.image));
     parser.genericNames = new Set([...declared(Type), ...declared(Class)].filter(x => t[t.indexOf(x) + 1]?.tokenType === Less).map(x => x.image));
+    parser.genericNames.add("Channel");
     for (const [alias, module] of imports) {
       for (const [name, type] of module?.types ?? []) {
         if (isGeneric(type)) parser.genericNames.add(`${alias}.${name}`);

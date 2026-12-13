@@ -1,0 +1,17 @@
+class Cell:
+    let Int v = 0
+    def set(Int n): v = n
+end
+class Box:
+    let Cell cell = Cell()
+    def first() -> Cell: return cell
+    def sneak():
+        first().set(3)
+    end
+end
+const b = Box()
+b.sneak()
+
+/*
+@@@FAILS@@@
+*/

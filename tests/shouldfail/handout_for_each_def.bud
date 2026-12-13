@@ -1,0 +1,17 @@
+class Node:
+    let Int v = 0
+end
+def give(const Node n):
+    shared ch = Channel<const Node>()
+    ch.send(n)
+end
+class Box:
+    let List<Node> items = [Node()]
+    def each():
+        items.forEach(give)
+    end
+end
+
+/*
+@@@FAILS@@@
+*/

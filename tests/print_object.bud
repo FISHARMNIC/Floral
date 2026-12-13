@@ -1,0 +1,67 @@
+// an object without toString() prints its fields, a parent class list shows each as itself
+class Empty:
+end
+class Node:
+    let String name = ""
+    let Node? next
+    shared Int hits = 2
+    shared String tag = "t"
+    let List<Function<None>> fs = []
+    let List<Int> xs = [1, 2]
+    def constructor(String n): name = n
+    def link(shared Node other): next = other
+end
+class Animal:
+    let Int legs = 4
+    def speak(): print("${this.legs}")
+end
+class Dog extends Animal:
+    let String n = "rex"
+end
+class Cat extends Animal:
+    def toString() -> String: return "a cat with ${legs}"
+end
+class Lion extends Cat:
+    let Int mane = 1
+end
+class Box<T>:
+    let List<T> items = []
+    def add(T x): items.push(x)
+end
+class Self:
+    def toString -> String: return "me=${this}"
+    def show(): print(this)
+end
+print(Empty())
+shared a = Node("a")
+shared b = Node("b")
+print(a)
+a.link(b)
+b.link(a)
+print(a)
+print("${b}")
+print(toString(Dog()), Cat(), Lion())
+let List<Animal> zoo = [Dog(), Lion(), Animal()]
+print(zoo)
+print(zoo.join(" | "))
+let box = Box<Int>()
+box.add(1)
+print(box)
+Self().show()
+type H = {Node n, List<Function<None>> f}
+print(H{n: Node("h"), f: []})
+
+/*
+@@@EXPECTS@@@
+Empty()
+Node(name: "a", next: None, hits: 2, tag: "t", fs: [], xs: [1, 2])
+Node(name: "a", next: Node(name: "b", next: Node(...), hits: 2, tag: "t", fs: [], xs: [1, 2]), hits: 2, tag: "t", fs: [], xs: [1, 2])
+Node(name: "b", next: Node(name: "a", next: Node(...), hits: 2, tag: "t", fs: [], xs: [1, 2]), hits: 2, tag: "t", fs: [], xs: [1, 2])
+Dog(legs: 4, n: "rex") a cat with 4 a cat with 4
+[Dog(legs: 4, n: "rex"), a cat with 4, Animal(legs: 4)]
+Dog(legs: 4, n: "rex") | a cat with 4 | Animal(legs: 4)
+Box(items: [1])
+me=Self(...)
+H {n: Node(name: "h", next: None, hits: 2, tag: "t", fs: [], xs: [1, 2]), f: []}
+@@@END@@@
+*/

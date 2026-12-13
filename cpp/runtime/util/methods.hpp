@@ -17,6 +17,7 @@
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <tuple>
 #include <vector>
 
 #include "../types/Types.hpp"
@@ -30,7 +31,36 @@ namespace Daisy {
 template <typename T>
 struct IsString : std::integral_constant<bool, std::is_same_v<std::string, std::decay_t<T>>> {};
 
+// The body of a class's _daisyClone: `fill` replaces the fields of a shallow copy with deep ones
+template <typename T, typename F> std::shared_ptr<void> _clone(T &from, std::map<const void *, std::shared_ptr<void>> &seen, F fill)
+{
+    if constexpr (std::is_copy_constructible_v<T>) {
+        _ObjectGuard object(from._daisyLock);
+        auto copy = std::make_shared<T>(from); // no field initializer runs again
+        seen[&from] = copy;                    // before the fields: they can refer back
+        fill(*copy);
+        return copy;
+    }
+    else throw std::runtime_error("this object cannot be copied");
+}
+
 namespace util {
+
+// marks a struct or object as being printed by this thread: they can contain themselves
+struct _Printing {
+    static std::vector<const void *> &open()
+    {
+        static thread_local std::vector<const void *> values;
+        return values;
+    }
+    bool cycle;
+    explicit _Printing(const void *value) : cycle(std::find(open().begin(), open().end(), value) != open().end())
+    {
+        if (!cycle) open().push_back(value);
+    }
+    ~_Printing() { if (!cycle) open().pop_back(); }
+    _Printing(const _Printing &) = delete;
+};
 
 struct _toString {
     String operator()(Integer v)       const { return std::to_string(v); }
@@ -51,8 +81,10 @@ struct _toString {
             if (i > 0) result += ", ";
             if constexpr (IsString<T>::value)
                 result += "\"" + (*this)(v[i]) + "\"";
-            else
+            else if constexpr (requires { (*this)(v[i]); })
                 result += (*this)(v[i]);
+            else
+                result += "<opaque>"; // functions and the like
         }
         return result + "]";
     }
@@ -67,11 +99,8 @@ struct _toString {
     template<typename T> requires requires(const T &s) { s._daisyToString(); }
     String operator()(const T& v) const {
         // a struct can contain itself through a list, print that occurrence as {...}
-        static thread_local std::vector<const void *> open;
-        if (std::find(open.begin(), open.end(), &v) != open.end()) return "{...}";
-        open.push_back(&v);
-        struct Pop { ~Pop() { open.pop_back(); } } pop;
-        return v._daisyToString();
+        _Printing printing(&v);
+        return printing.cycle ? String("{...}") : v._daisyToString();
     }
 
     String operator()(const Complex& v) const {
@@ -86,16 +115,16 @@ struct _toString {
 
     template<typename T>
     String operator()(const Optional<T>& v) const {
-        return v.hasValue() ? (*this)(v.get()) : "None";
+        if constexpr (requires { (*this)(v.get()); })
+            return v.hasValue() ? (*this)(v.get()) : "None";
+        else
+            return v.hasValue() ? "<opaque>" : "None";
     }
 
-    // class objects, see Generator.Types.createClass: their own `toString` method if they have one
+    // class objects: their `toString` method, else their fields, see Generator.Types.createClass
     template<typename T> requires requires { T::_daisyName; }
     String operator()(const std::shared_ptr<T>& v) const {
-        if (!v) return "None";
-        if constexpr (requires { { v->toString(Threads::activeSlaveChannel) } -> std::convertible_to<String>; })
-            return v->toString(Threads::activeSlaveChannel);
-        else return String("<") + T::_daisyName + ">";
+        return v ? v->_daisyShow() : "None";
     }
 };
 inline _toString toString{};
@@ -104,8 +133,18 @@ inline _toString toString{};
 template <typename T> String repr(const T &v)
 {
     if constexpr (IsString<T>::value) return "\"" + v + "\"";
+    // a shared value, read under its lock
+    else if constexpr (requires { v->with([](const auto &) {}); }) return v->with([](const auto &value) { return repr(value); });
     else if constexpr (requires { toString(v); }) return toString(v);
     else return "<opaque>";
+}
+
+// A field of an object, taken under the object's lock and printed after it is released: printing another
+// object takes that object's lock. Lists and structs are copied, objects stay references
+template <typename T> auto snapshot(const T &v)
+{
+    if constexpr (std::is_copy_constructible_v<T>) return deepCopy(v);
+    else return nullptr; // prints as <opaque>
 }
 
 struct _toInteger {
@@ -195,7 +234,7 @@ template <typename T> String listjoin(const List<T> &v, const String &sep)
         if (i > 0)
             oss << sep;
         // structs, objects and optionals print as print() shows them
-        if constexpr (requires { oss << v[i]; })
+        if constexpr (requires { oss << v[i]; } && !requires { v[i].use_count(); })
             oss << v[i];
         else
             oss << toString(v[i]);

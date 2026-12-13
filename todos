@@ -1,27 +1,39 @@
 FIX
-* fix HStack and VStack
-* audit completeness of a requested "kill" on a timeout - make sure there are no corner cases and side effect things like touching shareds should probably check this if not too expensive?
-* a top level FUNCTION named like a libc function (`def exp()`) still fails in the C++ build; variables are fixed (`_DaisyVar` names)
-* an error in a spawn that is never awaited is silent unless the handle has an onFinish (which gets the error). Should it also be reported some other way? Undecided
+* held-object rule (walker.ts `origins`/`into`) rejects some safe code: passing a field object to a function value with a `const`
+    parameter, and returning a new object from a function that was given one
+* speed: our own reference counter, cheap until a second thread starts (proposal, prototype first)
+    Why: libc++ `shared_ptr` always counts atomically. Plain linked list step is 5.5 ns (Node with JIT 1.1 ns); a hand-written walk with no counting
+    reaches 1.1 ns, which is the best this can get. Non-atomic counting lands somewhere between, not measured
+    Design:
+    -> `Daisy::Ref<T>`, intrusive: the count sits in the object, one allocation, one pointer wide
+    -> count is a `std::atomic<uint32_t>`. While `!_concurrent` (Channel.hpp): `c.store(c.load(relaxed) + 1, relaxed)`, a plain load and store.
+       After: `fetch_add(relaxed)`, and `fetch_sub(acq_rel)` to release. `_goConcurrent()` runs before the thread is created,
+       so the new thread sees every count. Programs using C++ are concurrent from the start already
+    -> replaces `std::shared_ptr` for class objects, `_Local` (lists, structs) and the `T?` box. `enable_shared_from_this` becomes `Ref(this)`
+    -> keep the per-thread block cache (`_Blocks` in Local.hpp), it must accept the new allocation
+    -> `weak_ptr` is only used for thread channels, which stay `shared_ptr`. Cycles leak as they do today
+    Touches: types/Local.hpp, types/Optional.hpp, types/Shared.hpp, threading/Channel.hpp + Spawn.hpp, util/methods.hpp, util.cpp,
+    and the places emitting `std::shared_ptr` / `make_shared` in generator.ts, DTypes.ts (`toCpp`), walker.ts
+    Risks:
+    -> C++ code given a class object gets a `Ref<T>`, not a `shared_ptr<T>`. Nothing in lib/, examples/ or tests/ appears to rely on it
+    -> a runtime thread started without `_goConcurrent()` would corrupt counts (today only Spawn.hpp starts them)
+    -> a wrong count is a use after free: needs the sanitizer tests, and ThreadSanitizer (which finds nothing today, see above)
+    Steps:
+    1. prototype on the generated C++ of a list walk + method call benchmark, one thread and several
+    2. go only if the plain list step is about 2 ns or less with one thread and nothing gets slower with several
+    3. objects first, then `_Local` and `Optional`, full test suite after each
+    -> later, separate: borrowing references the compiler can prove safe (loop walks). Narrow, and a mistake reads freed memory
 * write a whole dart-style gui system with widget trees and v/h-stack/spacer() style 
 * audit untyped (templated) parameters with `unsafe`: they are now `const` unless the argument is `shared`, the `unsafe` case has not been looked at
 * ThreadSanitizer finds nothing, even a deliberate race: two spawned `bump()` adding to a plain global Int, built with `--cflags "-fsanitize=thread -O1"`. The tsan runtime is linked. Find out why (runtime locks creating happens-before? spawn order?) before trusting it on the runtime
 * audit the generated C++ (`--generate`) of several tests for excess work, like `x!` building a String for its error message on every read (fixed 2026-12-07)
     -> look for: needless deepCopy / LocalList wraps, String temporaries, repeated checkAlive() and activeSlaveChannel stores, shared_ptr copies, get() copies of shared values in loops
     -> candidates: examples/linked.bud, tests/optional.bud, tests/class_generic.bud, tests/shared_lockfree.bud, longer/mandlebrot
-* maybe later: `copy(x)` making a real independent copy of a class object (nested objects and shared fields too; needs a generated virtual clone for inheritance). An error for now
-* shared objects: no `lock(obj):` to make several method calls atomic, and waiting for an object's lock is not woken by a timeout() cancel
-* the read-then-write warning (checkedStep in walker.ts) doesn't follow values through function calls or across loop iterations, so it can miss some races
-    -> e.g. a helper that returns a shared field's value, or a local read at the end of one loop pass and written back in the next
-* const hole: inside a method, changing what another call on this object returns does not count as changing it (`def sneak(): first().set(3)`, where first() returns a field), so it is allowed on a `const` object
-* the error for changing a const method result shows generated C++ (`Cannot call 'push' on const 'rio->places(activeSlaveChannel)'`)
-* cppFunction and cppType spawn args are still shared across threads uncopied
-* switch cpp backend to lock-free based system i.e. lock free queues and stuff maybe using CAS or best system
-* add a condition variable timeout, like kill if variable ever goes true
+* the read-then-write warning (checkedStep in walker.ts) doesn't follow values through function calls, so it can miss some races
+    -> e.g. a helper that returns a shared field's value
 
 TOOLING (CLI and extension):
 * extension: completion, hover and signature help don't know names from `import A, B from ...` (parseSymbols in language.js can't load the other file)
-* docs/ needs regenerating after the import and Timer changes to docgen/resources
 * #line directives in the generated C++: clang errors that slip through point at .bud lines, and lldb/CodeLLDB can set breakpoints and step in .bud files
 * quick fixes (code actions) for the compiler's own advice: mark it const, `!x?`, `Handler<T>` type arguments
 * `bud --trace`: the runtime records spawn/await/send/receive/lock waits/timeouts with times, prints a per-thread timeline, writes a Perfetto (Chrome trace) JSON. Extension: Run with Trace opens it in a panel
@@ -31,29 +43,14 @@ TOOLING (CLI and extension):
 * `bud fmt` and format on save, rename symbol, find references
 * spawn tree: which function spawns or calls which, as a tree (main -> spawn watchdog_run -> spawn work). Shown in a VS Code side view (a tree view in the explorer or its own panel), clicking a node jumps to the spawn or call. Static from the source, the compiler can report the edges in `--check`; a live version could come from `--trace`
 * `bud new` (project scaffold), `bud test` and `bud bench` as commands
-* `--watch` only watches the source's folder: also watch imports from other folders
 
 FEATURES:
-* add js : LogEntry {text: text, time: time} becomes LogEntry {text, time}
+* `import * from "file"` / `<lib>`: every exported name usable directly, as `import A, B from` does for the listed ones
+    -> a name clashing with a local one or another import is an error, and editor completion needs to know the names
+* `final` for variables and fields (maybe later): the object can be changed but the name cannot be reassigned, filling the gap between `let` and `const`. No thread safety effect. Not for parameters
 * add generators for example useful for walking linked list example and toString calls that
-* classes should auto impletmet their print defiintion and should be overrwriteable
 * double buffer + lockstep worker library (both new demos repeat it). Lean: write it in Floral first, bake in only if the compiler should check the rule
     -> likely blocked today: functions with unsafe params cannot be stored as values, no -> unsafe returns, no unsafe on generic T
-* no way to write a literal `${` in a string (`\${` still interpolates)
-* `list.parallelMap(fn)`: spawns `fn(item)` for each item, awaits them all, returns the results in list order (`let res = jobs.parallelMap(watchdog_run)` instead of map + spawn + await). Takes a function name, like `map(toInteger)`; the lambda form stays for extra arguments
-* message queues only carry String (boids sends the flock index through toString/toInteger)
-    -> not thought through yet, maybe something along the lines of templates
-* add some method to shorten:
-
-    repeat(let i = 0, num_workers):
-        workers.push(spawn computer(worker_height * i, worker_height))
-
-    repeat(let i = 0, num_workers):
-        await workers[i]
-        print("Worker [${i}] done")
-
-    * like workers.spawnAndAwait
-
 * auto backprop to resolve if int or float so you dont have to type 0.0 on creation
 * add expression to call c++ with template strings (evals expression and calls template strings specially) callCPP("Daisy::util::print", v)
     -> wraps in call appropriately
@@ -88,20 +85,37 @@ FEATURES:
        so only constructors and plain functions, not overridable methods
     -> the branch body is type checked only in the instance it applies to (`newChild` is a Widget inside the first branch)
     -> later, if virtual methods or fields need unions: the same syntax as a runtime std::variant with `is` narrowing
-* `if (const n = x):` and `while (const n = x):`, so const works wherever let does there
-    -> list/struct: n is a read-only ref (a shared x is still copied); no difference for class objects (const doesnt protect them)
-    -> catch: storing n in a list or struct, returning it or passing it to a non-const parameter deep copies it, where let would share it
-    -> needs parser, binding type, docs (Types.md) and editor support
 
 OPEN, found while closing the thread safety holes (2026-12-12)
-* `list + list` does not compile (C++ error)
 * a lambda passed through a plain `Function` parameter into a generic place keeps its capture mark only where the walker follows the parameter
 
 DROPPED
+* lock-free backend (queues, CAS) (author decision, 2026-12-13)
+* `workers.spawnAndAwait`: `list.parallelMap(fn)` covers it
+* guarding cppType / cppFunction spawn args: C++ is the user's responsibility, documented
 * `using` keyword for type aliases (author decision)
 * colon syntax for thread builtins (parent:send, signal:wait). Dot syntax everywhere.
 
 DONE (details in CHANGES.md)
+* a method can no longer hand out an object held in a plain `let` field (closed the unlocked `g.getScore()` race)
+* `Channel<T>` for messages of any type between threads (parent/child messages stay String)
+* `if (const n = x):` and `while (const n = x):`
+* `list + list` joins (in place for `a = a + b` when nothing else refers to `a`)
+* class objects print their fields unless they have `toString()`
+* HStack and VStack with no children no longer divide by zero
+* a thrown away spawn prints its error at once
+* cancel kills a running `exec()` / `web.fetch`; a thread cancelled while waiting for an object lock does not run the method
+* `lock(obj):` on shared objects
+* `copy(obj)` makes an independent copy of a class object
+* `cancelWhen(handle, lambda(): cond)`
+* the read-then-write warning follows a local into the next loop pass
+* `{text, time}` struct shorthand
+* `list.parallelMap(fn)`
+* top level functions named like libc ones (`def exp()`) build; your own functions work in `list.map(f)`
+* `\${` writes a literal `${`
+* closed the const hole where a method changed what another of its methods returned
+* `--watch` also watches files imported from other folders
+* docs/ regenerated
 * onFinish(fn) runs however the thread ends, fn gets (status, result, error): tests/on_finish.bud
 * stdlib naming: sleep_ms -> sleepMs, timeout -> timeoutMs
 * decided: nested `def` stays an error; a shared field returned as `-> shared` is left as it is; a normally called method with no parent sends nothing and receives None; the exit keeps waiting for un-awaited threads

@@ -1,0 +1,105 @@
+// Channel<T>: several producers and consumers, every message received once, close ends the loop
+type Job = {Int id, List<Int> data}
+class Counter:
+    let Int n = 0
+    def add(Int x): n += x
+    def value() -> Int: return n
+end
+
+def worker(shared Channel<Job> jobs, shared Channel<Int> results):
+    while (let job = await jobs.receive()):
+        results.send(job.id + job.data[0])
+    end
+end
+
+def produce(shared Channel<Job> jobs, Int first):
+    repeat(let i = first, first + 50):
+        let List<Int> data = [i]
+        jobs.send(Job {id: i, data: data})
+        data[0] = 1000000
+    end
+end
+
+def consume(shared Channel<Int> results, shared Counter total):
+    while (let r = await results.receive()):
+        total.add(r)
+    end
+end
+
+shared jobs = Channel<Job>()
+shared results = Channel<Int>()
+shared total = Counter()
+let w1 = spawn worker(jobs, results)
+let w2 = spawn worker(jobs, results)
+let w3 = spawn worker(jobs, results)
+let c = spawn consume(results, total)
+let p1 = spawn produce(jobs, 0)
+let p2 = spawn produce(jobs, 50)
+await p1
+await p2
+jobs.close()
+await w1
+await w2
+await w3
+results.close()
+await c
+print(total.value())
+
+// queued messages outlast close, then None
+let words = Channel<String>()
+words.send("a")
+words.close()
+print(await words.receive(), await words.receive())
+
+// timeout: nothing yet, and the future stays usable
+shared nums = Channel<Int>()
+let pending = nums.receive()
+print(timeoutMs(pending, 20).fail)
+nums.send(7)
+let t = timeoutMs(pending, 2000)
+print(t.fail, t.res, await pending)
+
+// shared and const objects
+shared boxes = Channel<shared Counter>()
+shared one = Counter()
+def fill(shared Channel<shared Counter> ch):
+    let box = await ch.receive()
+    box!.add(5)
+end
+let f = spawn fill(boxes)
+boxes.send(one)
+await f
+print(one.value())
+const fixed = Counter()
+let consts = Channel<const Counter>()
+consts.send(fixed)
+print((await consts.receive())!.value())
+
+// send after close
+try:
+    words.send("b")
+catch (e):
+    print(e)
+end
+
+// cancel wakes a waiting receiver
+def waits(shared Channel<Int> ch):
+    await ch.receive()
+    print("not reached")
+end
+shared empty = Channel<Int>()
+let w = spawn waits(empty)
+sleepMs(20)
+print(timeoutMs(w, 20).fail)
+/*
+@@@EXPECTS@@@
+9900
+a None
+true
+false 7 7
+5
+0
+send on a closed channel
+true
+@@@END@@@
+*/

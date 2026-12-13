@@ -52,6 +52,10 @@ export namespace DTypes {
         defaultValue?: string, fresh?: boolean,
         // the operands of a String `a + b + c`
         concat?: string[],
+        // the parts of a list join `a + b + c`, and what `s = s + ...` must start with to append to s
+        join?: { head: string, parts: string[] },
+        // the code when the value of an assignment is not used
+        unused?: string,
         // a shared Int plus or minus a constant or local
         step?: { head: string, by: string },
         // on `this`: call when the object is marked shared
@@ -79,6 +83,11 @@ export namespace DTypes {
         holds?: string,
         // indexes of the parameters whose function reaches another thread, checked at each call
         escaping?: Set<number>,
+        // by parameter index: the object given there leaves the call's reach, or is stored in the method's object
+        leaks?: Set<number>,
+        stores?: Set<number>,
+        // a method that returns `this`
+        givesSelf?: boolean,
         // by parameter index: whether the object given there gets changed, asked once everything is walked
         changed?: Map<number, ((seen: Set<unknown>) => boolean)[]>,
         // cannot be the target of `spawn`
@@ -127,6 +136,7 @@ export namespace DTypes {
         fieldScope?: { variables: Record<string, Type>, cnames?: Map<string, string> },
         // to tell which methods change the object (walker: changesObject): the methods declared here,
         // those writing a field themselves, the methods each calls on this object or a field, and subclasses
+        fields?: string[],
         own?: Set<string>,
         plain?: Set<string>,
         direct?: Set<string>,
@@ -143,6 +153,10 @@ export namespace DTypes {
     export type GenericFactory = (t: Type) => Type;
 
     const RECEIVE_FUTURE = "Daisy::Threads::ReceiveFuture";
+
+    export function isChannel(type: Type): boolean {
+        return isClass(type) && type.type.name.startsWith("Daisy::Channel<");
+    }
 
     export function isFuture(type: Type): boolean {
         return isClass(type) && type.type.name === RECEIVE_FUTURE;
@@ -282,6 +296,28 @@ export namespace DTypes {
                     "hasValue": { name: "hasValue", noSpawn: true, params: [], returnType: resolve("Bool") },
                     "get": { name: "get", noSpawn: true, params: [{ name: "name", type: resolve("String") }], minParams: 0, returnType: t },
                     "valueOr": { name: "valueOr", noSpawn: true, params: [{ name: "fallback", type: t }], returnType: t },
+                }
+            }
+        }),
+        // Channel<T>: a queue between threads, each message goes to one receiver
+        "Channel": (t: Type) => ({
+            kind: "class" as const,
+            type: {
+                name: `Daisy::Channel<${toCpp(t)}>`,
+                properties: {},
+                methods: {
+                    "send": { name: "send", noSpawn: true, params: [{ name: "msg", type: t }], returnType: resolve("None") },
+                    "receive": {
+                        name: "receive",
+                        noSpawn: true,
+                        params: [],
+                        returnType: { kind: "class" as const, type: {
+                            name: `Daisy::ChannelFuture<${toCpp(t)}>`,
+                            properties: {},
+                            methods: { "await": { name: "await", noSpawn: true, params: [], returnType: resolveGeneric("Optional", t) } }
+                        } }
+                    },
+                    "close": { name: "close", noSpawn: true, params: [], returnType: resolve("None") },
                 }
             }
         }),
@@ -476,6 +512,16 @@ export namespace DTypes {
                 returnType: { kind: "any" },
                 isPseudomethod: true,
                 inferReturnType: (_self: Type, lambdaRet: Type) => resolveGeneric("List", lambdaRet)
+            },
+            // one spawn per item, see Walker.parallelMap
+            "parallelMap": {
+                name: "parallelMap",
+                cname: "Daisy::Threads::parallelMap",
+                params: [
+                    { name: "self", type: { kind: "any" } },
+                    { name: "fn", type: { kind: "function", type: { name: "callback", params: [{ name: "item", type: { kind: "any" } }], returnType: { kind: "any" } } } }],
+                returnType: { kind: "any" },
+                isPseudomethod: true
             },
             "forEach": {
                 name: "forEach",

@@ -1,0 +1,8 @@
+class Counter:
+    let Int n = 0
+end
+let jobs = Channel<Counter>()
+
+/*
+@@@FAILS@@@ A channel cannot carry a 'Counter' object that is not shared
+*/

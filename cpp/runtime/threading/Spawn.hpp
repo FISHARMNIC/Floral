@@ -5,6 +5,7 @@
 #include <exception>
 #include <functional>
 #include <future>
+#include <iostream>
 #include <mutex>
 #include <stdexcept>
 #include <vector>
@@ -46,6 +47,85 @@ decltype(auto) prepare_arg(T&& arg) {
     }
 }
 
+
+} // namespace Threads
+
+// Channel<T>: a queue any number of threads send to and receive from, each message goes to one receiver
+template <typename T>
+struct _ChannelState {
+    std::mutex mtx;
+    std::condition_variable cv;
+    std::deque<T> items; // guarded by mtx, as is closed
+    bool closed = false;
+};
+
+// what receive() gives. It takes a message only when awaited, and keeps it
+template <typename T>
+struct ChannelFuture {
+    struct State {
+        std::shared_ptr<_ChannelState<T>> channel;
+        std::optional<T> msg; // guarded by channel->mtx
+    };
+    std::shared_ptr<State> state;
+
+    // nullopt: timed out. An empty Optional: closed with nothing left. Throws if the awaiting thread is cancelled
+    std::optional<Daisy::Optional<T>> get(std::optional<Daisy::Integer> timeoutMs = std::nullopt) const
+    {
+        Threads::checkAlive();
+        if (!state) throw std::runtime_error("cannot await a future that was never given a value");
+        auto &ch = *state->channel;
+        Threads::_CancelWake wake(ch.mtx, ch.cv);
+        auto &killed = Threads::activeSlaveChannel.channel->killchild;
+        _Released released;
+        std::unique_lock<std::mutex> lock(ch.mtx);
+        auto ready = [&] { return state->msg || !ch.items.empty() || ch.closed || killed->load(); };
+        if (!timeoutMs) ch.cv.wait(lock, ready);
+        else if (!ch.cv.wait_for(lock, std::chrono::milliseconds(*timeoutMs), ready)) return std::nullopt;
+        if (killed->load()) throw _CancelledException();
+        if (!state->msg) {
+            if (ch.items.empty()) return Daisy::Optional<T>();
+            state->msg = std::move(ch.items.front());
+            ch.items.pop_front();
+        }
+        // a copy each time: two awaits of one future must not share a list
+        return Daisy::Optional<T>(Threads::prepare_arg(*state->msg));
+    }
+    Daisy::Optional<T> await() const { return *get(); }
+};
+
+template <typename T>
+struct Channel {
+    std::shared_ptr<_ChannelState<T>> state = std::make_shared<_ChannelState<T>>();
+
+    void send(const T &msg) const
+    {
+        Threads::checkAlive();
+        T own = Threads::prepare_arg(msg); // the receiver's own copy, as for a spawn argument
+        {
+            std::lock_guard<std::mutex> lock(state->mtx);
+            if (state->closed) throw std::runtime_error("send on a closed channel");
+            state->items.push_back(std::move(own));
+        }
+        // all of them: one may have timed out or be cancelled
+        state->cv.notify_all();
+    }
+
+    ChannelFuture<T> receive() const
+    {
+        return {std::make_shared<typename ChannelFuture<T>::State>(typename ChannelFuture<T>::State{state, std::nullopt})};
+    }
+
+    void close() const
+    {
+        {
+            std::lock_guard<std::mutex> lock(state->mtx);
+            state->closed = true;
+        }
+        state->cv.notify_all();
+    }
+};
+
+namespace Threads {
 
 // T? of a thread's result, a result that is already optional stays as it is
 template <typename T> struct _Maybe { using type = Daisy::Optional<T>; };
@@ -171,6 +251,15 @@ template <typename H> auto awaitAll(Daisy::List<H> handlers)
     }
 }
 
+// `list.parallelMap(fn)`: spawnOne starts fn(item) for one item. Results in list order
+template <typename T, typename F> auto parallelMap(const Daisy::List<T> &items, F spawnOne)
+{
+    Daisy::List<decltype(spawnOne(items.front()))> handlers;
+    handlers.reserve(items.size());
+    for (const auto &item : items) handlers.push_back(spawnOne(item));
+    return awaitAll(std::move(handlers));
+}
+
 // `list.next()`: waits until any thread in the list has ended, removes its handle and returns it.
 // Of several ended ones, the first in list order
 template <typename T> Handler<T> nextFinished(Daisy::List<Handler<T>> &handlers)
@@ -216,9 +305,9 @@ inline void join_all()
     }
 }
 
-// run on new thread
-template <typename FuncT, typename... ArgsT>
-auto spawn(FuncT &&function, ArgsT &&...args)
+// run on new thread. Unheld: the handle is thrown away, so nothing else would report an error, see spawnUnheld
+template <bool Unheld, typename FuncT, typename... ArgsT>
+auto _spawn(const char *where, FuncT &&function, ArgsT &&...args)
 {
     checkAlive();
     auto [master, slave] = Daisy::Threads::make_channel();
@@ -227,7 +316,7 @@ auto spawn(FuncT &&function, ArgsT &&...args)
                              std::decay_t<decltype(prepare_arg(std::forward<ArgsT>(args)))>...>>;
     auto parent = activeSlaveChannel.channel;
     parent->addChild(master.channel);
-    auto run = [parent](auto fn, SlaveChannel channel, auto... a) -> ReturnType {
+    auto run = [parent, where](auto fn, SlaveChannel channel, auto... a) -> ReturnType {
         activeSlaveChannel = channel; // lambdas and builtins do not set it themselves
         struct Running {
             std::shared_ptr<_Channel> parent, self;
@@ -257,7 +346,13 @@ auto spawn(FuncT &&function, ArgsT &&...args)
                 return std::invoke(std::move(fn), std::move(channel), std::move(a)...);
             }
             catch (const _CancelledException &) { failed(2, "cancelled by timeout"); throw; }
-            catch (const std::exception &e) { failed(1, e.what()); throw; }
+            catch (const std::exception &e) {
+                // one insertion, so warnings of two threads do not mix
+                if constexpr (Unheld)
+                    if (!self->killchild->load()) std::cerr << std::string("warning: error in the thread spawned at ") + where + ": " + e.what() + "\n";
+                failed(1, e.what());
+                throw;
+            }
         };
         if constexpr (std::is_void_v<ReturnType>) {
             run_fn();
@@ -271,10 +366,24 @@ auto spawn(FuncT &&function, ArgsT &&...args)
             else return result;
         }
     };
+    _goConcurrent();
     auto future = std::async(std::launch::async, std::move(run), std::forward<FuncT>(function),
                              slave, prepare_arg(std::forward<ArgsT>(args))...);
     ++parent->childrenRunning; // only this thread reads it, so counting after the launch is safe
     return Handler<ReturnType>{std::move(future), std::move(master)};
+}
+
+template <typename FuncT, typename... ArgsT>
+auto spawn(FuncT &&function, ArgsT &&...args)
+{
+    return _spawn<false>(nullptr, std::forward<FuncT>(function), std::forward<ArgsT>(args)...);
+}
+
+// `spawn f()` as its own statement: an error is printed as soon as it happens
+template <typename FuncT, typename... ArgsT>
+auto spawnUnheld(const char *where, FuncT &&function, ArgsT &&...args)
+{
+    return _spawn<true>(where, std::forward<FuncT>(function), std::forward<ArgsT>(args)...);
 }
 
 // run on single thread

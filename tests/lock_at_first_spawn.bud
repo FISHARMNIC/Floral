@@ -1,0 +1,28 @@
+// Shared objects take no lock while the program has one thread. A method already running when the first
+// thread starts must take it then: the new thread waits until start() is done
+import Timer from <timer>
+
+class Box:
+    let Int done = 0
+    def look() -> Int: return done
+    def peek():
+        print(look())
+    end
+    def start():
+        let h = spawn this.peek()
+        let t = Timer()
+        while (t.elapsed() < 300):
+        end
+        done = 1
+        await h
+    end
+end
+
+shared box = Box()
+box.start()
+
+/*
+@@@EXPECTS@@@
+1
+@@@END@@@
+*/

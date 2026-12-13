@@ -16,6 +16,8 @@ let p = Point { x: 10, y: 20 }
 let alice = Person { name: "Alice", age: 30 }
 ```
 
+A field given by a variable of the same name can be written once: `LogEntry{text, time}` is `LogEntry{text: text, time: time}`.
+
 ## Field access
 
 ```

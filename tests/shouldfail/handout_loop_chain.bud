@@ -1,0 +1,24 @@
+class Node:
+    let Int v = 0
+    def add(): v = v + 1
+end
+class Box:
+    let Node child = Node()
+    let List<Node> items = [Node()]
+    def take() -> Node:
+        let x = Node()
+        let y = Node()
+        repeat(let i = 0, 3):
+            if (i == 2):
+                return y
+            end
+            y = x
+            x = child
+        end
+        return Node()
+    end
+end
+
+/*
+@@@FAILS@@@
+*/

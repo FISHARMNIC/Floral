@@ -1,0 +1,13 @@
+// the sender could still change it while the receiver reads
+class Counter:
+    let Int n = 0
+    def add(): n += 1
+end
+let jobs = Channel<const Counter>()
+let c = Counter()
+jobs.send(c)
+c.add()
+
+/*
+@@@FAILS@@@ 'send' was given a 'Counter' object that is not shared
+*/

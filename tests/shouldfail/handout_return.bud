@@ -1,0 +1,19 @@
+// the race: two threads would add() to the Counter without the Game's lock
+class Counter:
+    let Int n = 0
+    def add(): n += 1
+end
+class Game:
+    let Counter score = Counter()
+    def getScore() -> Counter: return score
+end
+def work(shared Game g):
+    g.getScore().add()
+end
+shared g = Game()
+spawn work(g)
+spawn work(g)
+
+/*
+@@@FAILS@@@ 'score' holds an object that only this object's methods may use: returning it
+*/

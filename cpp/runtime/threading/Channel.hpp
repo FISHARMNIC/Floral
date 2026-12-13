@@ -30,20 +30,29 @@ inline std::condition_variable _finished_cv;
 } // namespace Threads
 
 // --- shared class objects: a method call holds the object's lock ---
+
+// false until a second thread can exist. Locks that only keep threads apart are skipped until then, see _goConcurrent
+inline std::atomic<bool> _concurrent{false};
 struct _ObjectLock {
     std::atomic<bool> shared{false}; // set by `shared x = ...`, unshared objects never touch the mutex
     std::recursive_mutex mtx;
+    _ObjectLock() = default;
+    _ObjectLock(const _ObjectLock &from) : shared(from.shared.load()) {} // a copied object, with a lock of its own
 };
 // this thread's held object locks, one entry per guard
 inline thread_local std::vector<std::recursive_mutex *> _objectLocks;
 // the object of the method a thread was spawned to run: that call takes no lock
 inline thread_local const _ObjectLock *_spawnedMethod = nullptr;
 
+// checkAlive() for code above its definition
+inline void _checkAfterWait();
+
 struct _ObjectGuard;
 // every method running on this thread, newest first
 inline thread_local _ObjectGuard *_objectFrames = nullptr;
 
-// shortcut: waiting for an object's lock is not woken by a cancel, and two objects locking each other deadlock
+// shortcut: waiting for an object's lock is not woken by a cancel (it is checked once the lock is got), and two
+// objects locking each other deadlock
 struct _ObjectGuard {
     _ObjectLock &lock;
     _ObjectGuard *outer = _objectFrames;
@@ -55,12 +64,21 @@ struct _ObjectGuard {
             _spawnedMethod = nullptr;
             return;
         }
-        if (lock.shared.load(std::memory_order_relaxed)) take();
+        if (lock.shared.load(std::memory_order_relaxed) && _concurrent.load(std::memory_order_relaxed)) take();
     }
     void take()
     {
+        // had to wait: a thread cancelled meanwhile must not run the method. Free lock, no extra cost
+        if (!lock.mtx.try_lock()) {
+            lock.mtx.lock();
+            try { _checkAfterWait(); }
+            catch (...) {
+                lock.mtx.unlock();
+                _objectFrames = outer; // thrown from the constructor, the destructor will not run
+                throw;
+            }
+        }
         held = &lock.mtx;
-        held->lock();
         _objectLocks.push_back(held);
     }
     ~_ObjectGuard()
@@ -78,9 +96,18 @@ struct _ObjectGuard {
 // lock, so they take it here, before another thread can get the object
 inline void _share(_ObjectLock &lock)
 {
-    if (lock.shared.exchange(true)) return;
+    if (lock.shared.exchange(true) || !_concurrent.load(std::memory_order_relaxed)) return;
     for (auto *frame = _objectFrames; frame; frame = frame->outer)
         if (&frame->lock == &lock) frame->take();
+}
+
+// Called before the first thread starts, and at startup by programs using C++, which may start threads of its own.
+// Methods already running on shared objects took no lock, so they take it now
+inline void _goConcurrent()
+{
+    if (_concurrent.load(std::memory_order_relaxed) || _concurrent.exchange(true)) return;
+    for (auto *frame = _objectFrames; frame; frame = frame->outer)
+        if (!frame->held && frame->lock.shared.load()) frame->take();
 }
 
 // lets go of every object lock while this thread waits. Declare it before the wait's own mutex lock,
@@ -286,6 +313,10 @@ inline void checkAlive()
 {
     if (!_cooperative) throwIfCancelled();
 }
+
+} // namespace Threads
+inline void _checkAfterWait() { Threads::checkAlive(); }
+namespace Threads {
 
 inline Daisy::Bool threadCancelled()
 {

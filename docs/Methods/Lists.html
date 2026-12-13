@@ -199,6 +199,9 @@
 <p><code>genlist&lt;T&gt;(n)</code> makes a list of <code>n</code> zero values of type <code>T</code> (<code>0</code> for <code>Int</code>, <code>""</code> for <code>String</code>, <code>false</code> for <code>Bool</code>):</p>
 <pre><code>let zeros = genlist&lt;Int&gt;(5)   // [0, 0, 0, 0, 0]</code></pre>
 <p>An empty list needs a type: <code>let List&lt;Int&gt; a = []</code>.</p>
+<h2 id="joining">Joining</h2>
+<p><code>a + b</code> makes a new list with the items of both, and <code>a += b</code> is <code>a = a + b</code>: other names for the old list keep it as it was. <code>[x]</code> adds one item. The items are of one type (an <code>Int</code> list may be added to a <code>Float</code> list). As with <code>[x, y]</code>, the new list refers to the same nested lists, structs and objects; from a <code>const</code> list, nested lists and structs are copied.</p>
+<pre><code>let b = a + [3, 4]</code></pre>
 <h2 id="length">length</h2>
 <p>Returns the number of elements.</p>
 <pre><code>let n = [1, 2, 3].length()   // 3</code></pre>
@@ -209,12 +212,15 @@ let doubled = nums.map(lambda(Int x) -&gt; Int: x * 2)
 
 let strings = ["1", "2", "3"]
 let parsed  = strings.map(toInteger)</code></pre>
+<h2 id="parallelmap">parallelMap</h2>
+<p><code>list.parallelMap(fn)</code> spawns <code>fn(item)</code> for every item, awaits them all and returns the results in list order. It takes the name of a function; the same rules as for <code>spawn</code> apply to the items, and the first error is thrown as by <code>await</code>.</p>
+<pre><code>let results = jobs.parallelMap(work)</code></pre>
 <h2 id="filter">filter</h2>
 <p>Returns a new list containing only elements for which the callback returns true.</p>
 <pre><code>let evens = [1, 2, 3, 4].filter(lambda(Int x) -&gt; Bool: x % 2 == 0)</code></pre>
 <h2 id="foreach">forEach</h2>
 <p>Calls a function on each element. What the callback returns is ignored.</p>
-<pre><code>jobs.forEach(lambda(Job job): spawn worker(job))</code></pre>
+<pre><code>jobs.forEach(lambda(const Job job): spawn worker(job))</code></pre>
 <h2 id="the-index">The index</h2>
 <p>The callbacks of <code>map</code>, <code>filter</code> and <code>forEach</code> may take the item's index as a second <code>Int</code> parameter.</p>
 <pre><code>let numbered = ["a", "b"].map(lambda(String s, Int i) -&gt; String: "${i}: ${s}")   // ["0: a", "1: b"]</code></pre>

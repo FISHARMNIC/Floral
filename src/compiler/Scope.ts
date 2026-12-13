@@ -151,6 +151,27 @@ const BUILTIN_FUNCTIONS: Record<string, DTypes.Function> = {
                 throw new DSError(`timeoutMs expects a Handler (result of "spawn") or a receive future as its first argument, but given "${StringifyType(handlerType)}"`)
             }
         }
+    },
+    // like timeoutMs, waiting for a condition
+    cancelWhen: {
+        name: "cancelWhen",
+        noSpawn: true,
+        cname: "Daisy::Timing::cancelWhen",
+        params: [
+            { name: "child", type: { kind: "any" } as DTypes.Type },
+            { name: "condition", type: { kind: "any" } as DTypes.Type }
+        ],
+        returnType: { kind: "any" } as DTypes.Type,
+        inferReturnTypeFromArgs: (args) => {
+            const handler = args[0]?.type, condition = args[1]?.type;
+            if (!DTypes.isClass(handler) || !(handler as any).type.methods?.onFinish) {
+                throw new DSError(`cancelWhen expects a Handler (result of "spawn") as its first argument, but given "${StringifyType(handler)}"`);
+            }
+            if (!DTypes.isFunction(condition) || condition.type.params.length || StringifyType(condition.type.returnType) !== "Bool") {
+                throw new DSError(`cancelWhen expects a condition as its second argument, like lambda(): done`);
+            }
+            return DTypes.resolveGeneric("TimeoutResponse", (handler as any).type.methods.await.returnType);
+        }
     }
 };
 
@@ -478,6 +499,7 @@ export class Scope {
             toInteger: { kind: "function", type: BUILTIN_FUNCTIONS.toInteger },
             toFloat: { kind: "function", type: BUILTIN_FUNCTIONS.toFloat },
             timeoutMs: { kind: "function", type: BUILTIN_FUNCTIONS.timeoutMs },
+            cancelWhen: { kind: "function", type: BUILTIN_FUNCTIONS.cancelWhen },
             complex: { kind: "function", type: BUILTIN_FUNCTIONS.complex },
             copy: { kind: "function", type: BUILTIN_FUNCTIONS.copy },
             shareCopy: { kind: "function", type: BUILTIN_FUNCTIONS.shareCopy },

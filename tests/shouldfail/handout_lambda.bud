@@ -1,0 +1,15 @@
+// the caller would run the lambda without the Game's lock
+class Counter:
+    let Int n = 0
+    def add(): n += 1
+end
+class Game:
+    let Counter score = Counter()
+    def adder() -> Function<None>: return lambda(): score.add()
+end
+shared g = Game()
+g.adder()()
+
+/*
+@@@FAILS@@@ 'score' holds an object that only this object's methods may use: returning it
+*/

@@ -47,9 +47,26 @@ let head = Node(tail)
 
 - The lock is released while the method waits in `sleepMs`, `await`, `receive` or `Signal` `wait`, so other threads can change the object meanwhile.
 - A spawned method (`spawn inbox.run()`) takes no lock and may only change `shared` fields.
+- An object in a plain `let` field (also inside a list, struct or `T?`) stays inside: the lock only covers this object's methods, so they may not return it, store it where others reach it, give it to a thread or send it. This holds for every class that is not `local`. Declare the field `shared` to hand it out; `shared` and `const` fields, new objects, `copy(field)` and `this` are unaffected. Private (`__`) methods may return it to the class's own code.
 - Two calls are not atomic together, and two objects whose methods call each other can deadlock.
 
 A `shared` `Int`, `Float`, `Bool` or `Byte` field is lock-free, see [shared](/Floral/Variables/Variables.html), so a flag or counter costs almost nothing, and `count = count + 1` in a method loses no change when threads call it at once.
+
+## Locking across calls
+
+Each method call locks a shared object by itself. `lock(obj):` holds that lock for a whole block, so several calls are one step for other threads. It is let go while the thread waits (`sleepMs`, `await`, `receive`, a signal), and two threads locking two objects in opposite orders block each other for good.
+
+```
+lock(account):
+    if(account.balance() >= 10):
+        account.take(10)
+```
+
+## Printing and copying
+
+`print(obj)`, `"${obj}"` and `toString(obj)` show the class and its fields, `Dog(name: "rex", age: 3)`. A class with a `toString()` method shows what that returns instead. An object already being printed shows as `Name(...)`.
+
+`copy(obj)` makes an independent object of the same class: its fields are copied too, nested objects and shared values included, and references among them stay the same shape. A function stored in a field still sees the objects it captured. `copy()` of a list or struct copies the lists and structs in it, and keeps referring to the objects in it.
 
 ## Const objects
 

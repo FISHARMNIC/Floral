@@ -1,0 +1,43 @@
+// `list.parallelMap(fn)` spawns fn(item) for every item and gives the results in list order; `{text, time}` is `{text: text, time: time}`
+def twice(Int x) -> Int:
+    sleepMs(10)
+    return x * 2
+end
+def total(const List<Int> xs) -> Int: return xs[0] + xs[1]
+def say(String s): print(s)
+def boom(Int x) -> Int: return [1][x]
+def generic(x) -> String: return "<${x}>"
+let nums = [1, 2, 3]
+print(nums.parallelMap(twice))
+print([[1, 2], [3, 4]].parallelMap(total))
+["a"].parallelMap(say)
+print(["1", "2"].parallelMap(toInteger))
+print(nums.parallelMap(generic))
+shared s = [5]
+print(s.parallelMap(twice))
+let List<Int> none = genlist<Int>(0)
+print(none.parallelMap(twice))
+try:
+    print(nums.parallelMap(boom))
+catch(e):
+    print("caught", e)
+end
+type M = {String text, Int time}
+type G<T> = {T text, Int time}
+let text = "hi"
+let time = 3
+print(M{text, time}, M{time, text: "yo"}, G<String>{text, time})
+
+/*
+@@@EXPECTS@@@
+[2, 4, 6]
+[3, 7]
+a
+[1, 2]
+["<1>", "<2>", "<3>"]
+[10]
+[]
+caught index 1 is out of range for a list of 1
+M {text: "hi", time: 3} M {text: "yo", time: 3} G {text: "hi", time: 3}
+@@@END@@@
+*/

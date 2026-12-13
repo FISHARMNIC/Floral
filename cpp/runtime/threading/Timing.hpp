@@ -7,6 +7,7 @@
 #include <thread>
 
 #include "Spawn.hpp"
+#include "../types/Shared.hpp"
 
 namespace Daisy {
 namespace Timing {
@@ -61,6 +62,48 @@ inline TimeoutResponse<T> timeout(const Threads::Handler<T> &child, Daisy::Integ
         else res.res = Threads::prepare_arg(Daisy::Threads::await(child.handle));
     }
 
+    return res;
+}
+
+// Cancels the thread as soon as condition() is true, returns when it ends by itself before that. The condition is
+// checked like waitUntil's, after each write to a shared variable
+template <typename T, typename F>
+inline TimeoutResponse<T> cancelWhen(const Threads::Handler<T> &child, F condition)
+{
+    if (!child.handle.valid()) throw std::runtime_error("cancelWhen() on a handler with no thread");
+    auto channel = child.channel.channel;
+    TimeoutResponse<T> res;
+    if (channel->killchild->load()) return res; // already cancelled
+    auto ended = [&] {
+        std::lock_guard<std::mutex> lock(channel->mtx_then);
+        return channel->returned;
+    };
+    {
+        std::lock_guard<std::mutex> lock(channel->mtx_then);
+        // the thread's end counts as a write, so the wait below sees it
+        if (!channel->returned) channel->then.push_back([](Daisy::Integer, const void *, const Daisy::String *) { _WriteNotice notice; });
+    }
+    Threads::waitUntil([&] { return ended() || condition(); });
+    if (!ended()) {
+        channel->cancel();
+        return res;
+    }
+    {
+        _Released released;
+        child.handle.wait();
+    }
+    if (channel->killchild->load()) return res;
+    return timeout(child, 0);
+}
+
+template <typename T>
+TimeoutResponse<Daisy::Optional<T>> timeout(const ChannelFuture<T> &future, Daisy::Integer time_ms)
+{
+    TimeoutResponse<Daisy::Optional<T>> res;
+    if (auto msg = future.get(time_ms)) {
+        res.res = std::move(*msg);
+        res.fail = false;
+    }
     return res;
 }
 

@@ -164,6 +164,13 @@ template <typename T> struct _SharedData {
     // recursive: `s = "${s}b"` reads s while modify() already holds the lock
     mutable std::recursive_mutex mtx;
 
+    // for the operations that run no user code, so no thread can start during them
+    std::unique_lock<std::recursive_mutex> quick() const
+    {
+        if (!_concurrent.load(std::memory_order_relaxed)) return {};
+        return std::unique_lock<std::recursive_mutex>(mtx);
+    }
+
     _SharedData() : value() {}
     // every write deep copies: a nested list or struct must not stay reachable without the lock
     _SharedData(T val) : value(deepCopy(val)) {}
@@ -172,7 +179,7 @@ template <typename T> struct _SharedData {
     {
         Threads::checkAlive();
         _WriteNotice notice;
-        std::lock_guard<std::recursive_mutex> lock(mtx);
+        auto lock = quick();
 
         value = deepCopy(newValue);
     }
@@ -181,7 +188,7 @@ template <typename T> struct _SharedData {
     T get() const
     {
         Threads::checkAlive();
-        std::lock_guard<std::recursive_mutex> lock(mtx);
+        auto lock = quick();
 
         return deepCopy(value);
     }
@@ -190,7 +197,7 @@ template <typename T> struct _SharedData {
     auto at(long long i) const requires is_std_vector<T>::value
     {
         Threads::checkAlive();
-        std::lock_guard<std::recursive_mutex> lock(mtx);
+        auto lock = quick();
         return deepCopy(static_cast<typename T::value_type>(Daisy::at(value, i)));
     }
 
@@ -211,7 +218,7 @@ template <typename T> struct _SharedData {
     {
         Threads::checkAlive();
         _WriteNotice notice;
-        std::lock_guard<std::recursive_mutex> lock(mtx);
+        auto lock = quick();
         if (!(value == expected)) return false;
         value = deepCopy(newValue);
         return true;
@@ -222,7 +229,7 @@ template <typename T> struct _SharedData {
     {
         Threads::checkAlive();
         _WriteNotice notice;
-        std::lock_guard<std::recursive_mutex> lock(mtx);
+        auto lock = quick();
         if (value == newValue) return false;
         value = deepCopy(newValue);
         return true;

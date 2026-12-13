@@ -16,10 +16,11 @@ const groups = {
     List: DTypes.getPseudomethods(DTypes.resolveGeneric('List', T)),
     Handler: DTypes.resolveGeneric('Handler', T).type.methods,
     Signal: DTypes.resolveGeneric('Signal', T).type.methods,
+    Channel: DTypes.resolveGeneric('Channel', T).type.methods,
     Complex: DTypes.resolve('Complex').type.methods,
 };
 // results the compiler only works out from the call's arguments
-const RETURNS = { 'List.map': 'List', 'List.filter': 'List', 'List.reduce': 'value', 'List.next': 'Handler' };
+const RETURNS = { 'List.map': 'List', 'List.parallelMap': 'List', 'List.filter': 'List', 'List.reduce': 'value', 'List.next': 'Handler', 'Channel.receive': 'Future<T?>' };
 const HIDDEN = ['await']; // used by the `await` keyword, not called by name
 
 const name = type => StringifyType(type).replace(/\bInteger\b/g, 'Int').replace(/Daisy::/g, '');

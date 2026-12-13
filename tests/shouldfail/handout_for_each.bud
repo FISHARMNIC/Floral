@@ -1,0 +1,15 @@
+class Node:
+    let Int v = 0
+    def add(): v = v + 1
+end
+class Box:
+    let Node child = Node()
+    let List<Node> items = [Node()]
+    def each(Function<None, const Node> fn):
+        items.forEach(fn)
+    end
+end
+
+/*
+@@@FAILS@@@
+*/

@@ -1,0 +1,47 @@
+// `if (const n = x):` and `while (const n = x):` name the optional's value, read only
+class Node:
+    let Int v = 0
+    let Node? next
+    def constructor(Int x, const Node? after):
+        v = x
+        if(let a = after):
+            next = copy(a)
+    end
+    def get() -> Int: return v
+end
+let List<Int>? xs = [1, 2]
+if(const l = xs):
+    print(l, l.length())
+    // storing it where it could change takes a copy
+    let mine = l
+    mine.push(3)
+    print(mine, l)
+end
+let Int? none = None
+if(const n = none):
+    print(n)
+elif(const m = xs):
+    print(m)
+end
+let Int? left = 3
+while(const n = left):
+    print(n)
+    left = n - 1 if n > 1 else None
+end
+shared List<Int>? s = [5]
+if(const l = s):
+    s!.push(6)
+    print(l, s!)
+end
+
+/*
+@@@EXPECTS@@@
+[1, 2] 2
+[1, 2, 3] [1, 2]
+[1, 2]
+3
+2
+1
+[5] [5, 6]
+@@@END@@@
+*/

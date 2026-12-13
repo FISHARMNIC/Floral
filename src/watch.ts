@@ -23,11 +23,28 @@ function start(reason: string) {
     child = spawn(process.execPath, [path.join(__dirname, 'build.js'), ...args], { stdio: 'inherit', env: { ...process.env, BUD_WATCH: '1' } });
 }
 
-// shortcut: watches the source's folder and below, not imports from other folders; add those if projects spread out
-fs.watch(dir, { recursive: true }, (_event, file) => {
-    // generated.cppm is written by --generate itself
-    if (!file || !/\.(bud|bconfig|cpp|hpp|h)$/.test(file)) return;
-    clearTimeout(timer);
-    timer = setTimeout(() => start(`${file} changed`), 100); // an editor's save is several events
-});
+// folders of the files imported by path, from anywhere. `<lib>` imports are left out
+function importFolders(file: string, seen = new Set<string>()): Set<string> {
+    if (!seen.has(file) && fs.existsSync(file)) {
+        seen.add(file);
+        for (const [, to] of fs.readFileSync(file, 'utf8').matchAll(/^\s*import\s[^"'<#\n]*["']([^"'\n]+)["']/gm)) importFolders(path.resolve(path.dirname(file), to), seen);
+    }
+    return new Set([...seen].map(f => path.dirname(f)));
+}
+
+const watched: string[] = [];
+function watch() {
+    for (const folder of [dir, ...importFolders(path.resolve(source!))]) {
+        if (watched.some(w => folder === w || folder.startsWith(w + path.sep))) continue;
+        watched.push(folder);
+        fs.watch(folder, { recursive: true }, (_event, file) => {
+            // generated.cppm is written by --generate itself
+            if (!file || !/\.(bud|bconfig|cpp|hpp|h)$/.test(file)) return;
+            clearTimeout(timer);
+            // an editor's save is several events; the save may also have added an import
+            timer = setTimeout(() => { watch(); start(`${file} changed`); }, 100);
+        });
+    }
+}
+watch();
 start('watching');

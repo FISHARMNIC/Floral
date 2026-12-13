@@ -330,6 +330,9 @@ elif(let guest = lastGuest):
 while(let node = walker):
     print(node.getValue())
     walker = node.getNext()</code></pre>
+<p><code>const n = x</code> works in both places: <code>n</code> is read only, as with a <code>const n = ...</code> declaration. It refers to the same value (a <code>shared x</code> is read as a copy), and storing it somewhere it could be changed copies a list or struct and is an error for an object.</p>
+<pre><code>if(const user = find(id)):
+    print(user.name())</code></pre>
 <p>In the editor, <code>n</code> gets a <code>ref</code> hint when it names the same value as <code>x</code> (a class object, or a list in a plain local) and <code>copy</code> when <code>x</code> is shared, as for <code>let n = x</code>.</p>
 <p><code>f?.(args)</code> and <code>obj?.method(args)</code> call only when there is something to call; otherwise nothing happens and the arguments are not evaluated. The result is <code>R?</code> (never <code>R??</code>), and a call that returns nothing just runs or does not.</p>
 <pre><code>let Function&lt;Int, Int&gt;? twice = None

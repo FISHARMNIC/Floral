@@ -139,7 +139,7 @@ print(INT_MAX, hypot(3.0, 4.0))
 
 ## C++ types and functions
 
-`cppType("name")` names a C++ type. `cppFunction(ReturnType, "name", ArgType, ...)` declares a C++ function, and calls to it are type checked. A namespaced function is called by its last name. C++ types are passed by reference.
+`cppType("name")` names a C++ type. `cppFunction(ReturnType, "name", ArgType, ...)` declares a C++ function, and calls to it are type checked. A namespaced function is called by its last name. C++ types are passed by reference, also to a new thread: nothing guards them there, keeping C++ values safe between threads is up to the C++ code.
 
 ```
 cpp("#include <cmath>")

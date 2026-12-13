@@ -1,0 +1,41 @@
+// what a class may still do with the objects in its plain fields, and hand out
+class Counter:
+    let Int n = 0
+    def add(): n += 1
+    def value() -> Int: return n
+end
+def total(const Counter c) -> Int: return c.value()
+class Game:
+    let Counter score = Counter()
+    let List<Counter> old = []
+    shared Counter safe = Counter()
+    const Counter fixed = Counter()
+    def count() -> Int: return total(score)
+    def live() -> shared Counter: return safe
+    def start() -> const Counter: return fixed
+    def fresh() -> Counter:
+        let c = Counter()
+        c.add()
+        return c
+    end
+    def snapshot() -> Counter: return copy(score)
+    def texts() -> List<String>: return old.map(lambda(const Counter c): "${c}")
+    def finish() -> Int:
+        let mine = __current()
+        mine.add()
+        old.push(mine)
+        score = Counter()
+        return old.length()
+    end
+    def __current() -> Counter: return score
+    def me() -> Game: return this
+end
+shared g = Game()
+g.live().add()
+print(g.count(), g.live(), g.start(), g.fresh(), g.snapshot(), g.finish(), g.texts(), g.me().count())
+
+/*
+@@@EXPECTS@@@
+0 Counter(n: 1) Counter(n: 0) Counter(n: 1) Counter(n: 0) 1 ["Counter(n: 1)"] 0
+@@@END@@@
+*/

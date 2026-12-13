@@ -97,6 +97,7 @@ export interface WhileStatement extends Base {
   condition: Expression;
   // `while (let n = x):` reads x again before each pass, stops when it is empty
   binding?: string;
+  constant?: boolean; // `const n = x`
   body: Statement[];
 }
 
@@ -119,6 +120,7 @@ export interface IfStatement extends Base {
   condition: Expression;
   // `if (let n = x):` the name the optional's value is read into
   binding?: string;
+  constant?: boolean; // `const n = x`
   thenBranch: Statement[];
   elifBranches: ElifBranch[];
   elseBranch?: Statement[];
@@ -127,6 +129,7 @@ export interface IfStatement extends Base {
 export interface ElifBranch {
   condition: Expression;
   binding?: string;
+  constant?: boolean; // `const n = x`
   body: Statement[];
 }
 

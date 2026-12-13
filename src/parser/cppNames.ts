@@ -6,12 +6,12 @@ const RESERVED = new Set(("alignas alignof and and_eq asm auto bitand bitor bool
     + "private protected public register reinterpret_cast requires short signed sizeof static static_assert static_cast switch "
     + "template this thread_local throw typedef typeid typename union unsigned using virtual void volatile wchar_t xor xor_eq").split(" "));
 
-const SUFFIX = "_DaisyKw";
+export const KEYWORD_SUFFIX = "_DaisyKw";
 
-export const cppName = (name: string) => RESERVED.has(name) ? name + SUFFIX : name;
+export const cppName = (name: string) => RESERVED.has(name) ? name + KEYWORD_SUFFIX : name;
 
 // the name as it was written, for messages and printing
-export const sourceName = (text: string) => text.replaceAll(SUFFIX, "");
+export const sourceName = (text: string) => text.replaceAll(KEYWORD_SUFFIX, "");
 
 // `import A, B from <lib>` has no alias of its own: the module gets this one, for the names to refer to
 export const fromAlias = (importPath: string) => '_from_' + importPath.replace(/^<|>$/g, '').replace(/.*\//, '').replace(/\.bud$/, '').replace(/\W/g, '_');

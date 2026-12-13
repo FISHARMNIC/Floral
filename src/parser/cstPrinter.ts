@@ -17,6 +17,14 @@ export const EXPOSE_OPS: Record<string, { on: ('any' | 'List' | 'String')[], rea
   pushFront: { on: ['List'], read: false, signature: '(Item item)', doc: 'Adds an item at the front.' },
 };
 
+// where the next `${` starts, `\${` being a literal one
+function nextEmbed(content: string, from: number): number {
+  const re = /\\[\s\S]|\$\{/g;
+  re.lastIndex = from;
+  for (let m; (m = re.exec(content));) if (m[0] === '${') return m.index;
+  return -1;
+}
+
 export class CSTPrinter {
   // classes seen so far, so type names resolve to them
   private classes = new Map<string, DTypes.Type>();
@@ -306,7 +314,12 @@ export class CSTPrinter {
     const c = children.ifCondition[0].children;
     const condition = this.visitExpression(c.expression[0].children);
     const body = this.visitBlock(children.block?.[0]);
-    return { type: 'WhileStatement', condition, ...(c.Identifier && { binding: c.Identifier[0].image }), body, line: this.lineOf(children) };
+    return { type: 'WhileStatement', condition, ...this.binding(c), body, line: this.lineOf(children) };
+  }
+
+  // the `let n =` / `const n =` of a condition
+  private binding(c: any) {
+    return c.Identifier && { binding: c.Identifier[0].image, ...(c.Const && { constant: true }) };
   }
 
   private visitRepeatStatement(children: any): ast.RepeatStatement {
@@ -320,7 +333,7 @@ export class CSTPrinter {
   private visitIfStatement(children: any): ast.IfStatement {
     const branch = (i: number) => {
       const c = children.ifCondition[i].children;
-      return { condition: this.visitExpression(c.expression[0].children), ...(c.Identifier && { binding: c.Identifier[0].image }) };
+      return { condition: this.visitExpression(c.expression[0].children), ...this.binding(c) };
     };
     const thenBranch = this.visitBlock(children.block?.[0]);
     const elifBranches: ast.ElifBranch[] = (children.Elif ?? []).map((_: any, i: number) => ({
@@ -466,7 +479,7 @@ export class CSTPrinter {
     if (children.FloatLiteral)   return { type: 'FloatLiteral', value: children.FloatLiteral[0].image.replace(/f$/, ''), line };
     if (children.StringLiteral) {
       const content = children.StringLiteral[0].image.slice(1, -1);
-      if (content.includes('${')) return this.visitInterpolatedString(content, line);
+      if (nextEmbed(content, 0) !== -1) return this.visitInterpolatedString(content, line);
       return { type: 'StringLiteral', value: content, line };
     }
     if (children.True)          return { type: 'BooleanLiteral', value: true, line };
@@ -482,7 +495,10 @@ export class CSTPrinter {
     if (children.genericNew) {
       const gen = children.genericNew[0].children;
       const name = this.nameOf(gen);
-      const instance = this.instance(name, gen.type, line);
+      // the one builtin generic that is constructed by name
+      const instance = name === 'Channel' && !this.generics.has(name)
+        ? this.getType({ Identifier: gen.Identifier, type: gen.type })
+        : this.instance(name, gen.type, line);
       if (!!gen.LBrace !== (instance.kind === 'struct')) throw new DSError(instance.kind === 'struct' ? `'${name}' is a type, create it with ${name}<...>{...}` : `'${name}' is a class, construct it with ${name}<...>(...)`, line);
       if (gen.LBrace) return { type: 'StructLiteral', structName: name, instance, fields: this.structFields(gen), line };
       const args = this.visitArgList(gen.argList);
@@ -508,17 +524,22 @@ export class CSTPrinter {
   }
 
   private structFields(children: any) {
-    return (children.structField || []).map((f: any) => ({
-      name: f.children.Identifier[0].image,
-      value: this.visitExpression(f.children.expression[0].children),
-    }));
+    return (children.structField || []).map((f: any) => {
+      const id = f.children.Identifier[0];
+      // `{text}` is `{text: text}`
+      return {
+        name: id.image,
+        value: f.children.expression ? this.visitExpression(f.children.expression[0].children)
+          : { type: 'Identifier', name: id.image, line: this.lineOf(f.children), column: this.embedded ? undefined : id.startColumn - 1 },
+      };
+    });
   }
 
   // Splits "hello ${name} world ${x + 1}" into alternating strings and parsed expressions.
   private visitInterpolatedString(content: string, line?: number): ast.InterpolatedString {
     const parts: Array<string | ast.Expression> = [];
     let last = 0;
-    for (let start = content.indexOf('${'), end; start !== -1 && (end = closingBrace(content, start + 2)) !== -1; start = content.indexOf('${', last)) {
+    for (let start = nextEmbed(content, 0), end; start !== -1 && (end = closingBrace(content, start + 2)) !== -1; start = nextEmbed(content, last)) {
       if (start > last) parts.push(content.slice(last, start));
       parts.push(this.parseEmbedded(content.slice(start + 2, end), line));
       last = end + 1;
@@ -624,6 +645,8 @@ export class CSTPrinter {
       return DTypes.resolveGeneric('Optional', { ...resolved.typeArgs![0], sharedObject: true }, this.lineOf(children));
     }
 
+    // a channel is already made for several threads: `shared` adds nothing
+    if (children.Shared && DTypes.isChannel(resolved)) return resolved;
     if (children.Shared) return { ...resolved, wrapType: "shared" };
     if (children.Const) return { ...resolved, const: true };
     if (children.Unsafe) {

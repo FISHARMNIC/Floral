@@ -296,7 +296,7 @@ declare def hypot(Float a, Float b) -&gt; Float = "std::hypot"
 
 print(INT_MAX, hypot(3.0, 4.0))</code></pre>
 <h2 id="c-types-and-functions">C++ types and functions</h2>
-<p><code>cppType("name")</code> names a C++ type. <code>cppFunction(ReturnType, "name", ArgType, ...)</code> declares a C++ function, and calls to it are type checked. A namespaced function is called by its last name. C++ types are passed by reference.</p>
+<p><code>cppType("name")</code> names a C++ type. <code>cppFunction(ReturnType, "name", ArgType, ...)</code> declares a C++ function, and calls to it are type checked. A namespaced function is called by its last name. C++ types are passed by reference, also to a new thread: nothing guards them there, keeping C++ values safe between threads is up to the C++ code.</p>
 <pre><code>cpp("#include &lt;cmath&gt;")
 cpp("#include &lt;ctime&gt;")
 cppFunction(Float, "std::hypot", Float, Float)

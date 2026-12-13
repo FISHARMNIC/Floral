@@ -1,0 +1,7 @@
+def f() -> Int: return 1
+let h = spawn f()
+cancelWhen(h, 5)
+
+/*
+@@@FAILS@@@
+*/

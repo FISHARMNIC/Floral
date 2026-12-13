@@ -1,0 +1,13 @@
+class Counter:
+    let Int n = 0
+    def add(): n += 1
+end
+class Game:
+    let Counter score = Counter()
+    def publish(shared Channel<const Counter> ch): ch.send(score)
+end
+shared g = Game()
+
+/*
+@@@FAILS@@@ 'score'
+*/

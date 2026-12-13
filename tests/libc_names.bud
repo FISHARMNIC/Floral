@@ -1,0 +1,20 @@
+// functions named like libc ones, as values too, and a literal `${`
+def exp(): print("e")
+def log(Int x) -> Int: return x
+
+exp()
+print(await spawn log(3))
+print([1, 2].map(log))
+let f = exp
+f()
+print("\${f} is ${log(4)}")
+
+/*
+@@@EXPECTS@@@
+e
+3
+[1, 2]
+e
+${f} is 4
+@@@END@@@
+*/

@@ -1,0 +1,16 @@
+// an error in a spawn whose handle is thrown away is printed at once; a kept handle prints nothing
+def boom(Int n):
+    let l = [1]
+    print(l[n])
+end
+spawn boom(5)
+let kept = spawn boom(8)
+sleepMs(100)
+print("done")
+
+/*
+@@@WARNS@@@ error in the thread spawned at spawn_error_unheld.bud:6: index 5 is out of range
+@@@EXPECTS@@@
+done
+@@@END@@@
+*/

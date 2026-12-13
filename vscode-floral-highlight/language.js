@@ -12,11 +12,12 @@ const FUNCTIONS = table([
     'sleepMs(Int ms)|Pauses the current thread.',
     'waitUntil(Bool condition)|Blocks until the condition is true.',
     'timeoutMs(Handler<T> | Future<String> child, Int ms) -> TimeoutResponse<T>|Waits at most `ms`. Check `.fail` before reading `.res`.',
+    'cancelWhen(Handler<T> child, Function<Bool> condition) -> TimeoutResponse<T>|Cancels the thread once `condition` is true, checked after each write to a shared variable. Returns when the thread ends by itself too.',
     'toInteger(String value) -> Int|Parses an integer.',
     'toFloat(String value) -> Float|Parses a float.',
     'toString(value) -> String|Formats a value as text.',
     'complex(Float real, Float imag) -> Complex|Makes a complex number.',
-    'copy(T value) -> T|A deep copy of a list, struct or optional. Class objects are never copied.',
+    'copy(T value) -> T|A deep copy of a list, struct, optional or class object (with its nested objects and shared fields).',
     'shareCopy(T value) -> shared T|A new shared value holding a deep copy. Later changes to `value` are not seen.',
     'genlist<T>(Int n) -> List<T>|A list of `n` zero values.',
     'send(String msg)|Sends a message to the parent thread.',
@@ -65,7 +66,7 @@ const METHOD_DOCS = {
         push: 'Appends to the end.', pop: 'Removes the last item.', pushFront: 'Inserts at the start.', popFront: 'Removes the first item.',
         tryPop: 'Removes the last item, or gives None when empty.', tryPopFront: 'Removes the first item, or gives None when empty.',
         delete: 'Removes the item at `index`.', map: 'The callback needs an explicit return type.', filter: 'Keeps items where `fn` is true.',
-        reduce: '`fn(acc, item)`.', sort: 'Stable, in place. Negative result puts `a` first.',
+        reduce: '`fn(acc, item)`.', parallelMap: 'Spawns `fn(item)` for every item and awaits them all: results in list order. Takes a function name.', sort: 'Stable, in place. Negative result puts `a` first.',
         next: 'Waits for any handler in the list to finish and removes it.',
     },
     Handler: {
@@ -74,6 +75,10 @@ const METHOD_DOCS = {
         onFinish: 'Runs `fn(status, result, error)` when the thread ends. status: 0 returned, 1 error, 2 cancelled.',
     },
     Signal: { wait: 'Blocks until `notify`.', notify: 'Wakes all waiting threads.' },
+    Channel: {
+        send: 'Queues a message for one receiver. An error after `close`.', close: 'No more messages: receivers get None once the queue is empty.',
+        receive: 'The next message: `await` gives a `T?`, None when the channel is closed and empty.',
+    },
 };
 const { exposes: EXPOSES, ...signatureGroups } = require('./methods.json');
 const METHODS = Object.fromEntries(Object.entries(signatureGroups).map(([type, signatures]) =>
@@ -86,7 +91,7 @@ const THREAD = {
 };
 
 const KEYWORDS = 'let const shared unsafe def function return if elif else while repeat break continue try catch spawn await void lambda type class import export as declare end true false this exposes lock extends super'.split(' ');
-const TYPES = 'Int Integer Float String Bool Byte Complex None List Handler Future Signal Function TimeoutResponse Optional'.split(' ');
+const TYPES = 'Int Integer Float String Bool Byte Complex None List Handler Future Signal Channel Function TimeoutResponse Optional'.split(' ');
 
 // Blanks comments and string contents, keeping every column; `${...}` stays code
 function mask(text) {
@@ -246,8 +251,8 @@ function parseSymbols(text) {
             }
         }
         for (const [, name] of line.matchAll(/\brepeat\s*\(\s*let\s+(\w+)/g)) add(name, 'variable', { type: 'Int' });
-        // `if (let n = x):` and `while (let n = x):`, the type comes from the compiler
-        for (const [, name] of line.matchAll(/\b(?:if|elif|while)\s*\(\s*let\s+(\w+)/g)) add(name, 'variable');
+        // `if (let n = x):` and `while (const n = x):`, the type comes from the compiler
+        for (const [, name] of line.matchAll(/\b(?:if|elif|while)\s*\(\s*(?:let|const)\s+(\w+)/g)) add(name, 'variable');
         // shortcut: a lambda's parameters are visible on its own line only, widen the scope if lambdas span lines
         for (const [, list] of line.matchAll(/\b(?:lambda|lam)\s*\(([^)]*)\)/g)) {
             for (const param of splitArgs(list)) {

@@ -1,0 +1,22 @@
+// list `+`: appending in a loop (in place), and joining whole lists into a new one
+let List<Int> grown = genlist<Int>(0)
+repeat(let i = 0, 3000000):
+    grown = grown + [i]
+end
+let List<String> words = ["a", "bb", "ccc", "dddd"]
+let total = grown.length()
+repeat(let i = 0, 100000):
+    const all = words + words + words + words
+    total += all.length()
+end
+shared List<Int> log = genlist<Int>(0)
+repeat(let i = 0, 100000):
+    log += [i]
+end
+print(total, log.length())
+
+/*
+@@@EXPECTS@@@
+4600000 100000
+@@@END@@@
+*/

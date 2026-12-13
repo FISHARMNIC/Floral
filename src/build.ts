@@ -176,7 +176,7 @@ extern "C++" {
 int main() {
 Daisy::builtin::file::_exe_path = ${JSON.stringify(session.inputFileStack.getActive())};
 
-${walker.executableCode}
+${walker.usesCpp ? "Daisy::_goConcurrent();\n" : ""}${walker.executableCode}
 
 Daisy::Threads::join_all();
 return 0;

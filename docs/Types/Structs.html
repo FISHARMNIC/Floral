@@ -201,6 +201,7 @@ type Person = {String name, Integer age}</code></pre>
 <p>Use <code>StructName { field: value, ... }</code> to create an instance:</p>
 <pre><code>let p = Point { x: 10, y: 20 }
 let alice = Person { name: "Alice", age: 30 }</code></pre>
+<p>A field given by a variable of the same name can be written once: <code>LogEntry{text, time}</code> is <code>LogEntry{text: text, time: time}</code>.</p>
 <h2 id="field-access">Field access</h2>
 <pre><code>print(alice.name)   // Alice
 print(alice.age)    // 30</code></pre>

@@ -1,0 +1,43 @@
+// cancelWhen(handle, lambda(): cond) cancels the thread once the condition is true, and returns when it ends by itself
+shared Int progress = 0
+shared Bool stop = false
+def work() -> Int:
+    repeat(let i = 0, 1000):
+        sleepMs(5)
+        progress += 1
+    end
+    return 1
+end
+def quick() -> Int: return 42
+def nothing():
+    sleepMs(20)
+end
+let w = spawn work()
+print(cancelWhen(w, lambda(): progress > 3).fail, progress < 20)
+let q = cancelWhen(spawn quick(), lambda(): stop)
+print(q.fail, q.res)
+let n = cancelWhen(spawn nothing(), lambda(): stop)
+print(n.fail)
+def flip():
+    sleepMs(30)
+    stop = true
+end
+let w2 = spawn work()
+spawn flip()
+print(cancelWhen(w2, lambda(): stop).fail)
+let w3 = spawn quick()
+await w3
+print(cancelWhen(w3, lambda(): true).res)
+let w4 = spawn work()
+print(cancelWhen(w4, lambda(): true).fail)
+
+/*
+@@@EXPECTS@@@
+true true
+false 42
+false
+true
+42
+true
+@@@END@@@
+*/

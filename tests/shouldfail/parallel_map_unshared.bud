@@ -1,0 +1,12 @@
+class C:
+    let Int n = 0
+    def bump(): n += 1
+end
+def work(const C c): print(1)
+let C one = C()
+let cs = [one]
+cs.parallelMap(work)
+
+/*
+@@@FAILS@@@
+*/

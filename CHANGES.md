@@ -64,6 +64,39 @@ At larger sizes: 1M string appends 21 s -> under 10 ms, 100k reads of a 100k ite
 
 ## Unreleased
 
+### Held-object rule gaps (2026-12-13)
+
+- A field object assigned to a local further down a loop could still be returned (a real race). Locals are now checked again once everything is read (`walker.ts`). Tests: `shouldfail/handout_loop.bud`, `handout_loop_chain.bud`.
+- `items.forEach(f)` and the other list methods given a function value could pass a field's objects out. A `def` is checked like a call, any other function value is refused. Tests: `shouldfail/handout_for_each.bud`, `handout_for_each_def.bud`.
+
+### Cheaper shared objects (2026-12-13)
+
+- **No locks while the program has one thread** (`Channel.hpp`, `Shared.hpp`): object locks and shared-value reads and plain writes are skipped until the first `spawn`, where running methods take their locks. Programs using C++ (`cppInclude`, `cppCall`, `cppFunction`, `cppFlags`, `declare` outside `Daisy::`) lock from the start. Test: `lock_at_first_spawn.bud`.
+- **`Node?` of a class object is the object's pointer**, no box around it (`Optional.hpp`).
+- Measured, one thread: shared method call 10 to 1.2 ns, shared list step 36 to 8 ns. No change with several threads.
+
+### Todo cleanup (2026-12-13)
+
+- **Functions named like libc ones** (`def exp()`) build (`walker.ts`). Test: `libc_names.bud`.
+- **`list.map(myFunction)`** failed in the C++ build: the function's value accepted `(item, index)`. Same test.
+- **`\${` is a literal `${`** (`cstPrinter.ts`, `generator.ts`). Same test.
+- **`const` hole**: a method changing what another of its methods returns now counts as changing the object. Test: `shouldfail/const_method_return.bud`.
+- **Errors for changing a `const` method result** no longer show generated C++.
+- **`--watch`** also watches imported files in other folders (`watch.ts`). docs/ regenerated.
+- **`a + b` joins lists** (`listconcat` / `listappend` in `Local.hpp`, `walker.ts`). `a = a + b` appends in place when nothing else refers to `a`; joins of temporaries move. Tests: `list_join.bud`, `shouldfail/list_plus_item.bud`, `bench/join.bud`.
+- **Class objects print their fields** unless they have `toString()`; lists holding functions print `<opaque>` instead of failing to build, and `list.join()` no longer prints object addresses. **Breaking:** was `<Name>`. Test: `print_object.bud`.
+- **HStack / VStack** with no children, and a zero width Slider, no longer divide by zero. Test: `widget_empty_stack.bud`.
+- **Errors in a thrown away spawn** (`spawn f()` as a statement) are printed at once; the normal path is unchanged (`Spawn.hpp`). Test: `spawn_error_unheld.bud`.
+- **Cancel** kills a running `exec()` / `web.fetch` command and its process group (`util.cpp`); Ctrl-C and SIGTERM are passed on to those groups. In a spawned thread a command no longer reads from the terminal. A thread cancelled while waiting for an object's lock does not run the method. Test: `lock_object.bud`.
+- **`lock(obj):`** holds a shared object's lock over several calls. Same test.
+- **Shared object hole closed:** a method of a non-`local` class may not hand out an object held in a plain `let` field (return, store, argument to something that keeps it, spawn, send, escaping lambda) (`walker.ts`). Declare the field `shared`. **Breaking.** Tests: `handout_allowed.bud`, `shouldfail/handout_*.bud`.
+- **`Channel<T>`**: `send`, `await receive() -> T?`, `close` (`Spawn.hpp`, `Timing.hpp`, `DTypes.ts`, `walker.ts`). Tests: `channel.bud`, `shouldfail/channel_*.bud`.
+- **`copy(obj)`** copies a class object with its nested objects and shared values (`_daisyClone`). Test: `copy_object.bud`.
+- **`cancelWhen(handle, condition)`**. Tests: `cancel_when.bud`, `shouldfail/cancel_when_condition.bud`.
+- **Read-then-write warning** also sees a local carried into the next loop pass. Test: `loop_step_warning.bud`.
+- **`if (const n = x):` / `while (const n = x):`** bind a read only name, as a `const` declaration does. Tests: `if_const.bud`, `shouldfail/if_const_change.bud`.
+- **`{text, time}`** is `{text: text, time: time}`. **`list.parallelMap(fn)`**. Tests: `parallel_map.bud`, `shouldfail/parallel_map_unshared.bud`.
+
 ### `this` can be shared, methods of `const` objects return `const` (2026-12-12)
 
 - Inside a method `this` can go where a shared object is expected (`f(this)` with a `shared` parameter, `shared me = this`). The object locks from then on, and methods already running on it take the lock at that moment. It counts as changing the object, so it is not allowed on a `const` one. Files: `walker.ts`, `generator.ts`, `Channel.hpp`, `Optional.hpp`. Tests: `this_shared.bud`, `shouldfail/this_shared_const.bud`.

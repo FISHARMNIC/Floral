@@ -206,12 +206,13 @@ let Int x = 10</code></pre>
 shared List&lt;String&gt; names = ["alice", "bob"]</code></pre>
 <p>Changing an unshared global from inside a function or lambda is an error, and reading one produces a warning. Use <code>shared</code> for any variable that will be read or written across thread boundaries.</p>
 <p>A plain list or struct parameter is a copy, so a function that changes it, or never changes it, is an error: mark it <code>shared</code> to change the caller's value, or <code>const</code> (and use <code>copy()</code> for a private copy). Putting a shared list inside another list is an error too: write <code>copy(x)</code> if a copy is meant.</p>
-<p>A shared <code>Int</code>, <code>Float</code>, <code>Bool</code> or <code>Byte</code> needs no lock: reads and writes are atomic, and an update such as <code>counter = counter + 1</code> is a single compare-and-swap, so threads updating it at once lose nothing. It costs about as much as a plain variable. Other types (strings, lists, structs) are behind a lock.</p>
+<p>A shared <code>Int</code>, <code>Float</code>, <code>Bool</code> or <code>Byte</code> needs no lock: reads and writes are atomic, and an update such as <code>counter = counter + 1</code> is a single atomic operation, so threads updating it at once lose nothing. It costs about as much as a plain variable. Other types (strings, lists, structs) are behind a lock.</p>
 <p>In a hot loop, read a shared value into a local once (<code>let n = iters</code>) instead of on every step: each read has to fetch the current value.</p>
 <p>The <code>restricted</code> keyword was removed: use <code>shared</code> for values other threads read, or <code>unsafe</code> for a list or struct you manage yourself.</p>
 <h2 id="globals-inside-functions">Globals inside functions</h2>
 <p>A global object, list or struct that is not <code>shared</code> (or <code>unsafe</code>) reads as <code>const</code> inside a function or lambda: it cannot be changed there, also through a local name, a parameter or a list callback, or stored for later. Declare it <code>shared</code> to change it.</p>
 <h2 id="const">const</h2>
+<p>A <code>const</code> object cannot be put in a list, struct or field that could be changed. A <code>let</code> that received a <code>const</code> object stays read-only but may be given another one.</p>
 <p>Declares an immutable value. No warning is produced when accessing a global <code>const</code> from inside a function.</p>
 <pre><code>const MAX = 100
 const GREETING = "hello"</code></pre>
@@ -230,7 +231,7 @@ print(count(box))   // 2</code></pre>
 <li>the value is read from, or stored into, a plain field of a class that is not <code>local</code>, since other threads can reach the object,</li>
 <li>it is passed to a call or <code>spawn</code> (see <a href="/Floral/Functions/Functions.html">Functions</a>).</li>
 </ul>
-<p>To get a separate list or struct, use <code>copy(x)</code>. It copies everything nested inside too, and works on <code>shared</code> and <code>const</code> values. Class objects are never copied.</p>
+<p>To get a separate list or struct, use <code>copy(x)</code>. It copies everything nested inside too, and works on <code>shared</code> and <code>const</code> values. <code>copy()</code> of a class object copies it and what it holds (see Classes).</p>
 <p><code>shareCopy(x)</code> gives a new <code>shared</code> value holding such a copy. A <code>-&gt; shared</code> method that returns a field which is not <code>shared</code> hands out a copy like that, and warns: write <code>return shareCopy(field)</code> to say that is meant, or make the field <code>shared</code>.</p>
 <pre><code>let snapshot = copy(scores)
 snapshot.push(100)   // scores is unchanged</code></pre>

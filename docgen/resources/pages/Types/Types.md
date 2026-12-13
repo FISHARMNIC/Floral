@@ -119,6 +119,13 @@ while(let node = walker):
     walker = node.getNext()
 ```
 
+`const n = x` works in both places: `n` is read only, as with a `const n = ...` declaration. It refers to the same value (a `shared x` is read as a copy), and storing it somewhere it could be changed copies a list or struct and is an error for an object.
+
+```
+if(const user = find(id)):
+    print(user.name())
+```
+
 In the editor, `n` gets a `ref` hint when it names the same value as `x` (a class object, or a list in a plain local) and `copy` when `x` is shared, as for `let n = x`.
 
 `f?.(args)` and `obj?.method(args)` call only when there is something to call; otherwise nothing happens and the arguments are not evaluated. The result is `R?` (never `R??`), and a call that returns nothing just runs or does not.

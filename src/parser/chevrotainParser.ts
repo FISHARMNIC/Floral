@@ -351,10 +351,13 @@ export class DaisyLangParser extends CstParser {
     this.SUBRULE(this.block);
   });
 
-  // `x > 0`, or `let n = x`: enters the branch only if the optional x has a value, read once into n
+  // `x > 0`, or `let n = x` / `const n = x`: enters the branch only if the optional x has a value, read once into n
   ifCondition = this.RULE('ifCondition', () => {
     this.OPTION(() => {
-      this.CONSUME(Let);
+      this.OR([
+        { ALT: () => this.CONSUME(Let) },
+        { ALT: () => this.CONSUME(Const) },
+      ]);
       this.CONSUME(Identifier);
       this.CONSUME(Equals);
     });
@@ -603,8 +606,11 @@ export class DaisyLangParser extends CstParser {
 
   structField = this.RULE('structField', () => {
     this.CONSUME(Identifier);
-    this.CONSUME(Colon);
-    this.SUBRULE(this.expression);
+    // `{text}` is `{text: text}`
+    this.OPTION(() => {
+      this.CONSUME(Colon);
+      this.SUBRULE(this.expression);
+    });
   });
 
   // genlist<Type>(size)

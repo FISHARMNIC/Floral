@@ -93,6 +93,8 @@ export class HStack extends Widget:
         super()
 
     def __update_self(const WidgetInfo newLooks):
+        if(children.length() == 0):
+            return
         const area = inside(newLooks)
         // Calculate width of each item in stack
         let widthPerEntry = area.width / children.length()
@@ -120,6 +122,8 @@ export class VStack extends Widget:
         super()
 
     def __update_self(const WidgetInfo newLooks):
+        if(children.length() == 0):
+            return
         const area = inside(newLooks)
         // Calculate height of each item in stack
         let heightPerEntry = area.height / children.length()
@@ -321,8 +325,8 @@ export class Slider extends Widget:
         if(!S.ui.down):
             held = false
         let redraw = look.setIfChanged(2 if held else (1 if isOver else 0))
-        if(held):
-            const area = inside(currentLooks)
+        const area = inside(currentLooks)
+        if(held && area.width > 0):
             const along = math.min(math.max((S.ui.mx - area.x).toFloat() / area.width.toFloat(), 0.0), 1.0)
             if(value.setIfChanged(low + (high - low) * along)):
                 redraw = true

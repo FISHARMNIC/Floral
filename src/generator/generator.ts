@@ -27,6 +27,8 @@ export function StringifyType(type: DTypes.Type): string {
         // a built-in generic (Handler, TimeoutResponse, Signal) is named in C++: rebuild it from its arguments
         : type.typeArgs && !DTypes.isUserClass(type) ? `${type.type.name.replace(/<.*/, '').replace(/^.*::/, '')}<${type.typeArgs.map(StringifyType).join(', ')}>`
         : type.type.name;
+    // what a channel's receive() gives
+    if (DTypes.isClass(type) && type.type.name.startsWith("Daisy::ChannelFuture<")) res = `Future<${StringifyType(type.type.methods!.await.returnType.typeArgs![0])}>`;
     if (DTypes.isStruct(type)) res = type.type.name;
     if (DTypes.isAny(type)) res = 'any';
     if (type.kind === 'function') {
@@ -262,15 +264,34 @@ export namespace Generator {
         }
 
         // Objects are always held by shared_ptr, spawned methods keep theirs alive
-        export function createClass(name: string, members: string, ctor?: DTypes.Function, typeParams?: DTypes.TypeParam[], parent?: string): string {
+        export function createClass(name: string, members: string, fields: string[], toString: boolean, ctor?: DTypes.Function, typeParams?: DTypes.TypeParam[], parent?: string): string {
             const self = typeParams ? `${name}<${typeParams.map(p => p.pack ? `${p.name}...` : p.name).join(", ")}>` : name;
             const base = parent ? `public ${parent}` : `public std::enable_shared_from_this<${self}>`;
             const params = ctor?.params ?? [];
             const construct = ctor ? `__obj->constructor(${["Daisy::Threads::activeSlaveChannel", ...params.map(p => p.name)].join(", ")});\n` : "";
             const lock = parent ? "" : "Daisy::_ObjectLock _daisyLock;\n";
+            // what print() shows: virtual, so an object held as its parent class shows as itself
+            const label = sourceName(name);
+            const printed = toString ? "return Daisy::util::toString(this->toString(Daisy::Threads::activeSlaveChannel));"
+                : !fields.length ? `return "${label}()";`
+                : `auto __fields = [&]{ Daisy::_ObjectGuard __object(this->_daisyLock); return std::make_tuple(${fields.map(f => `Daisy::util::snapshot(this->${f})`).join(", ")}); }();
+return Daisy::String("${label}(")${fields.map((f, i) => ` + "${i ? ", " : ""}${sourceName(f)}: " + Daisy::util::repr(std::get<${i}>(__fields))`).join("")} + ")";`;
+            const show = `virtual Daisy::String _daisyShow() {
+Daisy::util::_Printing __printing(this);
+if (__printing.cycle) return "${label}(...)";
+${printed}
+}`;
+            // copy(): deep copies of the fields in a new object of the same class
+            const clone = `virtual std::shared_ptr<void> _daisyClone(std::map<const void *, std::shared_ptr<void>> &__seen) {
+return Daisy::_clone(*this, __seen, [&](auto &__copy) {
+${fields.map(f => `Daisy::_copyField(__copy.${f}, this->${f}, __seen);`).join("\n")}
+});
+}`;
             return `\nexport ${templateHeader(typeParams)}struct ${name} : ${base} {
-${lock}static constexpr const char *_daisyName = "${sourceName(name)}"; // printed for an object without toString
+${lock}static constexpr const char *_daisyName = "${label}";
 ${members}
+${show}
+${clone}
 static std::shared_ptr<${name}> _Daisy_new(${params.map(p => DTypes.toCppTypedValue(p)).join(", ")}) {
 Daisy::Threads::checkAlive();
 auto __obj = std::make_shared<${name}>();
@@ -356,6 +377,7 @@ ${construct}return __obj;
         }
 
         export function expressionStatement(expr: DTypes.TypedValue): DTypes.TypedValue {
+            if (expr.unused) expr = { ...expr, name: expr.unused };
             const endsWithSemicolon = expr.name.endsWith(';\n') || expr.name.endsWith(';');
             const code = endsWithSemicolon ? `${expr.name}${expr.name.endsWith('\n') ? '' : '\n'}` : `${expr.name};\n`;
             return TypeString(expr.type, code);
@@ -363,11 +385,18 @@ ${construct}return __obj;
 
         export function assignment(target: string, value: DTypes.TypedValue, targetType: DTypes.Type): DTypes.TypedValue {
             const raw = Unwrap(value);
+            const joined = value.join?.head === target ? value.join.parts.slice(1).join(", ") : undefined;
             if (targetType.wrapType === "shared") {
+                // appends under the lock, the new value is only copied out if it is used
+                if (joined) {
+                    const append = `${target}->with([&](auto& __v){ Daisy::listinsert(__v, ${value.join!.parts.slice(1).join("); Daisy::listinsert(__v, ")}); `;
+                    return { ...TypeString(value.type, `${append}return Daisy::_Local(Daisy::deepCopy(__v)); })`), unused: `${append}})` };
+                }
                 if (value.step?.head === target) return TypeString(value.type, `${target}->add(${value.step.by})`);
                 const lambdaBody = raw.replaceAll(`${target}->get()`, `__v`);
                 return TypeString(value.type, `${target}->modify([&](auto __v){ return ${lambdaBody}; })`);
             }
+            if (joined) return TypeString(value.type, `Daisy::listappend(${target}, ${joined})`);
             // `s = s + a + b` appends to s in place, building a new string each time is quadratic in a loop
             const [head, ...rest] = value.concat ?? [];
             if (head === target) {
@@ -452,6 +481,22 @@ ${construct}return __obj;
 
         // x?, x! and x.valueOr(d) on a shared T?: each one step under its lock. x! is a copy that remembers the lock
         // (lockedRead), so x!.push(1) or x!.field = v change the value inside under the lock too
+        // `a + b` on lists makes a new one, holding the same items as `[x, y]` does: nested lists stay references,
+        // except from a const source, whose items are copied with it
+        export function listJoin(left: DTypes.TypedValue, right: DTypes.TypedValue, itemType: DTypes.Type): DTypes.TypedValue {
+            const deep = isNested(itemType) || DTypes.isFunction(itemType);
+            const part = (v: DTypes.TypedValue) => {
+                if (v.join) return v.join.parts;
+                // reading a shared list already copies it
+                if (v.type.wrapType === "shared") return [`${v.name}->get()`];
+                return [deep && (v.type.const || v.type.globalView) && !v.locked ? `Daisy::deepCopy(${v.name})` : v.name];
+            };
+            const parts = [...part(left), ...part(right)];
+            const type: DTypes.Type = { ...DTypes.resolveGeneric("List", itemType), wrapType: "local" };
+            const code = `Daisy::listconcat<${DTypes.toCpp(itemType)}>(${parts.join(", ")})`;
+            return { ...TypeString(type, code), join: { head: left.join?.head ?? left.name, parts } };
+        }
+
         export function sharedOptional(object: DTypes.TypedValue, method: string, args: DTypes.TypedValue[], returnType: DTypes.Type): DTypes.TypedValue {
             const argsStr = args.map(a => Plain(a).name).join(", ");
             if (method === "get") return lockedRead({ root: object.name, expr: `__s.get(${argsStr})` }, returnType);
@@ -567,7 +612,7 @@ ${construct}return __obj;
 
         // value is the raw text between the quotes. Escapes are kept, bare quotes and newlines are escaped
         export function stringLiteral(value: string): DTypes.TypedValue {
-            const escaped = value.replace(/\\[\s\S]|"|\n/g, m => m === '"' ? '\\"' : m === '\n' ? '\\n' : m);
+            const escaped = value.replace(/\\[\s\S]|"|\n/g, m => m === '"' ? '\\"' : m === '\n' ? '\\n' : m === '\\$' ? '$' : m);
             return TypeString(DTypes.resolve("String"), `Daisy::String("${escaped}")`);
         }
 

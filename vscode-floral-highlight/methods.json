@@ -28,6 +28,7 @@
     "length() -> Int",
     "join(String sep) -> String",
     "map(fn) -> List",
+    "parallelMap(fn) -> List",
     "forEach(fn)",
     "filter(fn) -> List",
     "reduce(fn) -> value",
@@ -53,6 +54,11 @@
   "Signal": [
     "wait() -> T",
     "notify(T nv?)"
+  ],
+  "Channel": [
+    "send(T msg)",
+    "receive() -> Future<T?>",
+    "close()"
   ],
   "Complex": [
     "real() -> Float",

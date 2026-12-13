@@ -211,23 +211,43 @@
 
 let c = Counter("hits")
 c.add(2)</code></pre>
-<p>Inside a method, fields and other methods are used by name, without a prefix, or as <code>this.name</code> and <code>this.name()</code>. <code>this</code> alone is the object itself, so a method can <code>return this</code> to let calls chain: <code>Box().add(1).add(2)</code>. <code>this.name</code> always means the field, also where a parameter has the same name (<code>this.name = name</code>). <code>constructor</code> is optional and runs when the object is created with <code>Counter(...)</code>.</p>
+<p>Inside a method, fields and other methods are used by name, without a prefix, or as <code>this.name</code> and <code>this.name()</code>. <code>this</code> alone is the object itself, so a method can <code>return this</code> to let calls chain: <code>Box().add(1).add(2)</code>. <code>this</code> can also be given to a <code>shared</code> parameter, as in <code>onClick(this)</code>: the object is shared from then on and its methods lock. <code>this.name</code> always means the field, also where a parameter has the same name (<code>this.name = name</code>). <code>constructor</code> is optional and runs when the object is created with <code>Counter(...)</code>.</p>
 <h2 id="visibility">Visibility</h2>
 <p>Methods are called from outside with <code>object.method()</code>. Methods whose names start with <code>__</code> are private: only the class's own code calls them, also on other objects of the class (<code>child.__redraw()</code>), and so do its parent and child classes. Fields are private too: add a method to read or change them.</p>
 <h2 id="references">References</h2>
-<p>Objects are references. Assigning an object, passing it to a function, or passing it to a spawned function never copies it. Only <code>const</code> or <code>shared</code> objects can go to another thread, also inside a list or struct. A function or lambda cannot call a changing method on a global object unless it is <code>shared</code>.</p>
+<p>Objects are references. Assigning an object, passing it to a function, or passing it to a spawned function never copies it. A parameter that takes an object is marked <code>const</code> (only read it) or <code>shared</code> (may change it), also in a lambda. Only <code>const</code> or <code>shared</code> objects can go to another thread, also inside a list or struct. A function or lambda cannot call a changing method on a global object unless it is <code>shared</code>.</p>
 <h2 id="shared-objects">Shared objects</h2>
-<p><code>shared inbox = Inbox()</code> makes an object every thread can use: each method call locks the object until it returns, so its plain fields need no <code>shared</code> and a check-then-change inside one method is atomic. A parameter or list item that must be such an object is written <code>shared Inbox</code>, <code>List&lt;shared Inbox&gt;</code>. A shared object cannot be given another object later.</p>
+<p><code>shared inbox = Inbox()</code> makes an object every thread can use: each method call locks the object until it returns, so its plain fields need no <code>shared</code> and a check-then-change inside one method is atomic. A parameter or list item that must be such an object is written <code>shared Inbox</code>, <code>List&lt;shared Inbox&gt;</code>, or <code>shared Inbox?</code> for the object or <code>None</code>. Storing such a parameter keeps the object itself. A new object can be passed straight in (<code>add(Inbox())</code>, <code>[Inbox()]</code>), it becomes shared. A shared object variable cannot be given another object later.</p>
+<pre><code>class Node:
+    shared Node? next
+    def constructor(shared Node? n):
+        next = n
+
+shared tail = Node(None)
+let head = Node(tail)</code></pre>
 <ul>
 <li>The lock is released while the method waits in <code>sleepMs</code>, <code>await</code>, <code>receive</code> or <code>Signal</code> <code>wait</code>, so other threads can change the object meanwhile.</li>
 <li>A spawned method (<code>spawn inbox.run()</code>) takes no lock and may only change <code>shared</code> fields.</li>
+<li>An object in a plain <code>let</code> field (also inside a list, struct or <code>T?</code>) stays inside: the lock only covers this object's methods, so they may not return it, store it where others reach it, give it to a thread or send it. This holds for every class that is not <code>local</code>. Declare the field <code>shared</code> to hand it out; <code>shared</code> and <code>const</code> fields, new objects, <code>copy(field)</code> and <code>this</code> are unaffected. Private (<code>__</code>) methods may return it to the class's own code.</li>
 <li>Two calls are not atomic together, and two objects whose methods call each other can deadlock.</li>
 </ul>
 <p>A <code>shared</code> <code>Int</code>, <code>Float</code>, <code>Bool</code> or <code>Byte</code> field is lock-free, see <a href="/Floral/Variables/Variables.html">shared</a>, so a flag or counter costs almost nothing, and <code>count = count + 1</code> in a method loses no change when threads call it at once.</p>
+<h2 id="locking-across-calls">Locking across calls</h2>
+<p>Each method call locks a shared object by itself. <code>lock(obj):</code> holds that lock for a whole block, so several calls are one step for other threads. It is let go while the thread waits (<code>sleepMs</code>, <code>await</code>, <code>receive</code>, a signal), and two threads locking two objects in opposite orders block each other for good.</p>
+<pre><code>lock(account):
+    if(account.balance() &gt;= 10):
+        account.take(10)</code></pre>
+<h2 id="printing-and-copying">Printing and copying</h2>
+<p><code>print(obj)</code>, <code>"${obj}"</code> and <code>toString(obj)</code> show the class and its fields, <code>Dog(name: "rex", age: 3)</code>. A class with a <code>toString()</code> method shows what that returns instead. An object already being printed shows as <code>Name(...)</code>.</p>
+<p><code>copy(obj)</code> makes an independent object of the same class: its fields are copied too, nested objects and shared values included, and references among them stay the same shape. A function stored in a field still sees the objects it captured. <code>copy()</code> of a list or struct copies the lists and structs in it, and keeps referring to the objects in it.</p>
 <h2 id="const-objects">Const objects</h2>
-<p>A <code>const</code> object only allows methods that leave it unchanged. The compiler works this out: a method changes the object if it writes a field, also a <code>shared</code> one, calls such a method on itself or on a field, or a subclass overrides it with one that does.</p>
+<p>A <code>const</code> object only allows methods that leave it unchanged. The compiler works this out: a method changes the object if it writes a field, also a <code>shared</code> one, calls such a method on itself or on a field, shares <code>this</code>, or a subclass overrides it with one that does.</p>
 <pre><code>const c = Counter("hits")
 c.add(1)       // error: add changes total. Use `let c`</code></pre>
+<p>A <code>const</code> object stays <code>const</code> wherever it goes. It cannot be put in a list, struct or field that could be changed (a <code>const List&lt;Counter&gt;</code> may hold it), and what is read out of a <code>const</code> list, struct or object is <code>const</code> too, including what its methods return. A <code>let</code> that received a <code>const</code> object may be given another one, for example to walk a chain of them; a <code>const</code> variable may not.</p>
+<pre><code>let w = start            // start is a const Node
+while(let n = w):
+    w = n.after()        // after() returns const Node?</code></pre>
 <h2 id="const-fields">Const fields</h2>
 <p>A <code>const</code> field without a value is set by the constructor, once, and is read-only after that. It needs no lock, so it is the best choice for anything that does not change after the object is made.</p>
 <pre><code>class Dog:
@@ -247,7 +267,7 @@ c.add(1)       // error: add changes total. Use `let c`</code></pre>
 rio.updateAge(lambda(Int a) -&gt; Int: a + 1)</code></pre>
 <p>The operations are <code>get</code> (returns a copy), <code>set</code>, <code>update</code> (takes a function from the old value to the new one), <code>length</code> on lists and strings, and <code>push</code> and <code>pushFront</code> on lists. On a shared field each runs under the field's lock, and <code>update</code> reads and writes in one step, so <code>updateAge(f)</code> from two threads never loses a change, unlike <code>setAge(getAge() + 1)</code>. Exposing a write on a field that is not shared warns. A const field can only expose <code>get</code> and <code>length</code>.</p>
 <h2 id="local-classes">Local classes</h2>
-<p>A <code>local class</code> keeps its objects on the thread that made them. Its fields need no lock and give no warnings. The compiler checks that no object of it reaches another thread: it cannot be passed to or returned from <code>spawn</code>, stored in something <code>shared</code>, held by a class that is not local, or used by a function through a global. Passing one to a normal function call is fine, the call runs on the same thread.</p>
+<p>A <code>local class</code> keeps its objects on the thread that made them. Its fields need no lock and give no warnings. The compiler checks that no object of it reaches another thread: it cannot be passed to or returned from <code>spawn</code>, stored in something <code>shared</code>, held by a class that is not local, or used by a function through a global. Passing one to a normal function call is fine, the call runs on the same thread. Its parameters need no <code>const</code> or <code>shared</code>: <code>def bump(Path p)</code> may change the object, and a <code>const</code> one cannot be passed to it.</p>
 <pre><code>local class Path:
     let List&lt;Int&gt; steps = []
     def add(Int s):
@@ -311,7 +331,7 @@ class Dog extends Animal:
     def sound -&gt; String:
         return "woof"
 
-def show(Animal a):
+def show(const Animal a):
     print(a.describe())
 
 show(Dog("rex"))</code></pre>

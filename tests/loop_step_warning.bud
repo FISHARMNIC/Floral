@@ -1,0 +1,26 @@
+// a shared value read into a local in one pass of a loop and written back in the next one can lose a change
+shared Int total = 0
+shared Int other = 0
+def work():
+    let seen = 0
+    repeat(let i = 0, 3):
+        total = seen + 1
+        seen = total
+    end
+    // the local gets its value in the same pass: nothing to report
+    let fresh = 0
+    repeat(let i = 0, 3):
+        fresh = i
+        other = fresh
+        fresh = other
+    end
+end
+await spawn work()
+print(total, other)
+
+/*
+@@@WARNS@@@ 'total' is read on line 8 in an earlier pass of the loop
+@@@EXPECTS@@@
+3 2
+@@@END@@@
+*/

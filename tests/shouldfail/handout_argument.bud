@@ -1,0 +1,18 @@
+// the object goes to a thread two calls down
+class Counter:
+    let Int n = 0
+    def add(): n += 1
+end
+def use(const Counter c): print(c)
+def keep(const Counter c): spawn use(c)
+def relay(const Counter c): keep(c)
+class Game:
+    let List<Counter> scores = [Counter()]
+    def start(): relay(scores[0])
+end
+shared g = Game()
+g.start()
+
+/*
+@@@FAILS@@@ 'scores' holds an object that only this object's methods may use: passing it to 'relay'
+*/

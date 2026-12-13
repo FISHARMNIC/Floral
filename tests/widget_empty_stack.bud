@@ -1,0 +1,14 @@
+// stacks with no children draw nothing instead of dividing by zero
+import VStack, HStack, WidgetInfo, NO_PADDING from <widget>
+shared none = HStack(None, None)
+shared v = VStack(None, None)
+const info = WidgetInfo{x: 0, y: 0, width: 10, height: 10, padding: NO_PADDING}
+none.render(info, true)
+v.render(info, true)
+print("ok")
+
+/*
+@@@EXPECTS@@@
+ok
+@@@END@@@
+*/

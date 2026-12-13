@@ -56,10 +56,33 @@ struct Optional {
     }
 };
 
+// `Node?` of a class object: the object's own pointer says whether there is one, no box around it.
+// Same as the box from Floral, where x! cannot be assigned
+template <typename T>
+struct Optional<std::shared_ptr<T>> {
+    using value_type = std::shared_ptr<T>;
+    mutable std::shared_ptr<T> ptr; // mutable: get() gives a reference, as the boxed Optional does
+
+    Optional() = default; // None
+    Optional(const std::shared_ptr<T> &object) : ptr(object) {}
+
+    bool hasValue() const { return ptr != nullptr; }
+
+    template <typename N = const char *> std::shared_ptr<T> &get(const N &name = "value") const
+    {
+        if (!ptr) throw std::runtime_error(std::string(name) + "! on an empty Optional");
+        return ptr;
+    }
+
+    std::shared_ptr<T> valueOr(const std::shared_ptr<T> &fallback) const { return ptr ? ptr : fallback; }
+
+    friend bool operator==(const Optional &a, const Optional &b) { return a.ptr == b.ptr; }
+};
+
 // `shared Dog? x = Dog()`: marks the object inside, see shareObject in Channel.hpp
 template <typename T> Optional<std::shared_ptr<T>> shareObject(Optional<std::shared_ptr<T>> value)
 {
-    if (value.ptr) _share((*value.ptr)->_daisyLock);
+    if (value.ptr) _share(value.get()->_daisyLock);
     return value;
 }
 

@@ -12,6 +12,14 @@ let zeros = genlist<Int>(5)   // [0, 0, 0, 0, 0]
 
 An empty list needs a type: `let List<Int> a = []`.
 
+## Joining
+
+`a + b` makes a new list with the items of both, and `a += b` is `a = a + b`: other names for the old list keep it as it was. `[x]` adds one item. The items are of one type (an `Int` list may be added to a `Float` list). As with `[x, y]`, the new list refers to the same nested lists, structs and objects; from a `const` list, nested lists and structs are copied.
+
+```
+let b = a + [3, 4]
+```
+
 ## length
 
 Returns the number of elements.
@@ -30,6 +38,14 @@ let doubled = nums.map(lambda(Int x) -> Int: x * 2)
 
 let strings = ["1", "2", "3"]
 let parsed  = strings.map(toInteger)
+```
+
+## parallelMap
+
+`list.parallelMap(fn)` spawns `fn(item)` for every item, awaits them all and returns the results in list order. It takes the name of a function; the same rules as for `spawn` apply to the items, and the first error is thrown as by `await`.
+
+```
+let results = jobs.parallelMap(work)
 ```
 
 ## filter

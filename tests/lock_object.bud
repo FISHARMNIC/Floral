@@ -1,0 +1,73 @@
+// `lock(obj):` makes several method calls on a shared object atomic. A thread cancelled while it waits for
+// the lock never runs the method, and a cancel kills a running command with everything it started
+class Count:
+    shared Int n = 0
+    def inc(): n += 1
+    def get() -> Int: return n
+end
+shared c = Count()
+
+def checked(shared Count x):
+    repeat(let i = 0, 2000):
+        lock(x):
+            const before = x.get()
+            x.inc()
+            if(x.get() != before + 1):
+                print("broken")
+        end
+    end
+end
+def bump(shared Count x):
+    repeat(let i = 0, 2000):
+        x.inc()
+    end
+end
+let t = spawn checked(c)
+let u = spawn bump(c)
+await t
+await u
+print(c.get())
+
+// return inside the block releases the lock
+def early(shared Count x) -> Int:
+    lock(x):
+        x.inc()
+        return x.get()
+    end
+    return 0
+end
+print(early(c))
+await spawn bump(c)
+print(c.get())
+
+// late waits for the lock while another thread holds it, and is cancelled meanwhile
+def hold(shared Count x):
+    lock(x):
+        x.inc()
+        process.exec("sleep 0.5")
+    end
+end
+def late(shared Count x): x.inc()
+let h = spawn hold(c)
+sleepMs(100)
+let w = spawn late(c)
+print(timeoutMs(w, 100).fail)
+await h
+sleepMs(100)
+print(c.get())
+
+def command():
+    process.exec("sleep 37 | sleep 38")
+end
+print(timeoutMs(spawn command(), 200).fail)
+
+/*
+@@@EXPECTS@@@
+4000
+4001
+6001
+true
+6002
+true
+@@@END@@@
+*/

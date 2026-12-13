@@ -142,7 +142,7 @@
         },
         {
           "name": "support.type.floral",
-          "match": "\\b(None|Bool|Boolean|Integer|Int|String|Float|Byte|Complex|List|Handler|Future|Signal|Function|TimeoutResponse|Optional|cppType)\\b"
+          "match": "\\b(None|Bool|Boolean|Integer|Int|String|Float|Byte|Complex|List|Handler|Future|Signal|Channel|Function|TimeoutResponse|Optional|cppType)\\b"
         },
         {
           "comment": "capitals in type positions (inside <...>, after ->, before a name) so `T` is a type but `const N` stays a constant",
@@ -198,7 +198,7 @@
         },
         {
           "name": "support.function.floral",
-          "match": "(?<!\\.)\\b(print|sleepMs|waitUntil|timeoutMs|toInteger|toFloat|toString|complex|send|receive|canReceive|pending|genlist|cpp|cppInclude|cppFlags|cppFlagsFrom|cppCall|cppFunction)\\b(?=\\s*[(<])"
+          "match": "(?<!\\.)\\b(print|sleepMs|waitUntil|timeoutMs|cancelWhen|toInteger|toFloat|toString|complex|send|receive|canReceive|pending|genlist|cpp|cppInclude|cppFlags|cppFlagsFrom|cppCall|cppFunction)\\b(?=\\s*[(<])"
         },
         {
           "name": "entity.name.function.floral",
