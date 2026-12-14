@@ -1,0 +1,41 @@
+// `type Name = OtherType` is another name for a type
+type Unioned = Int | String
+type Wider = Unioned | Bool
+type Numbers = List<Int>
+type Point = {Int x, Int y}
+type Spot = Point
+
+def show(Unioned v) -> String:
+    if (v is Int):
+        return "int ${v}"
+    return "string ${v}"
+
+let Unioned a = 1
+print(show(a), show("b"))
+
+let Wider w = true
+print(w, w is Bool)
+w = 5
+print(w is Int)
+
+let Numbers n = [1, 2]
+n.push(3)
+print(n)
+
+let Spot s = Spot{x: 1, y: 2}
+let Point p = s
+print(p, Spot{x: 3, y: 4})
+
+let List<Unioned> mixed = [1, "a"]
+print(mixed)
+
+/*
+@@@EXPECTS@@@
+int 1 string b
+true true
+true
+[1, 2, 3]
+Point {x: 1, y: 2} Point {x: 3, y: 4}
+[1, "a"]
+@@@END@@@
+*/

@@ -21,6 +21,7 @@ export type Statement =
   | WhileStatement
   | LockStatement
   | RepeatStatement
+  | ForOfStatement
   | IfStatement
   | TryStatement
   | BreakStatement
@@ -58,6 +59,7 @@ export interface Param {
 
 export interface Declaration extends Base {
   type: 'Declaration';
+  loopItem?: boolean; // the `e` of `repeat(e of list)`
   kind: 'let' | 'shared' | 'unsafe' | 'const';
   name: string;
   value?: Expression;
@@ -76,6 +78,7 @@ export interface TypeDef extends Base {
   cppName?: string; // `declare type`: the C++ type it is, a plain value instead of a handle
   typeParams?: DTypes.TypeParam[];
   fields: TypeField[];
+  alias?: DTypes.Type; // `type Name = OtherType`, with no fields of its own
 }
 
 export interface TypeField {
@@ -112,6 +115,14 @@ export interface RepeatStatement extends Base {
   counter: string;
   start: Expression;
   times: Expression;
+  body: Statement[];
+}
+
+// `repeat(item of list)`
+export interface ForOfStatement extends Base {
+  type: 'ForOfStatement';
+  item: string;
+  list: Expression;
   body: Statement[];
 }
 

@@ -6,8 +6,8 @@ This example showcases the following:
         * timeout ms kills a handler after a given time in millis
     * JS-like methods
         * lists: .map, .join (shown) and much more: .filter, .pop, .reduce, .sort
-            * even more: .tryPopFront, .pushFront, .next (for handler lists)
-        * strings: .padEnd, .slice, .split, .indexOf
+            * even more: .tryPopFront, .pushFront, .next (for handler lists), more...
+        * strings: .padEnd, .slice, .split, .indexOf, and more...
     * Awaiting many
         * "await list_of_handles" waits for all handles, and "await h1, h2, h3" also works
 */
@@ -59,7 +59,7 @@ const wd_handles = jobs.map(spawn watchdog_run)
 /*
 The following are also valid:
         jobs.map(lambda(const Job job): spawn watchdog_run(job))
-        jobs.parrallelMap(watchdog_run)
+        jobs.parallelMap(watchdog_run)
 */
 
 // Wait for the handles to finish up

@@ -151,6 +151,7 @@ export class CSTPrinter {
     if (children.typeDef) {
       const def = this.visitTypeDef(children.typeDef[0].children);
       if (def.typeParams) throw new DSError(`A declared type cannot be generic`, def.line);
+      if (def.alias) throw new DSError(`A declared type lists its fields, as in 'type Name = {Int x}'`, def.line);
       const cppName = children.StringLiteral?.[0].image.slice(1, -1) ?? def.name.split('::').pop()!;
       // known now, so the functions after it take and return it as a plain value
       const properties: DTypes.MarkedTypes = Object.fromEntries(def.fields.map(f => [f.name, f.fieldType]));
@@ -243,6 +244,15 @@ export class CSTPrinter {
   private visitTypeDef(children: any): ast.TypeDef {
     const name = children.Identifier[0].image;
     const typeParams = this.getTypeParams(name, children);
+    if (children.type) {
+      const line = this.lineOf(children);
+      if (typeParams) throw new DSError(`A type alias cannot be generic yet`, line);
+      const alias = this.getType(children.type[0].children);
+      if (alias.wrapType === 'shared' || alias.unsafe || alias.const) throw new DSError(`'type ${name} = ...' names a type only, mark the variable shared, const or unsafe instead`, line);
+      // known now, for the types written after it
+      DTypes.declare(this.qualify(name), alias);
+      return { type: 'TypeDef', name: this.qualify(name), alias, fields: [], line };
+    }
     const props: DTypes.MarkedTypes = {};
     if (typeParams) this.declareGeneric(name, { kind: 'struct', type: { name: this.qualify(name), properties: props, typeParams } });
     const fields: ast.TypeField[] = children.typeField.map((field: any) => ({
@@ -322,7 +332,13 @@ export class CSTPrinter {
     return c.Identifier && { binding: c.Identifier[0].image, ...(c.Const && { constant: true }) };
   }
 
-  private visitRepeatStatement(children: any): ast.RepeatStatement {
+  private visitRepeatStatement(children: any): ast.RepeatStatement | ast.ForOfStatement {
+    if (!children.Let) {
+      const [item, of] = children.Identifier;
+      if (of.image !== 'of') throw new DSError(`A repeat is 'repeat(let i = start, n)' or 'repeat(item of list)'`, this.lineOf(children));
+      const list = this.visitExpression(children.expression[0].children);
+      return { type: 'ForOfStatement', item: item.image, list, body: this.visitBlock(children.block?.[0]), line: this.lineOf(children) };
+    }
     const counter = children.Identifier[0].image;
     const expressions = children.expression.map((e: any) => this.visitExpression(e.children));
     const start = expressions.shift();

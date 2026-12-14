@@ -1,0 +1,18 @@
+// List of variants
+type UnionedList    = List<Int | String>
+// Two lists of individual types
+type SeparatedLists = {List<Int> ints, List<String> strs}
+
+// Easy population of a variant list
+const UnionedList stuff = [1, "Hello", "World", 93, 29]
+
+let SeparatedLists res
+
+repeat(e of stuff):
+    // Narrowing
+    if(e is Int):
+        res.ints.push(e)
+    else:
+        res.strs.push(e)
+
+print(res)

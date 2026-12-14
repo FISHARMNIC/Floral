@@ -58,6 +58,9 @@ FEATURES:
 * use unions for the message queues: `Channel<T>` with a union already works, `thread.parent.send` / `send` on a Handler still carry only Strings
 * overload class methods too (top level functions and constructors can be): an override in an `extends` chain has to pick the right one
 
+TO DISCUSS
+* author is still iffy about structs and lists being values rather than references like objects
+
 OPEN, found while closing the thread safety holes (2026-12-12)
 * a lambda passed through a plain `Function` parameter into a generic place keeps its capture mark only where the walker follows the parameter
 

@@ -228,7 +228,7 @@ function parseSymbols(text) {
                 symbol.parent = line.match(/\bclass\s+\w+\s+extends\s+(\w+)/)?.[1];
                 blocks.push(symbol);
             } else {
-                const body = code.slice(i, code.length).join(' ').match(/^[^{]*\{([^}]*)\}/)?.[1];
+                const body = code.slice(i, code.length).join(' ').match(/^[^=]*=\s*\{([^}]*)\}/)?.[1];
                 symbol.fields = splitArgs(body ?? '').map(f => f.match(/^(.*?)\s*\b(\w+)$/)).filter(Boolean)
                     .map(([, type, fieldName]) => ({ name: fieldName, type }));
             }
@@ -256,6 +256,7 @@ function parseSymbols(text) {
             }
         }
         for (const [, name] of line.matchAll(/\brepeat\s*\(\s*let\s+(\w+)/g)) add(name, 'variable', { type: 'Int' });
+        for (const [, name] of line.matchAll(/\brepeat\s*\(\s*(\w+)\s+of\b/g)) add(name, 'variable');
         // `if (let n = x):` and `while (const n = x):`, the type comes from the compiler
         for (const [, name] of line.matchAll(/\b(?:if|elif|while)\s*\(\s*(?:let|const)\s+(\w+)/g)) add(name, 'variable');
         // shortcut: a lambda's parameters are visible on its own line only, widen the scope if lambdas span lines

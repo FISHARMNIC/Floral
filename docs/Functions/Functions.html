@@ -255,6 +255,14 @@ def withBonus(const List&lt;Int&gt; scores) -&gt; List&lt;Int&gt;:
 
 add(2)          // 3
 add(2, 5)       // 7</code></pre>
+<h2 id="overloading">Overloading</h2>
+<p>Several top level functions, or several constructors of a class, can share a name when their parameter types differ. <code>const</code>, <code>shared</code> and <code>unsafe</code> alone do not tell two apart.</p>
+<pre><code>def show(Int x):
+    print("number", x)
+
+def show(String s):
+    print("text", s)</code></pre>
+<p>A call picks the one whose parameter types are exactly the argument types, else the only one that takes them. If none does, or more than one, it is an error that lists them. Methods cannot be overloaded yet, a function with untyped parameters cannot be, and an overloaded name cannot be used as a value: wrap it in a lambda.</p>
 <h2 id="returning-objects">Returning objects</h2>
 <p>A <code>const</code> object stays <code>const</code> and a <code>shared</code> one stays <code>shared</code> when returned, so the return type says so: <code>-&gt; const Bag</code>, <code>-&gt; shared Bag</code>.</p>
 <h2 id="nesting">Nesting</h2>

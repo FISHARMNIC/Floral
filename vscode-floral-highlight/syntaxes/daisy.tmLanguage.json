@@ -122,7 +122,7 @@
       "patterns": [
         {
           "name": "keyword.control.floral",
-          "match": "\\b(if|elif|else|while|repeat|break|continue|return|end|try|catch|spawn|await|import|void(?=\\s+[A-Za-z_])|export|as|is)\\b|\\block(?=\\s*\\(.*\\)\\s*:)|\\bfrom(?=\\s*[<\"'])"
+          "match": "\\b(if|elif|else|while|repeat|break|continue|return|end|try|catch|spawn|await|import|void(?=\\s+[A-Za-z_])|export|as|is|of(?=\\s+[A-Za-z_\\[\\(]))\\b|\\block(?=\\s*\\(.*\\)\\s*:)|\\bfrom(?=\\s*[<\"'])"
         },
         {
           "name": "storage.type.floral",

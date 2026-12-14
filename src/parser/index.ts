@@ -98,7 +98,7 @@ export class DaisyParser {
       if (stmt.type !== 'ExportDeclaration') continue;
       const d = stmt.declaration;
       if (d.type === 'ClassDef') types.set(d.name, d.classType);
-      if (d.type === 'TypeDef') types.set(d.name.split('::').pop()!, d.cppName ? DTypes.resolve(d.name) : { kind: 'struct', type: { name: d.name, properties: {} } });
+      if (d.type === 'TypeDef') types.set(d.name.split('::').pop()!, d.alias ?? (d.cppName ? DTypes.resolve(d.name) : { kind: 'struct', type: { name: d.name, properties: {} } }));
     }
     session.importCache.set(importPath, { path: importPath, cppNamespace, program, lines, types });
   }

@@ -32,7 +32,7 @@ class CompileSession {
     warnings: Diagnostic[] = [];
     hints: CopyHint[] = [];
     // each declared variable's type, for the editor's completions (`bud --check`)
-    types: { file: string; line: number; name: string; type: string }[] = [];
+    types: { file: string; line: number; name: string; type: string; narrowed?: boolean }[] = [];
     // by `file:line` of the `def`
     functions: Map<string, { file: string; line: number; name: string }> = new Map();
     edges: Map<string, GraphEdge> = new Map();

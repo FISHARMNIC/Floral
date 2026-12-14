@@ -1,0 +1,55 @@
+// `repeat(item of list)` runs once per item
+type Point = {Int x}
+type Both = {List<Int> ints, List<String> strs}
+
+let List<Int | String> stuff = [1, "a", 2]
+let ints = [0]
+let strs = ["-"]
+repeat(e of stuff):
+    if (e is Int):
+        ints.push(e)
+    else:
+        strs.push(e)
+print(ints, strs)
+
+def make() -> List<Int>:
+    print("made")
+    return [1, 2, 3, 4]
+
+repeat(n of make()):
+    if (n == 2):
+        continue
+    if (n == 4):
+        break
+    repeat(m of [10, 20]):
+        print(n * m)
+
+let points = [Point{x: 1}]
+repeat(p of points):
+    p.x = 5
+print(points)
+
+let grow = [1, 2]
+repeat(g of grow):
+    if (grow.length() < 4):
+        grow.push(g * 10)
+print(grow)
+
+shared List<Int> counts = [1, 2]
+repeat(k of counts):
+    print(k)
+
+/*
+@@@EXPECTS@@@
+[0, 1, 2] ["-", "a"]
+made
+10
+20
+30
+60
+[Point {x: 5}]
+[1, 2, 10, 20]
+1
+2
+@@@END@@@
+*/

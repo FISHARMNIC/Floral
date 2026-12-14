@@ -55,6 +55,13 @@ repeat(let i = 5, 8):
     print(i)        // prints 5, 6, 7
 ```
 
+`repeat(item of list)` runs the block once for each item. `item` is what `let item = list[i]` gives, so assigning to it does not change the list. The length is read on each pass.
+
+```
+repeat(word of ["a", "b"]):
+    print(word)
+```
+
 ## break
 
 Exits the nearest enclosing loop.

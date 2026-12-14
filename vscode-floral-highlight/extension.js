@@ -54,6 +54,8 @@ function readFile(file) {
 
 // file -> `line:name` -> the type the compiler gave that variable, from the last `bud --check`
 const compilerTypes = new Map();
+// the same for a use of a narrowed variable, as in `if (e is Int):`
+const narrowedTypes = new Map();
 
 function analyse(document) {
     const symbols = lang.parseSymbols(document.getText());
@@ -135,7 +137,8 @@ const hovers = {
         const at = target(document, position);
         const found = at && find(document, position, at.qualifier, at.name);
         if (!found) return;
-        const markdown = new vscode.MarkdownString().appendCodeblock(found.detail, 'floral');
+        const narrowed = !at.qualifier && narrowedTypes.get(document.uri.fsPath)?.get(`${position.line + 1}:${at.name}`);
+        const markdown = new vscode.MarkdownString().appendCodeblock(narrowed ? `${narrowed.replace(/\bInteger\b/g, 'Int')} ${at.name}` : found.detail, 'floral');
         const source = found.file ? readFile(modulePath(document.uri.fsPath, found.file)) : document.getText();
         const doc = found.builtin ? found.doc : lang.docComment(source, found.line);
         if (doc) markdown.appendMarkdown(doc.replace(/\n/g, '  \n'));
@@ -344,11 +347,13 @@ function registerDiagnostics(context) {
         const byFile = new Map();
         copyHints.clear();
         compilerTypes.clear();
+        narrowedTypes.clear();
         for (const list of results.values()) {
             for (const d of list) {
                 if (d.severity === 'type') {
-                    if (!compilerTypes.has(d.file)) compilerTypes.set(d.file, new Map());
-                    const types = compilerTypes.get(d.file);
+                    const byName = d.narrowed ? narrowedTypes : compilerTypes;
+                    if (!byName.has(d.file)) byName.set(d.file, new Map());
+                    const types = byName.get(d.file);
                     if (!types.has(`${d.line}:${d.name}`)) types.set(`${d.line}:${d.name}`, d.type); // template instances repeat them
                     continue;
                 }

@@ -211,6 +211,21 @@ let s = "hello".slice(1)             // "ello"</code></pre>
 <pre><code>let s = "7".padStart(3, "0")     // "007"
 let s = "ab".padEnd(5)           // "ab   "
 let s = "x".padStart(6, "ab")    // "ababax"</code></pre>
+<h2 id="includes--startswith--endswith">includes / startsWith / endsWith</h2>
+<pre><code>"hello".includes("ell")    // true
+"hello".startsWith("he")   // true</code></pre>
+<h2 id="indexof--lastindexof">indexOf / lastIndexOf</h2>
+<p>The position of the first or last match, <code>-1</code> if there is none.</p>
+<pre><code>"hello".lastIndexOf("l")   // 3</code></pre>
+<h2 id="trim--trimstart--trimend">trim / trimStart / trimEnd</h2>
+<p>Removes spaces, tabs and newlines from both ends, the start or the end.</p>
+<h2 id="touppercase--tolowercase">toUpperCase / toLowerCase</h2>
+<p>Changes ASCII letters only.</p>
+<h2 id="replace--replaceall">replace / replaceAll</h2>
+<p><code>replace</code> changes the first match, <code>replaceAll</code> every one. There are no patterns: the text is taken as written.</p>
+<pre><code>"a-b-c".replaceAll("-", "+")   // "a+b+c"</code></pre>
+<h2 id="repeat">repeat</h2>
+<pre><code>"ab".repeat(3)   // "ababab"</code></pre>
 <h2 id="split">split</h2>
 <p>Splits the string by a delimiter and returns a <code>List&lt;String&gt;</code>.</p>
 <pre><code>let parts = "a,b,c".split(",")   // ["a", "b", "c"]</code></pre>

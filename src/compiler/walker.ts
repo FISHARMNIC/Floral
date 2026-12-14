@@ -501,6 +501,9 @@ export class Walker {
     exports: ExportedItem[] = [];
     sourceFile?: string;
 
+    private narrowedNames = new Set<string>(); // C++ names of values read as a narrower type
+    private forOfs = 0; // names the hidden variables of each `repeat(e of list)`
+
     visit(node: ast.Node | ast.Program): DTypes.TypedValue {
         if (!node) return noneValue();
         if ("line" in node && node.line) {
@@ -524,6 +527,7 @@ export class Walker {
             case 'WhileStatement': return this.visitWhileStatement(node);
             case 'LockStatement': return this.visitLockStatement(node);
             case 'RepeatStatement': return this.visitRepeatStatement(node);
+            case 'ForOfStatement': return this.visitForOfStatement(node);
             case 'IfStatement': return this.visitIfStatement(node);
             case 'TryStatement': return this.visitTryStatement(node);
             case 'BreakStatement': return TypeString(NONE, "break;\n");
@@ -1608,6 +1612,13 @@ export class Walker {
 
     visitTypeDef(node: ast.TypeDef): DTypes.TypedValue {
         checkNotMain(node.name);
+        if (node.alias) {
+            // the parser saw only the name of a struct, its fields are known by now
+            DTypes.declare(node.name, DTypes.isStruct(node.alias) && !node.alias.pureCppClass ? DTypes.resolve(node.alias.type.name) : node.alias);
+            // a struct literal is written with the name, so C++ needs it too
+            if (DTypes.isStruct(node.alias)) this.globalCode += `export using ${node.name.split('::').pop()} = ${node.alias.type.name};\n`;
+            return noneValue();
+        }
         const props: DTypes.MarkedTypes = {};
         node.fields.forEach(x => {
             const isHandler = DTypes.isClass(x.fieldType) && x.fieldType.type.name.includes("Daisy::Threads::Handler");
@@ -1751,7 +1762,7 @@ export class Walker {
         const cname = this.uniqueName(node.name, atTopLevel, value.name);
         this.scope.variable_mark({ name: node.name, type }, atTopLevel, cname);
         this.setTaint(cname, this.flow(readsFrom, true));
-        this.assignHint(node.name, node.value, value, type, true, node.kind);
+        this.assignHint(node.name, node.value, value, type, true, node.kind, node.loopItem);
 
         if (atTopLevel) {
             const result = Generator.Variables.declareGlobal(cname, value, type, type.const && isLiteral(node.value));
@@ -1797,6 +1808,30 @@ export class Walker {
         return TypeString(NONE, Generator.Statements.loop(`for (Daisy::Integer ${c} = ${start}; ${c} < ${Unwrap(times)}; ${c}++)`, body));
     }
 
+    // `repeat(e of list)` is a counted repeat over the list that starts with `let e = list[i]`, checked as that
+    private visitForOfStatement(node: ast.ForOfStatement): DTypes.TypedValue {
+        const line = node.line;
+        const id = this.forOfs++;
+        const counter = `__at${id}`;
+        this.scope.enter(ScopeType.If);
+        // a variable or field is read on each pass, anything else is evaluated once
+        let list = node.list, held = "";
+        if (list.type !== 'Identifier' && list.type !== 'FieldAccess') {
+            held = this.visit({ type: 'Declaration', kind: 'let', name: `__of${id}`, value: list, line }).name;
+            list = { type: 'Identifier', name: `__of${id}`, line };
+        }
+        const type = this.visit(list).type;
+        if (!DTypes.isList(type)) throw new DSError(`'repeat(${sourceName(node.item)} of ...)' needs a list, got '${StringifyType(type)}'`);
+        const item: ast.Declaration = { type: 'Declaration', loopItem: true, kind: 'let', name: node.item, value: { type: 'IndexAccess', object: list, index: { type: 'Identifier', name: counter, line }, line }, line };
+        const loop = this.visitRepeatStatement({
+            type: 'RepeatStatement', line, counter, body: [item, ...node.body],
+            start: { type: 'IntegerLiteral', value: '0', line },
+            times: { type: 'MethodCall', object: list, method: 'length', args: [], line },
+        });
+        this.scope.exit();
+        return held ? TypeString(NONE, `{\n${held}${loop.name}}\n`) : loop;
+    }
+
     visitIfStatement(node: ast.IfStatement): DTypes.TypedValue {
         // each branch's condition and body; `let n = x` reads the optional once and names its value n in the body
         // the reads of every condition so far in the chain, not of earlier bodies: an elif or else body ran after them too
@@ -1820,7 +1855,11 @@ export class Walker {
                 this.scope.enter(ScopeType.If);
                 narrowRest(stmts);
                 if (test && !assigns(stmts, test.name)) this.narrowUnion(test);
-                if (narrowed) this.scope.variable_mark({ name: narrowed.name, type: narrowed.type }, false, `${narrowed.cname}.get("${narrowed.name}")`);
+                if (narrowed) {
+                    const cname = `${narrowed.cname}.get("${narrowed.name}")`;
+                    this.narrowedNames.add(cname);
+                    this.scope.variable_mark({ name: narrowed.name, type: narrowed.type }, false, cname);
+                }
                 const body = this.guarded(conditionsRead, () => stmts.map(stmt => this.visit(stmt).name).join(""));
                 this.scope.exit();
                 if (test) {
@@ -1907,13 +1946,18 @@ export class Walker {
     }
 
     // `let b = a` and `b = a`, only when `a` names an existing value
-    private assignHint(name: string, source: ast.Expression, value: DTypes.TypedValue, target: DTypes.Type, declared: boolean, kind?: ast.Declaration['kind']) {
+    private assignHint(name: string, source: ast.Expression, value: DTypes.TypedValue, target: DTypes.Type, declared: boolean, kind?: ast.Declaration['kind'], loopItem?: boolean) {
         if (!isPlace(source)) return;
-        if (holdsObject(target)) return this.hint("ref", { name });
-        if (!isNested(target)) return;
+        // a loop's item is always marked, in front of its name
+        const at = loopItem ? { item: name } : { name };
+        if (holdsObject(target)) return this.hint("ref", at);
+        if (!isNested(target) || DTypes.isUnion(target)) {
+            if (loopItem) this.hint("copy", at);
+            return;
+        }
         const copied = kind === 'shared' || target.wrapType === "shared" || value.name.startsWith("Daisy::deepCopy(")
             || (!DTypes.isOptional(target) && !isLocalValue(value));
-        this.hint(copied ? "copy" : "ref", { name });
+        this.hint(copied ? "copy" : "ref", at);
     }
 
     // An existing value stored into a list literal, struct literal or push: Plain(Detach(...)) in the generator,
@@ -2036,6 +2080,8 @@ export class Walker {
         }
         const cname = this.scope.variable_cname(node.name);
         this.noteRead(cname, node.name, type);
+        // for the editor's hover: what the name is here, not what it was declared as
+        if (this.narrowedNames.has(cname)) session.types.push({ file: session.inputFileStack.getActive(), line: session.lineNumberStack.getActive(), name: node.name, type: StringifyType(type), narrowed: true });
         const referenced = (isNested(type) || holdsObject(type)) && !type.pureCppClass;
         return { name: cname, type: unshared && referenced ? { ...type, const: true, globalView: true } : type };
     }
@@ -2580,7 +2626,9 @@ export class Walker {
     // names the member of a union in the scope just entered. Read only: the union itself does not change
     private narrowUnion(test: { name: string; member: DTypes.Type; cname: string }) {
         const type: DTypes.Type = { ...test.member, const: true, ...(DTypes.isStruct(test.member) && { wrapType: "local" as const }) };
-        this.scope.variable_mark({ name: test.name, type }, false, `${test.cname}.as<${DTypes.toCpp(test.member)}>()`);
+        const cname = `${test.cname}.as<${DTypes.toCpp(test.member)}>()`;
+        this.narrowedNames.add(cname);
+        this.scope.variable_mark({ name: test.name, type }, false, cname);
     }
 
     visitBinaryOp(node: ast.BinaryOp): DTypes.TypedValue {

@@ -345,6 +345,33 @@ print(twice?.(4))    // None</code></pre>
         if(let n = next):      // one locked read
             return n.value()
         return -1</code></pre>
+<h2 id="type-aliases">Type aliases</h2>
+<p><code>type Name = OtherType</code> is another name for a type:</p>
+<pre><code>type Id = Int | String
+type Numbers = List&lt;Int&gt;
+
+let Id id = 5</code></pre>
+<p>It cannot be generic, and <code>shared</code>, <code>const</code> and <code>unsafe</code> go on the variable, not on the alias. A union cannot be assigned to a wider union yet.</p>
+<h2 id="unions">Unions</h2>
+<p><code>A | B</code> is a value that holds one of several types: <code>Int</code>, <code>Float</code>, <code>Bool</code>, <code>String</code>, <code>Byte</code>, and structs made only of those (and of unions of them). Lists, class objects, functions and <code>T?</code> cannot be in one.</p>
+<p>A type may be wrapped in parentheses: <code>let (Int | Bool) flag = true</code> is the same as <code>let Int | Bool flag = true</code>.</p>
+<pre><code>type Resize = {Int width, Int height}
+type Stop = {String why}
+
+def handle(Int | Resize | Stop msg) -&gt; String:
+    if (msg is Stop):
+        return "stop: ${msg.why}"
+    elif (msg is Resize):
+        return "resize to ${msg.width}x${msg.height}"
+    else:
+        return "add ${msg + 1}"          // only Int is left</code></pre>
+<p>A value of a member type goes wherever the union is expected, and a struct is copied on the way in. A union can be printed, passed on, returned, stored and sent over a <code>Channel</code>. To do anything else with it, ask which type it holds:</p>
+<ul>
+<li><code>x is T</code> is <code>true</code> if it holds a <code>T</code>.</li>
+<li>Inside <code>if (x is T):</code> a local variable or parameter reads as a <code>T</code>, read only. In a later <code>elif</code> or <code>else</code> of the same chain it reads as the last type left.</li>
+<li>A field, or a global read inside a function, is not narrowed: copy it into a local first.</li>
+</ul>
+<p>A union needs a value (there is no empty one) and cannot be <code>shared</code>. <code>const</code> goes in front: <code>const Int | String x</code>.</p>
 <h2 id="user-defined-types-structs">User-defined types (structs)</h2>
 <p>Define a struct with <code>type Name = {...}</code>. See <a href="/Floral/Types/Structs.html">Structs</a>. To group data with methods, see <a href="/Floral/Classes/Classes.html">Classes</a>.</p>
 <h2 id="shared-types">Shared types</h2>

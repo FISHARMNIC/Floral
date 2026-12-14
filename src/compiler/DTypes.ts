@@ -917,7 +917,8 @@ export namespace DTypes {
             const name = !other || more.length ? undefined : isStruct(other) ? other.type.name : isPrimitive(other) ? String(other.type).replace('Integer', 'Int') : undefined;
             throw new DSError(`None cannot be in a union${name ? `, use '${name}?' for a value that may be None` : ""}`, line);
         }
-        for (const member of members) {
+        // a union named by a type alias brings its members
+        for (const member of members.flatMap(m => isUnion(m) ? m.typeArgs! : [m])) {
             const { const: _const, ...plain } = member;
             if (!isPlainData(plain as Type)) throw new DSError(`A union holds numbers, Bool, String and structs made of those: no lists, class objects, functions or shared values`, line);
             named.set(isStruct(member) ? member.type.name : toCpp(plain as Type), plain as Type);

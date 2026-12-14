@@ -286,13 +286,19 @@ export class DaisyLangParser extends CstParser {
     this.CONSUME(Identifier);
     this.OPTION(() => this.SUBRULE(this.typeParamList));
     this.CONSUME(Equals);
-    this.CONSUME(LBrace);
-    this.SUBRULE(this.typeField);
-    this.MANY(() => {
-      this.CONSUME(Comma);
-      this.SUBRULE2(this.typeField);
-    });
-    this.CONSUME(RBrace);
+    this.OR([
+      { ALT: () => {
+        this.CONSUME(LBrace);
+        this.SUBRULE(this.typeField);
+        this.MANY(() => {
+          this.CONSUME(Comma);
+          this.SUBRULE2(this.typeField);
+        });
+        this.CONSUME(RBrace);
+      }},
+      // `type Name = OtherType`, another name for it
+      { ALT: () => this.SUBRULE(this.type) },
+    ]);
   });
 
   typeField = this.RULE('typeField', () => {
@@ -340,12 +346,22 @@ export class DaisyLangParser extends CstParser {
   repeatStatement = this.RULE('repeatStatement', () => {
     this.CONSUME(Repeat);
     this.CONSUME(LParen);
-    this.CONSUME(Let);
-    this.CONSUME(Identifier);
-    this.CONSUME(Equals);
-    this.SUBRULE(this.expression);
-    this.CONSUME(Comma);
-    this.SUBRULE2(this.expression);
+    this.OR([
+      { ALT: () => {
+        this.CONSUME(Let);
+        this.CONSUME(Identifier);
+        this.CONSUME(Equals);
+        this.SUBRULE(this.expression);
+        this.CONSUME(Comma);
+        this.SUBRULE2(this.expression);
+      }},
+      // `item of list`, `of` is only a word here
+      { ALT: () => {
+        this.CONSUME2(Identifier);
+        this.CONSUME3(Identifier);
+        this.SUBRULE3(this.expression);
+      }},
+    ]);
     this.CONSUME(RParen);
     this.CONSUME(Colon);
     this.SUBRULE(this.block);

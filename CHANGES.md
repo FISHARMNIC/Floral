@@ -24,6 +24,15 @@ This branch is a code audit of Floral (the language that compiles to C++20). It 
 - `is` is now a keyword.
 - A type may be wrapped in parentheses: `let (Int | Bool) flag = true`.
 
+## `repeat(item of list)` (2026-12-13)
+
+- Loops over a list's items (`visitForOfStatement`; `tests/for_of.bud`).
+- The editor marks the item `ref` or `copy`, and hovering a narrowed variable shows the type it is narrowed to.
+
+## Type aliases (2026-12-13)
+
+- **`type Name = OtherType`**, exportable like any type (`visitTypeDef`; `tests/type_alias.bud`). A union that names another union takes in its members.
+
 ## More string and list methods (2026-12-13)
 
 - **Strings:** `includes`, `startsWith`, `endsWith`, `lastIndexOf`, `trim`, `trimStart`, `trimEnd`, `toUpperCase`, `toLowerCase`, `replace`, `replaceAll`, `repeat`.

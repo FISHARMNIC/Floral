@@ -147,6 +147,19 @@ class Node:
         return -1
 ```
 
+## Type aliases
+
+`type Name = OtherType` is another name for a type:
+
+```
+type Id = Int | String
+type Numbers = List<Int>
+
+let Id id = 5
+```
+
+It cannot be generic, and `shared`, `const` and `unsafe` go on the variable, not on the alias. A union cannot be assigned to a wider union yet.
+
 ## Unions
 
 `A | B` is a value that holds one of several types: `Int`, `Float`, `Bool`, `String`, `Byte`, and structs made only of those (and of unions of them). Lists, class objects, functions and `T?` cannot be in one.
