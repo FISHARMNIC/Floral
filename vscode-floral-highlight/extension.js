@@ -279,7 +279,8 @@ function registerCopyHints(context) {
                 }
                 if (column === undefined || column === null) continue;
                 const hint = new vscode.InlayHint(new vscode.Position(line, column), h.kind, vscode.InlayHintKind.Parameter);
-                hint.tooltip = h.def !== undefined
+                hint.tooltip = h.kind === 'lock' ? 'A lock is taken here: other threads using this value wait.'
+                    : h.def !== undefined
                     ? (h.kind === 'copy' ? 'Each call and spawn gets its own copy of this argument: the caller does not see changes to it.' : 'Calls get the caller\'s value itself: changes through it are seen by the caller. A const one is copied on spawn.')
                     : h.kind === 'copy'
                     ? 'This value is copied here: changes on either side are not seen by the other.'
@@ -359,7 +360,7 @@ function registerDiagnostics(context) {
                 }
                 if (d.severity === 'hint') {
                     if (!copyHints.has(d.file)) copyHints.set(d.file, new Map());
-                    copyHints.get(d.file).set(`${d.line}:${d.call ?? ''}:${d.arg ?? ''}:${d.name ?? ''}:${d.item ?? ''}:${d.column ?? ''}`, d); // template instances repeat them
+                    copyHints.get(d.file).set(`${d.line}:${d.kind}:${d.call ?? ''}:${d.arg ?? ''}:${d.name ?? ''}:${d.item ?? ''}:${d.column ?? ''}`, d); // template instances repeat them
                     continue;
                 }
                 if (!byFile.has(d.file)) byFile.set(d.file, new Map());

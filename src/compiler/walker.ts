@@ -1,5 +1,5 @@
 import { cppName, sourceName, KEYWORD_SUFFIX } from '../parser/cppNames';
-import { EXPOSE_OPS } from '../parser/cstPrinter';
+import { EXPOSE_OPS, setsField } from '../parser/cstPrinter';
 import * as ast from "../parser/ast";
 import { sourceText } from "../parser/sourceText";
 import * as path from "path";
@@ -460,9 +460,12 @@ export class Walker {
         const outer = this.locked;
         if (!object) this.locked = new Set([...outer, value.name]);
         this.scope.enter(ScopeType.If);
+        const from = session.hints.length;
         const body = node.body.map(stmt => this.visit(stmt).name).join("");
         this.scope.exit();
         this.locked = outer;
+        // already held in here, so no use of it takes the lock again
+        session.hints.push(...session.hints.splice(from).filter(h => h.kind !== "lock" || h.item !== target.name));
         return Generator.Statements.lock(value, `__lock${this.lockCount++}`, object, body);
     }
 
@@ -1002,16 +1005,32 @@ export class Walker {
             this.scope.function_mark(sig.name, cls.methods[sig.name] as DTypes.Function);
         }
         const ctorBodies = node.methods.filter(m => m.name === "constructor").map(m => m.body);
+        const ctorNodes = node.methods.filter(m => m.name === "constructor");
+        const methodNames = new Set(Object.keys(cls.methods).filter(n => n !== "constructor"));
+        // the parent's constructor can call a method overridden here or in a child, which may read the field
+        if (parent && (cls.hasChildren || node.methods.some(m => m.name !== "constructor" && Object.hasOwn(parent.methods, m.name)))) methodNames.add("super");
         for (const name of this.constructorConsts) {
-            if (!ctorBodies.length || !ctorBodies.every(body => containsNode(body, n => n.type === 'AssignmentExpr' && n.target?.type === 'Identifier' && n.target.name === name))) {
-                throw new DSError(`const field '${name}' has no value, give it one or set it in the constructor`);
+            const type = this.scope.variable_find(name);
+            // an object is null until set, any other const has an empty value to read
+            const object = DTypes.isUserClass(type) || !!type.typeParam;
+            const set = object
+                ? ctorNodes.every(ctor => setsField(ctor, name, methodNames))
+                : ctorBodies.every(body => containsNode(body, n => n.type === 'AssignmentExpr' && n.target?.type === 'Identifier' && n.target.name === name));
+            if (!ctorNodes.length || !set) {
+                // it is only `super()` that is too early: say so, the rule is not an obvious one
+                const early = !set && object && methodNames.has("super") && ctorNodes.every(ctor => setsField(ctor, name, new Set([...methodNames].filter(n => n !== "super"))));
+                if (early) throw new DSError(`${type.const ? "const" : "shared"} field '${name}' must be set before super(): the parent's constructor can call a method of this class that reads it`);
+                throw new DSError(`${type.const ? "const" : "shared"} field '${name}' has no value, give it one or set it in the constructor${object ? ", on every path and before anything uses it" : ""}`);
             }
         }
         if (parentCtor && !ctorBodies.every(body => containsNode(body, n => n.type === 'FunctionCall' && n.name === 'super'))) {
             throw new DSError(`The constructor of '${node.name}' must call super(...), the constructor of '${sourceName(parent!.name)}'`);
         }
         node.methods.forEach((method, i) => {
+            const from = session.hints.length;
             members += this.functionCode(signatures[i], method, Generator.Functions.method(signatures[i], (!!parent || !!cls.hasChildren) && method.name !== "constructor"));
+            // the code `exposes` writes is not in the file, its marks would land on the field
+            if (method.exposed) session.hints.length = from;
         });
 
         cls.fieldScope = { variables: { ...classScope.variables }, cnames: classScope.cnames };
@@ -1026,9 +1045,10 @@ export class Walker {
 
     // A field is declared like a local, but a C++ member needs its type spelled out
     private visitField(node: ast.Declaration): string {
-        const setByConstructor = node.kind === 'const' && !node.value;
+        const sharedObject = node.kind === 'shared' && !node.value && !!node.varType && DTypes.isUserClass(node.varType);
+        const setByConstructor = (node.kind === 'const' && !node.value) || sharedObject;
         if (setByConstructor) {
-            if (node.varType?.wrapType === "shared") throw new DSError(`Constant declarations do not need to be shared, as they cannot be modified`);
+            if (node.kind === 'const' && node.varType?.wrapType === "shared") throw new DSError(`Constant declarations do not need to be shared, as they cannot be modified`);
             this.constructorConsts.add(node.name);
         }
         let code = this.visit(node).name;
@@ -1312,9 +1332,14 @@ export class Walker {
 
         if (!node.value) {
             if (!node.varType) throw new DSError(`'${node.name}' requires a type annotation when declared without a value`);
-            const type = typeWithoutValue(node.kind, node.varType);
+            // a shared object is a plain reference whose method calls lock it
+            const type: DTypes.Type = node.kind === 'shared' && DTypes.isUserClass(node.varType) && this.constructorConsts.has(node.name)
+                ? typeWithValue('shared', node.varType, node.varType)
+                : typeWithoutValue(node.kind, node.varType);
             if (DTypes.isUnion(type)) throw new DSError(`'${node.name}' needs a value, a union has no empty one`);
-            if (DTypes.isUserClass(type) && !this.constructorConsts.has(node.name)) throw new DSError(`'${node.name}' needs a value: construct it with ${StringifyType(node.varType)}(...)`);
+            if (DTypes.isUserClass(type) && !this.constructorConsts.has(node.name)) throw new DSError(node.kind === 'shared' || node.varType.wrapType === 'shared'
+                ? `'${node.name}' needs a value where it is declared, as in 'shared ${node.name} = ${StringifyType({ ...node.varType, wrapType: undefined })}(...)': only a class field can be left for the constructor to set`
+                : `'${node.name}' needs a value: construct it with ${StringifyType(node.varType)}(...)`);
             const cppType = DTypes.toCpp(type);
             const cname = this.uniqueName(node.name, atTopLevel);
             this.scope.variable_mark({ name: node.name, type }, atTopLevel, cname);
@@ -1565,7 +1590,7 @@ export class Walker {
 
     // Copy hints for the editor (`bud --check`). Each rule mirrors what the generator emits:
     // CallArgs and Functions.spawn for arguments, Variables.create and Statements.assignment for `=`
-    private hint(kind: 'copy' | 'ref', at: { call: string; arg: number; param: string } | { def: string; arg: number; param: string } | { name: string } | { item: string; column?: number }) {
+    private hint(kind: 'copy' | 'ref' | 'lock', at: { call: string; arg: number; param: string } | { def: string; arg: number; param: string } | { name: string } | { item: string; column?: number }) {
         session.hints.push({ file: session.inputFileStack.getActive(), line: session.lineNumberStack.getActive(), kind, ...at });
     }
 
@@ -1757,6 +1782,8 @@ export class Walker {
 
         if (DTypes.isUserClass(object.type)) {
             const called = this.objectMethod(node.object, object, node.method);
+            // a method of a shared object holds its lock
+            if (object.type.sharedObject && node.object.type === 'Identifier') this.hint('lock', { item: node.object.name, column: node.object.column });
             const result = this.callObjectMethod(called, node.method, args);
             if (!node.method.startsWith("__") && !called.givesSelf) this.publicCalls.add(node);
             // shortcut: not seen for a method compiled after this call, like a later one of this class
@@ -1835,6 +1862,8 @@ export class Walker {
             throw new DSError(`Pseudomethod "${node.method}" does not exist on type "${StringifyType(object.type)}"`);
         }
         let methodDef = { ...pm![node.method] };
+        // next() on channels takes a message, the list stays as it is
+        if (node.method === "next" && DTypes.isList(object.type) && DTypes.isChannel(object.type.type.itemType)) methodDef.mutates = false;
         checkConstReceiver(node.object, object, methodDef);
         if (methodDef.mutates) this.warnFieldWrite(node.object);
         // callbacks are handed the nested items themselves, so a const list gives them a copy
@@ -2651,7 +2680,7 @@ export class Walker {
         this.warnFieldWrite(node.target);
         if (node.target.type === 'Identifier' && this.scope.variable_exists(node.target.name)) {
             const type = this.scope.variable_find(node.target.name, node.target.self);
-            if (DTypes.isUserClass(type) && type.sharedObject) throw new DSError(`'${node.target.name}' is a shared object, other threads use it: it cannot be given another one`);
+            if (DTypes.isUserClass(type) && type.sharedObject && !this.setsConstField(node.target.name, node.target.self)) throw new DSError(`'${node.target.name}' is a shared object, other threads use it: it cannot be given another one`);
         }
         if (node.target.type !== 'Identifier') rejectStoredGlobal(value.type);
         const given = value.type; // before a const list or struct is copied
@@ -2760,10 +2789,10 @@ export class Walker {
     private localCaptures = 0;
     // an unshared object the lambda being visited captured from outside it
     private captured?: string;
-        // const fields declared without a value, which the constructor must set
+        // const and shared object fields declared without a value, which the constructor must set
     private constructorConsts = new Set<string>();
 
-    // `name = ...` in the constructor itself (not in a lambda inside it) on a const field it has to set
+    // `name = ...` in the constructor itself (not in a lambda inside it) on a field it has to set
     private setsConstField(name: string, self = false): boolean {
         if (!this.constructorConsts.has(name) || !this.scope.variable_isField(name, self)) return false;
         const fn = this.scope.findParentScope(ScopeType.Function);

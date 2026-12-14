@@ -97,6 +97,26 @@ class Dog:
         this.name = name
 ```
 
+An object in a `const` field, and in a `shared` field, can be left to the constructor in the same way:
+
+```
+class Box:
+    let Int n = 0
+end
+
+class Holder:
+    shared Box item
+
+    def constructor(shared Box b):
+        item = b
+    end
+end
+```
+
+The constructor must set it on every path, before anything that could read it: using the field or `this`, calling a method, returning, or `super()` when this class overrides a method of the parent or has a child class of its own. A `shared` one takes a shared object or a new one, and cannot be given another object later.
+
+A generic class with a `shared T` field can hold objects when its constructor sets that field. `Slot<Box>` then takes only shared or new `Box` objects, and the field can be given another of them.
+
 ## Exposed fields
 
 `exposes` turns operations on a field into public methods, instead of writing getters and setters by hand:

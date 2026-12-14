@@ -1,4 +1,5 @@
 FIX
+* deadlock detection: when every thread is waiting, stop and print who waits on what, by .bud line
 * `file.write` and `file.append` (cpp/runtime/util.cpp) check `out.good()` before the data is flushed, so they can return true when the save failed (full disk): flush or close first
 * a one line block closed with `end` is a syntax error (`if(x): break end`, `def noop: end`): accept it
 * held-object rule (walker.ts `origins`/`into`) rejects some safe code: passing a field object to a function value with a `const`
@@ -44,6 +45,7 @@ TOOLING (CLI and extension):
 * `bud new` (project scaffold), `bud test` and `bud bench` as commands
 
 FEATURES:
+* `spawn` with a limit: `jobs.parallelMap(work, 4)` runs at most four at a time
 * a way for a program to end itself with an exit code, maybe `exit()` or something under a `process` object (not decided). Top level `return` is an error now
 * `import * from "file"` / `<lib>`: every exported name usable directly, as `import A, B from` does for the listed ones
     -> a name clashing with a local one or another import is an error, and editor completion needs to know the names
@@ -61,7 +63,13 @@ FEATURES:
 * use unions for the message queues: `Channel<T>` with a union already works, `thread.parent.send` / `send` on a Handler still carry only Strings
 * overload class methods too (top level functions and constructors can be): an override in an `extends` chain has to pick the right one
 
+MAYBE
+* a `select:` block with one branch per source, to wait on channels of different types, threads and parent messages together
+* "why is this an error?" for thread safety errors: also point at the field declaration and the call that keeps the value (the full path would mean tracking each step in walker.ts `origins`)
+* `bud --stress`: run a program many times with small random pauses at locks, sends and spawns, and report runs that crash, hang or print differently
+
 TO DISCUSS
+* `scope:` blocks: every thread spawned inside is finished or cancelled when the block ends, so none leaks
 * author is still iffy about structs and lists being values rather than references like objects
 
 OPEN, found while closing the thread safety holes (2026-12-12)

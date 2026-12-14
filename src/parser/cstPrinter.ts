@@ -26,6 +26,29 @@ function nextEmbed(content: string, from: number): number {
   return -1;
 }
 
+// Whether every way through `ctor` assigns the field `name` before anything can look at it, for a field
+// that would be a null object until then. `methods` are the class's own, which could read it
+export function setsField(ctor: ast.FunctionDef, name: string, methods: Set<string>): boolean {
+  const shadowed = ctor.params.some(p => p.name === name);
+  const looks = (node: any): boolean => !!node && typeof node === 'object' && (node.type === 'ReturnStatement'
+    || (node.type === 'Identifier' && (node.name === THIS || (node.name === name && (node.self || !shadowed))))
+    || (node.type === 'FunctionCall' && methods.has(node.name))
+    || Object.values(node).some(looks));
+  const sets = (body: ast.Statement[]): boolean => {
+    for (const statement of body) {
+      const s: any = statement.type === 'ExpressionStatement' ? statement.expression : statement;
+      if (s.type === 'AssignmentExpr' && s.target.type === 'Identifier' && s.target.name === name && (s.target.self || !shadowed)) return !looks(s.value);
+      if (s.type === 'IfStatement' && s.elseBranch && ![s.condition, ...s.elifBranches.map((e: any) => e.condition)].some(looks)
+        && [s.thenBranch, ...s.elifBranches.map((e: any) => e.body), s.elseBranch].every(sets)) return true;
+      if (s.type === 'LockStatement' && sets(s.body)) return true;
+      if (s.type === 'TryStatement' && sets(s.body) && sets(s.handler)) return true;
+      if (looks(s)) return false;
+    }
+    return false;
+  };
+  return sets(ctor.body);
+}
+
 export class CSTPrinter {
   // classes seen so far, so type names resolve to them
   private classes = new Map<string, DTypes.Type>();
@@ -339,10 +362,15 @@ export class CSTPrinter {
     if (typeParams) this.declareGeneric(name, classType);
     else this.classes.set(name, classType);
     const fields: ast.Declaration[] = (children.declaration ?? []).map((d: any) => this.visitDeclaration(d.children, true));
-    for (const { kind, value, varType } of fields) {
-      if (!value && varType?.typeParam && (kind === 'shared' || varType.wrapType === 'shared')) varType.typeParam.needsNonClass = true;
+    const methods: ast.FunctionDef[] = (children.functionDef ?? []).map((f: any) => this.visitFunctionDef(f.children));
+    const ctors = methods.filter(m => m.name === 'constructor');
+    const names = new Set(methods.map(m => m.name));
+    // a `shared T` field takes a class T only when no constructor can leave it empty
+    for (const { kind, value, varType, name: field } of fields) {
+      if (value || !varType?.typeParam || (kind !== 'shared' && varType.wrapType !== 'shared')) continue;
+      if (ctors.length && ctors.every(ctor => setsField(ctor, field, names))) varType.typeParam.sharedSlot = true;
+      else varType.typeParam.unsetSlot = `'${field}' in '${name}'`;
     }
-    const methods = (children.functionDef ?? []).map((f: any) => this.visitFunctionDef(f.children));
     methods.push(...fields.filter(f => f.exposes).flatMap(f => this.exposedMethods(f)));
     if (typeParams) this.leaveGeneric(name);
     return { type: 'ClassDef', name, classType, fields, methods, line: this.lineOf(children) };

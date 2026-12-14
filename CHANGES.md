@@ -13,6 +13,24 @@ This branch is a code audit of Floral (the language that compiles to C++20). It 
 - A bug fix names the symptom and the cause, and points to its regression test in `examples/tests/`.
 - When an open item is fixed, move it from **Open issues** to the right section above and note the date.
 
+## Shared object fields set by the constructor (2026-12-14)
+
+- `shared Box item` can be a class field without a value when every path through the constructor sets it, and a generic `shared T` field now takes a class `T`, whose objects are then shared ones (`cstPrinter.ts`, `DTypes.ts`, `walker.ts`). Tests: `tests/shared_object_field.bud`, `tests/shouldfail/shared_field_one_path.bud`, `generic_shared_class_*.bud`.
+- Fixed: a `const` object field set on only some paths compiled and then crashed. It is now an error.
+- A function value that returns an unshared object no longer passes where one returning a shared object is expected (`generator.ts`).
+
+## Clearer errors for empty `shared` object fields (2026-12-14)
+
+- The errors for a class object in a `shared` field with no value said "class objects cannot be shared", which is wrong, and named neither the field nor the class that declares it. Generic types in messages now read `Linked<Int>`, not `Linked<Daisy::Integer>` (`DTypes.ts`, `cstPrinter.ts`, `walker.ts`). Tests: `tests/shouldfail/generic_shared_class_*.bud`.
+
+## `next()` on a list of channels (2026-12-14)
+
+- `await channels.next()` gives the next message of whichever channel has one, `None` once all are closed and empty. It is a future like `receive()`, so `timeoutMs` works on it (`Spawn.hpp`, `DTypes.ts`, `walker.ts`). Test: `tests/select.bud`.
+
+## Lock hints (2026-12-14)
+
+- The editor marks each use of a shared value that takes a lock, as it does `ref` and `copy`. A shared number or `Bool` is atomic and gets none, and neither does anything inside `lock(...)` of that value. The generator records them where it writes the locking code (`generator.ts`, `walker.ts`, `extension.js`). Test: `tests/hints/lock_hints.bud`.
+
 ## Forward references (2026-12-13)
 
 - **A function, type or class can be used above its declaration**, also functions that call each other and types that use each other (`order.ts`; `tests/forward_refs.bud`). A function that reads a global still has to come after it in use: the call cannot be above the `let`. Classes that call each other's methods are not supported.

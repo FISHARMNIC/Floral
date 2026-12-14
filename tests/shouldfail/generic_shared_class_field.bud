@@ -1,4 +1,4 @@
-// @@@FAILS@@@ :8: error: 'Box' uses 'T' in a 'shared' field without a value, so it cannot be the class 'Thing': class objects cannot be shared
+// @@@FAILS@@@ :8: error: 'T' of 'Box' cannot be the class 'Thing': the shared field 'item' in 'Box' would be empty, the constructor must set it on every path, before anything uses it
 class Thing:
     let x = 1
 

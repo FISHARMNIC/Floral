@@ -43,8 +43,9 @@ export namespace DTypes {
         // on a variable: the object in it is reached through a field, or through this parameter of its function
         root?: "field" | number, autoCasts?: Type[], typeParam?: TypeParam, typeArgs?: Type[], retype?: (args: Type[]) => Type };
 
-    // needsNonClass: some generic declares `shared T x` without a value, which a class object cannot fill
-    export type TypeParam = { name: string, pack: boolean, needsNonClass?: boolean };
+    // sharedSlot: a `shared T x` field is filled by the constructor, so a class T means shared objects.
+    // unsetSlot: such a field the constructor may leave empty, which keeps class objects out of T
+    export type TypeParam = { name: string, pack: boolean, sharedSlot?: boolean, unsetSlot?: string };
 
     // locked: set on fields reached through a shared struct. `expr` reads the field from `__s` inside root's lock
     export type TypedValue = { name: string, type: Type, isGlobal?: boolean, elements?: TypedValue[], locked?: { root: string, expr: string }, label?: string,
@@ -670,15 +671,17 @@ export namespace DTypes {
             },
             "next": {
                 name: "next",
-                cname: "Daisy::Threads::nextFinished",
+                cname: "Daisy::Threads::nextOf",
                 mutates: true,
                 params: [{ name: "self", type: { kind: "any" } }],
                 returnType: { kind: "any" },
                 isPseudomethod: true,
                 inferReturnTypeFromSelf: (self: Type) => {
                     const item = isList(self) ? self.type.itemType : undefined;
+                    // a channel: the future of the next message from any of them
+                    if (item && isClass(item) && item.type.builtin === "Channel") return item.type.methods!.receive.returnType;
                     if (!item || !isClass(item) || item.type.builtin !== "Handler") {
-                        throw new DSError(`'next' is only for lists of handlers (results of "spawn")`);
+                        throw new DSError(`'next' is only for lists of handlers (results of "spawn") or of channels`);
                     }
                     return item;
                 }
@@ -814,10 +817,20 @@ export namespace DTypes {
         if (args.length < fixed || (!packed && args.length > fixed)) {
             throw new DSError(`${what} '${decl.name}' expects ${packed ? "at least " : ""}${fixed} type arguments, got ${args.length}`, line);
         }
-        params.slice(0, fixed).forEach((p, i) => {
-            if (!p.needsNonClass) return;
-            if (args[i].typeParam) args[i].typeParam!.needsNonClass = true;
-            else if (isUserClass(args[i])) throw new DSError(`'${decl.name}' uses '${p.name}' in a 'shared' field without a value, so it cannot be the class '${StringifyType(args[i])}': class objects cannot be shared`, line);
+        args = args.map((a, i) => {
+            const { sharedSlot, unsetSlot } = params[i] ?? {};
+            // T passed on to another generic takes its rules with it
+            if (a.typeParam) {
+                if (sharedSlot) a.typeParam.sharedSlot = true;
+                if (unsetSlot) a.typeParam.unsetSlot = unsetSlot;
+                return a;
+            }
+            if ((!sharedSlot && !unsetSlot) || !isUserClass(a)) return a;
+            const cannot = `'${params[i].name}' of '${decl.name}' cannot be the class '${StringifyType(a)}'`;
+            if (unsetSlot) throw new DSError(`${cannot}: the shared field ${unsetSlot} would be empty, the constructor must set it on every path, before anything uses it`, line);
+            if (a.kind === "class" && a.type.local) throw new DSError(`${cannot}: it fills a shared field, and a local class stays on one thread`, line);
+            // the objects a shared field holds are shared ones
+            return { ...a, sharedObject: true };
         });
         const name = `${decl.name}<${args.map(toCpp).join(", ")}>`;
         const rebuild = { typeArgs: args, retype: (next: Type[]) => instantiate(base, next, line) };
@@ -1035,8 +1048,8 @@ export function StringifyType(type: DTypes.Type): string {
     if (DTypes.isPrimitive(type)) res = type.type === DTypes.Primitive.None ? "None" : type.type.replace('Daisy::', '').replace('Integer', 'Int');
     if (DTypes.isList(type)) res = `List<${StringifyType(type.type.itemType)}>`;
     if (DTypes.isClass(type)) res = DTypes.isFuture(type) ? "Future<String>" : DTypes.isOptional(type) ? `${StringifyType(type.typeArgs![0])}?`
-        // a built-in generic (Handler, TimeoutResponse, Signal) is named in C++: rebuild it from its arguments
-        : type.typeArgs && type.type.builtin ? `${type.type.builtin}<${type.typeArgs.map(StringifyType).join(', ')}>`
+        // a generic is named in C++ (`Integer`): rebuild it from its arguments
+        : type.typeArgs ? `${type.type.builtin ?? type.type.name.replace(/<.*/, '')}<${type.typeArgs.map(StringifyType).join(', ')}>`
         : type.type.name;
     // what a channel's receive() gives
     if (DTypes.isClass(type) && type.type.builtin === "ChannelFuture") res = `Future<${StringifyType(type.type.methods!.await.returnType.typeArgs![0])}>`;

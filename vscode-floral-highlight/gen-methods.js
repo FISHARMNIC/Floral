@@ -20,7 +20,7 @@ const groups = {
     Complex: DTypes.resolve('Complex').type.methods,
 };
 // results the compiler only works out from the call's arguments
-const RETURNS = { 'List.map': 'List', 'List.parallelMap': 'List', 'List.filter': 'List', 'List.reduce': 'value', 'List.next': 'Handler', 'Channel.receive': 'Future<T?>' };
+const RETURNS = { 'List.map': 'List', 'List.parallelMap': 'List', 'List.filter': 'List', 'List.reduce': 'value', 'List.next': 'Handler | Future<T?>', 'Channel.receive': 'Future<T?>' };
 const HIDDEN = ['await']; // used by the `await` keyword, not called by name
 
 const name = type => StringifyType(type).replace(/\bInteger\b/g, 'Int').replace(/Daisy::/g, '');

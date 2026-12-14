@@ -1,0 +1,20 @@
+// @@@FAILS@@@ :12: error: shared field 'item' must be set before super(): the parent's constructor can call a method of this class that reads it
+class Box:
+    let x = 1
+
+class Parent:
+    let Int k = 0
+    def constructor: hook()
+    def hook: print(0)
+end
+
+class Child extends Parent:
+    shared Box item
+
+    def constructor:
+        super()
+        item = Box()
+    end
+
+    def hook: print(1)
+end

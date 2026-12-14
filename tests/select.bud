@@ -1,0 +1,61 @@
+// next() on a list of channels: a message from whichever has one, None once all are closed and empty
+def produce(shared Channel<String> ch, String name, Int ms):
+    repeat(let i = 0, 3):
+        sleepMs(ms)
+        ch.send(name)
+    end
+    ch.close()
+end
+
+shared slow = Channel<String>()
+shared fast = Channel<String>()
+let channels = [slow, fast]
+
+// queued messages come out first channel first
+fast.send("f")
+slow.send("s")
+print(await channels.next(), await channels.next())
+
+// nothing yet: times out, and the future stays usable
+let pending = channels.next()
+print(timeoutMs(pending, 20).fail)
+fast.send("later")
+print(await pending, await pending)
+
+spawn produce(slow, "slow", 30)
+spawn produce(fast, "fast", 5)
+let Int got = 0
+while (let m = await channels.next()):
+    got += 1
+end
+print(got)
+print(await channels.next())
+
+// cancel wakes a waiting next()
+def waits(shared Channel<Int> ch):
+    let chs = [ch]
+    await chs.next()
+    print("not reached")
+end
+shared empty = Channel<Int>()
+let w = spawn waits(empty)
+sleepMs(20)
+print(timeoutMs(w, 20).fail)
+
+try:
+    let List<Channel<Int>> none
+    await none.next()
+catch (e):
+    print(e)
+end
+/*
+@@@EXPECTS@@@
+s f
+true
+later later
+6
+None
+true
+next() on an empty list
+@@@END@@@
+*/

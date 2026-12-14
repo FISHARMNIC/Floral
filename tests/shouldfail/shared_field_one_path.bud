@@ -1,0 +1,12 @@
+// @@@FAILS@@@ :6: error: shared field 'item' has no value, give it one or set it in the constructor, on every path and before anything uses it
+class Box:
+    let x = 1
+
+class Holder:
+    shared Box item
+    def constructor(Bool yes):
+        if(yes):
+            item = Box()
+        end
+    end
+end

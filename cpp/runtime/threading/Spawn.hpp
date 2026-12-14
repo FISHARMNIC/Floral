@@ -59,12 +59,26 @@ struct _ChannelState {
     bool closed = false;
 };
 
-// what receive() gives. It takes a message only when awaited, and keeps it
+// Sends and closes wake every `list.next()` on channels, one that is waiting or about to
+// shortcut: all of them share a condition variable, upgrade to per-channel waiters if many threads wait at once
+inline std::atomic<int> _selecting{0};
+inline std::mutex _sent_mtx;
+inline std::condition_variable _sent_cv;
+
+inline void _wakeSelecting()
+{
+    if (!_selecting.load()) return;
+    { std::lock_guard<std::mutex> lock(_sent_mtx); } // one between its look and its sleep cannot miss the notify
+    _sent_cv.notify_all();
+}
+
+// what receive() and next() give. It takes a message only when awaited, and keeps it
 template <typename T>
 struct ChannelFuture {
     struct State {
         std::shared_ptr<_ChannelState<T>> channel;
-        std::optional<T> msg; // guarded by channel->mtx
+        std::optional<T> msg; // guarded by channel->mtx, for next() by _sent_mtx
+        std::vector<std::shared_ptr<_ChannelState<T>>> any{}; // next(): the channels to take from, `channel` is unused
     };
     std::shared_ptr<State> state;
 
@@ -73,6 +87,7 @@ struct ChannelFuture {
     {
         Threads::checkAlive();
         if (!state) throw std::runtime_error("cannot await a future that was never given a value");
+        if (!state->any.empty()) return getAny(timeoutMs);
         auto &ch = *state->channel;
         Threads::_CancelWake wake(ch.mtx, ch.cv);
         auto &killed = Threads::activeSlaveChannel.channel->killchild;
@@ -91,6 +106,38 @@ struct ChannelFuture {
         return Daisy::Optional<T>(Threads::prepare_arg(*state->msg));
     }
     Daisy::Optional<T> await() const { return *get(); }
+
+    // get() of the first channel in the list that has a message. Empty once all are closed with nothing left
+    std::optional<Daisy::Optional<T>> getAny(std::optional<Daisy::Integer> timeoutMs) const
+    {
+        Threads::_CancelWake wake(_sent_mtx, _sent_cv);
+        auto &killed = Threads::activeSlaveChannel.channel->killchild;
+        _Released released;
+        struct Selecting {
+            Selecting() { ++_selecting; }
+            ~Selecting() { --_selecting; }
+        } selecting;
+        std::unique_lock<std::mutex> lock(_sent_mtx);
+        auto ready = [&] {
+            if (state->msg || killed->load()) return true;
+            bool open = false;
+            for (auto &ch : state->any) {
+                std::lock_guard<std::mutex> inner(ch->mtx);
+                if (!ch->items.empty()) {
+                    state->msg = std::move(ch->items.front());
+                    ch->items.pop_front();
+                    return true;
+                }
+                open = open || !ch->closed;
+            }
+            return !open;
+        };
+        if (!timeoutMs) _sent_cv.wait(lock, ready);
+        else if (!_sent_cv.wait_for(lock, std::chrono::milliseconds(*timeoutMs), ready)) return std::nullopt;
+        if (killed->load()) throw _CancelledException();
+        if (!state->msg) return Daisy::Optional<T>();
+        return Daisy::Optional<T>(Threads::prepare_arg(*state->msg));
+    }
 };
 
 template <typename T>
@@ -108,6 +155,7 @@ struct Channel {
         }
         // all of them: one may have timed out or be cancelled
         state->cv.notify_all();
+        _wakeSelecting();
     }
 
     ChannelFuture<T> receive() const
@@ -122,6 +170,7 @@ struct Channel {
             state->closed = true;
         }
         state->cv.notify_all();
+        _wakeSelecting();
     }
 };
 
@@ -262,7 +311,16 @@ template <typename T, typename F> auto parallelMap(const Daisy::List<T> &items, 
 
 // `list.next()`: waits until any thread in the list has ended, removes its handle and returns it.
 // Of several ended ones, the first in list order
-template <typename T> Handler<T> nextFinished(Daisy::List<Handler<T>> &handlers)
+template <typename T> ChannelFuture<T> nextOf(const Daisy::List<Daisy::Channel<T>> &channels)
+{
+    throwIfCancelled();
+    if (channels.empty()) throw std::runtime_error("next() on an empty list");
+    typename ChannelFuture<T>::State from{};
+    for (const auto &c : channels) from.any.push_back(c.state);
+    return {std::make_shared<typename ChannelFuture<T>::State>(std::move(from))};
+}
+
+template <typename T> Handler<T> nextOf(Daisy::List<Handler<T>> &handlers)
 {
     throwIfCancelled();
     if (handlers.empty()) throw std::runtime_error("next() on an empty list");

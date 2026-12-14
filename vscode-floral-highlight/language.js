@@ -72,7 +72,7 @@ const METHOD_DOCS = {
         at: 'Item at `index`; negative counts from the end.', slice: 'New list, end exclusive.', reverse: 'In place.', insert: 'Puts `item` before `index`.',
         delete: 'Removes the item at `index`.', map: 'The callback needs an explicit return type.', filter: 'Keeps items where `fn` is true.',
         reduce: '`fn(acc, item)`.', parallelMap: 'Spawns `fn(item)` for every item and awaits them all: results in list order. Takes a function name.', sort: 'Stable, in place. Negative result puts `a` first.',
-        next: 'Waits for any handler in the list to finish and removes it.',
+        next: 'On handlers: waits for any to finish and removes it. On channels: the next message of whichever has one, as a future of `T?`.',
     },
     Handler: {
         send: 'Sends a message to the thread.', receive: 'Next message from the thread: `await` gives a `String?`.', pending: 'Messages waiting.',

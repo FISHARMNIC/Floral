@@ -58,7 +58,7 @@
     "sort(fn?)",
     "push(item)",
     "pop() -> T",
-    "next() -> Handler",
+    "next() -> Handler | Future<T?>",
     "pushFront(item)",
     "popFront() -> T",
     "tryPop() -> T?",

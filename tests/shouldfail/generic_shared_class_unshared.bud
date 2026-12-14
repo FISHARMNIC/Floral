@@ -1,0 +1,11 @@
+// @@@FAILS@@@ :11: error: Argument 1 of 'Slot': a shared 'Box' is expected, make the object with 'shared x = ...'
+class Box:
+    let x = 1
+
+class Slot<T>:
+    shared T value
+    def constructor(T x): value = x
+end
+
+let plain = Box()
+shared s = Slot<Box>(plain)

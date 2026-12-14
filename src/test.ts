@@ -145,7 +145,7 @@ function checkHints(file: string, rel: string, contents: string) {
     const marked = new Map(contents.split("\n").flatMap((l, i) => { const m = l.match(/\/\/ case (\w+)/); return m ? [[i + 1, m[1]]] : []; }));
     // hints on a parameter's declaration follow from its type alone, the call hints are what the cases check
     let hints: { line: number; kind: string }[] = [];
-    try { hints = JSON.parse(check.stdout).filter((d: any) => d.severity === "hint" && d.file === file && d.def === undefined); }
+    try { hints = JSON.parse(check.stdout).filter((d: any) => d.severity === "hint" && d.file === file && d.def === undefined && d.kind !== "lock"); }
     catch { return fail(rel, "--check gave no JSON", check.stderr); }
     const wrong: string[] = [];
     for (const [line, name] of marked) {
@@ -153,7 +153,16 @@ function checkHints(file: string, rel: string, contents: string) {
         if (got !== actual.get(name)) wrong.push(`case ${name} (line ${line}): hint says ${got}, program ${actual.get(name) ?? "printed nothing"}`);
     }
     for (const h of hints) if (!marked.has(h.line)) wrong.push(`line ${h.line}: unexpected hint ${h.kind}`);
-    if (wrong.length) return fail(rel, "copy hints differ from what the program does", wrong.join("\n"));
+    // lock hints: a line marked `// locks a,b` takes exactly those, an unmarked line none
+    if (contents.includes("// locks ")) {
+        const all = JSON.parse(check.stdout).filter((d: any) => d.kind === "lock" && d.file === file);
+        contents.split("\n").forEach((l, i) => {
+            const want = l.match(/\/\/ locks ([\w,]+)/)?.[1] ?? "";
+            const got = [...new Set(all.filter((d: any) => d.line === i + 1).map((d: any) => d.item))].sort().join(",");
+            if (got !== want) wrong.push(`line ${i + 1}: locks '${got}', expected '${want}'`);
+        });
+    }
+    if (wrong.length) return fail(rel, "hints differ from what is expected", wrong.join("\n"));
     console.log(color.green(`[  PASS  ] ${rel} (${marked.size} hints)`));
     counters.passed++;
 }

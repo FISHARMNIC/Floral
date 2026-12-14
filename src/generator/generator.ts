@@ -5,6 +5,7 @@ import { DTypes, StringifyType } from "../compiler/DTypes";
 import { DSError } from "../compiler/DSError";
 import { sourceName } from "../parser/cppNames";
 import { sourceText } from "../parser/sourceText";
+import { session } from "../compiler/context";
 
 export function TypeString(type: DTypes.Type, str: string, isGlobal = false): DTypes.TypedValue {
     return { name: str, type, isGlobal };
@@ -58,6 +59,8 @@ export function requireShared(expected: DTypes.Type, actual: DTypes.Type, what: 
     if (DTypes.isUserClass(expected) && expected.sharedObject && !actual.sharedObject) {
         throw new DSError(`${what}: a shared '${StringifyType(expected)}' is expected, make the object with 'shared x = ...'`);
     }
+    // a function could hand back an object that no lock guards
+    if (DTypes.isFunction(expected) && DTypes.isFunction(actual)) requireShared(expected.type.returnType, actual.type.returnType, what);
     if (DTypes.isList(expected) && DTypes.isList(actual)) requireShared(expected.type.itemType, actual.type.itemType, what);
     if (DTypes.isOptional(expected) && DTypes.isOptional(actual) && !DTypes.isAny(actual.typeArgs![0])) requireShared(expected.typeArgs![0], actual.typeArgs![0], what);
 }
@@ -138,8 +141,19 @@ export function CheckArgumentTypes(args: DTypes.TypedValue[], params: DTypes.Typ
     }
 }
 
+// The editor marks what takes a lock, said by the code that writes the C++ so the two agree.
+// A shared number or Bool is atomic, and an expression is not a variable to mark
+function locks(name: string, type?: DTypes.Type) {
+    if (type && DTypes.isPrimitive(type) && type.type !== DTypes.Primitive.String) return;
+    const item = sourceName(name.replace(/^this->/, ""));
+    if (/^\w+$/.test(item)) session.hints.push({ file: session.inputFileStack.getActive(), line: session.lineNumberStack.getActive(), kind: "lock", item });
+}
+
 export function Unwrap(value: DTypes.TypedValue): string {
-    if (value.type.wrapType === "shared") return `${value.name}->get()`;
+    if (value.type.wrapType === "shared") {
+        locks(value.name, value.type);
+        return `${value.name}->get()`;
+    }
     if (value.type.wrapType === "local") return `${value.name}.get()`;
     if (!value.type.pureCppClass && (DTypes.isStruct(value.type) || DTypes.isList(value.type))) return `${value.name}.get()`;
     return value.name;
@@ -174,6 +188,7 @@ export function Plain(value: DTypes.TypedValue): DTypes.TypedValue {
     const t = value.type;
     if (t.wrapType !== "shared" || !(DTypes.isPrimitive(t) || DTypes.isList(t) || DTypes.isStruct(t) || DTypes.isOptional(t))) return value;
     // get() copies deeply under the lock, an Optional included
+    locks(value.name, t);
     if (DTypes.isOptional(t)) return TypeString({ ...t, wrapType: undefined }, `${value.name}->get()`);
     if (!isNested(t)) return TypeString({ ...t, wrapType: undefined }, `${value.name}->get()`);
     const local: DTypes.Type = { ...t, wrapType: "local" };
@@ -221,6 +236,7 @@ function printable(value: DTypes.TypedValue): string | undefined {
 }
 
 function underLock(locked: NonNullable<DTypes.TypedValue["locked"]>, body: string): string {
+    locks(locked.root);
     return `${locked.root}->with([&](auto& __s){ ${body} })`;
 }
 
@@ -384,6 +400,7 @@ ${makers}
             const raw = Unwrap(value);
             const joined = value.join?.head === target ? value.join.parts.slice(1).join(", ") : undefined;
             if (targetType.wrapType === "shared") {
+                locks(target, targetType);
                 // appends under the lock, the new value is only copied out if it is used
                 if (joined) {
                     const append = `${target}->with([&](auto& __v){ Daisy::listinsert(__v, ${value.join!.parts.slice(1).join("); Daisy::listinsert(__v, ")}); `;
@@ -537,6 +554,7 @@ ${makers}
 
         export function sharedOptional(object: DTypes.TypedValue, method: string, args: DTypes.TypedValue[], returnType: DTypes.Type): DTypes.TypedValue {
             const argsStr = args.map(a => Plain(a).name).join(", ");
+            locks(object.name, object.type);
             if (method === "get") return lockedRead({ root: object.name, expr: `__s.get(${argsStr})` }, returnType);
             const call = `__s.${method}(${argsStr})`;
             return TypeString(returnType, `${object.name}->with([&](auto& __s){ return ${isNested(returnType) ? `Daisy::deepCopy(${call})` : call}; })`);
@@ -554,6 +572,7 @@ ${makers}
                 const call = `${method.cname}(${argsStr})`;
                 // a list or struct handed out must not point back into the shared value
                 const result = isNested(methodDef.returnType) ? `Daisy::deepCopy(${call})` : call;
+                if (object.type.wrapType === "shared") locks(object.name, object.type);
                 const code = object.type.wrapType === "shared"
                     ? `${object.name}->with([&](auto& __self){ return ${result}; })`
                     : object.locked
@@ -581,6 +600,7 @@ ${makers}
             if (setterValue) {
                 if (wrapType === "shared") {
                     const typeName = (object.type as any).type.name;
+                    locks(object.name);
                     return TypeString(DTypes.resolve("None"), `${obj}->setProperty(&${typeName}::${field}, [&](auto __v){ return ${RemoveType(setterValue)}; });\n`);
                 }
                 if (object.locked) {
@@ -684,6 +704,7 @@ ${makers}
 
             if (setterValue) {
                 if (shared) {
+                    locks(object.name);
                     const code = `${RemoveType(object)}->setAt(${Unwrap(index)}, [&](auto __v){ return ${RemoveType(setterValue)}; });`;
                     return TypeString(DTypes.resolve("None"), code);
                 }

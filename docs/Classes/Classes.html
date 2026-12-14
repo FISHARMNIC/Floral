@@ -260,6 +260,20 @@ while(let n = w):
 
     def constructor(String name):
         this.name = name</code></pre>
+<p>An object in a <code>const</code> field, and in a <code>shared</code> field, can be left to the constructor in the same way:</p>
+<pre><code>class Box:
+    let Int n = 0
+end
+
+class Holder:
+    shared Box item
+
+    def constructor(shared Box b):
+        item = b
+    end
+end</code></pre>
+<p>The constructor must set it on every path, before anything that could read it: using the field or <code>this</code>, calling a method, returning, or <code>super()</code> when this class overrides a method of the parent or has a child class of its own. A <code>shared</code> one takes a shared object or a new one, and cannot be given another object later.</p>
+<p>A generic class with a <code>shared T</code> field can hold objects when its constructor sets that field. <code>Slot&lt;Box&gt;</code> then takes only shared or new <code>Box</code> objects, and the field can be given another of them.</p>
 <h2 id="exposed-fields">Exposed fields</h2>
 <p><code>exposes</code> turns operations on a field into public methods, instead of writing getters and setters by hand:</p>
 <pre><code>class Dog:

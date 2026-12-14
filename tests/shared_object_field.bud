@@ -1,0 +1,57 @@
+// A shared object field, or a generic `shared T` one, can be left for the constructor to set
+class Box:
+    let Int n
+    def constructor(Int x): n = x
+    def bump: n += 1
+    def get -> Int: return n
+end
+
+class Holder:
+    shared Box item
+
+    def constructor(shared Box b, Bool own):
+        if(own):
+            item = Box(10)
+        else:
+            item = b
+        end
+    end
+
+    def bump: item.bump()
+    def show -> Int: return item.get()
+end
+
+class Slot<T>:
+    shared T value exposes(get: get, set: set)
+    def constructor(T x): value = x
+end
+
+def work(shared Slot<Box> slot, shared Holder h):
+    repeat(let i = 0, 100):
+        slot.get().bump()
+        h.bump()
+    end
+end
+
+shared box = Box(1)
+shared same = Holder(box, false)
+shared own = Holder(box, true)
+box.bump()
+print(same.show(), own.show())
+
+shared slot = Slot<Box>(Box(0))
+let t = spawn work(slot, same)
+work(slot, same)
+await t
+print(slot.get().get(), box.get())
+
+slot.set(Box(7))
+print(slot.get().get())
+
+/*
+@@@EXPECTS@@@
+2 10
+200 202
+7
+@@@END@@@
+*/

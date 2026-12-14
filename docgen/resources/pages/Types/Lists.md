@@ -1,6 +1,6 @@
 # Lists
 
-Methods are called with dot syntax: `list.method(args)`. Waiting for the first of several threads with `next()` is on [Threading](/Floral/Threading/Threading.html).
+Methods are called with dot syntax: `list.method(args)`. Waiting for the first of several threads or channels with `next()` is on [Threading](/Floral/Threading/Threading.html).
 
 ## Creating lists
 

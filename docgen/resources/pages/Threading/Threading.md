@@ -200,6 +200,21 @@ await a, b
 - `T` is a number, String, Bool, list, struct, or an object that is `const` or `shared` (`Channel<shared Account>`), by the same rules as spawn arguments. A list is copied when sent.
 - Messages between a thread and its parent stay Strings.
 
+To wait on several channels at once, call `next()` on a list of them:
+
+```
+shared a = Channel<Int>()
+shared b = Channel<Int>()
+spawn worker(a)
+spawn worker(b)
+let results = [a, b]
+while (let n = await results.next()):
+    print(n)
+end
+```
+
+`await results.next()` gives the next message of whichever channel has one, as a `T?`: `None` once every channel is closed and empty. If several have a message, the first of them in the list is taken, so a channel that is never empty keeps the later ones waiting. The channels must carry the same type. The list is not changed, and it cannot be `shared`. `timeoutMs` works on it as on `receive()`.
+
 ## onFinish
 
 `handle.onFinish(fn)` runs `fn` on the handle's thread when it ends, so after a normal return it has run by the time `await handle` returns. On a thread that already ended it runs at once, on the caller. What `fn` captured follows the rules of `spawn`: it is copied, and shared values stay shared.

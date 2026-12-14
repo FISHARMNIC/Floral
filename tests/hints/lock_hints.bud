@@ -1,0 +1,35 @@
+// @@@HINTS@@@
+// What the editor marks as taking a lock
+
+type S = {Int n, List<Int> xs}
+
+class Box:
+    let Int v = 0
+    shared String label exposes(get: getLabel, set: setLabel)
+
+    def bump:
+        v += 1
+    end
+end
+
+shared Int count = 0
+shared String name = "a"
+shared List<Int> items = [1]
+shared S state = S{n: 1, xs: []}
+shared Int? maybe = None
+shared box = Box()
+
+def work(shared List<Int> l):
+    count += 1 // a shared number is atomic
+    name = "${name}b" // locks name
+    l.push(2) // locks l
+    l[0] = 5 // locks l
+    state.n = 2 // locks state
+    print(state.n) // locks state
+    box.bump() // locks box
+    maybe = 3 // locks maybe
+    lock(items):
+        items.push(3)
+        items[0] = 4
+    end
+end

@@ -322,6 +322,16 @@ await a, b</code></pre>
 <li><code>T</code> is a number, String, Bool, list, struct, or an object that is <code>const</code> or <code>shared</code> (<code>Channel&lt;shared Account&gt;</code>), by the same rules as spawn arguments. A list is copied when sent.</li>
 <li>Messages between a thread and its parent stay Strings.</li>
 </ul>
+<p>To wait on several channels at once, call <code>next()</code> on a list of them:</p>
+<pre><code>shared a = Channel&lt;Int&gt;()
+shared b = Channel&lt;Int&gt;()
+spawn worker(a)
+spawn worker(b)
+let results = [a, b]
+while (let n = await results.next()):
+    print(n)
+end</code></pre>
+<p><code>await results.next()</code> gives the next message of whichever channel has one, as a <code>T?</code>: <code>None</code> once every channel is closed and empty. If several have a message, the first of them in the list is taken, so a channel that is never empty keeps the later ones waiting. The channels must carry the same type. The list is not changed, and it cannot be <code>shared</code>. <code>timeoutMs</code> works on it as on <code>receive()</code>.</p>
 <h2 id="onfinish">onFinish</h2>
 <p><code>handle.onFinish(fn)</code> runs <code>fn</code> on the handle's thread when it ends, so after a normal return it has run by the time <code>await handle</code> returns. On a thread that already ended it runs at once, on the caller. What <code>fn</code> captured follows the rules of <code>spawn</code>: it is copied, and shared values stay shared.</p>
 <p><code>fn</code> takes <code>(Int status, T? result, String? error)</code>, and may leave off trailing parameters. A thread that returns nothing passes <code>(status, error)</code>.</p>
