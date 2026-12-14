@@ -10,6 +10,18 @@ let handle = spawn myFunction(arg1, arg2)
 
 The spawned function runs concurrently. The handler is used to communicate with it and retrieve its return value.
 
+`spawn` with a function and no call gives a function that spawns it and returns the handler:
+
+```
+let handles = jobs.map(spawn work)   // one thread per job
+let results = await handles
+
+let start = spawn serve              // nothing runs yet
+let handle = start()
+```
+
+It takes the parameters that have no default. The function needs typed parameters and only one overload.
+
 ## await
 
 Blocks until the thread finishes and returns its return value. `await` also takes a receive future (see send / receive below).

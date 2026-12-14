@@ -1,3 +1,17 @@
+/*
+This example showcases the following:
+    * Top level import and export
+        * "import Timer from <timer>" imports without wrapping under a namespace
+    * timeouts
+        * timeout ms kills a handler after a given time in millis
+    * JS-like methods
+        * lists: .map, .join (shown) and much more: .filter, .pop, .reduce, .sort
+            * even more: .tryPopFront, .pushFront, .next (for handler lists)
+        * strings: .padEnd, .slice, .split, .indexOf
+    * Awaiting many
+        * "await list_of_handles" waits for all handles, and "await h1, h2, h3" also works
+*/
+
 import Timer from <timer>
 
 type Job        = {String name, Int timeout_ms}
@@ -41,7 +55,12 @@ def watchdog_run(const Job job) -> ExitStatus:
 
 // Spawn watchdog threads that apply a timeout to each job
 // Each spawn returns a Handler (Future + Messenger)
-const wd_handles = jobs.map(lambda(const Job job): spawn watchdog_run(job))
+const wd_handles = jobs.map(spawn watchdog_run)
+/*
+The following are also valid:
+        jobs.map(lambda(const Job job): spawn watchdog_run(job))
+        jobs.parrallelMap(watchdog_run)
+*/
 
 // Wait for the handles to finish up
 // Awaiting the list of handles gives you the list of the respective return values

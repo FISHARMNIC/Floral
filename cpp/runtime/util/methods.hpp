@@ -74,6 +74,20 @@ struct _toString {
     String operator()(Bool v)          const { return v ? "true" : "false"; }
     String operator()(const String& v) const { return v; }
 
+    template<typename... Ts>
+    String operator()(const Union<Ts...>& v) const {
+        return std::visit([this](const auto &held) { return (*this)(held); }, v.value);
+    }
+
+    // inside a list or struct a String is quoted
+    template<typename... Ts>
+    String quoted(const Union<Ts...>& v) const {
+        return std::visit([this](const auto &held) -> String {
+            if constexpr (IsString<std::decay_t<decltype(held)>>::value) return "\"" + held + "\"";
+            else return (*this)(held);
+        }, v.value);
+    }
+
     template<typename T>
     String operator()(const List<T>& v) const {
         String result = "[";
@@ -81,6 +95,8 @@ struct _toString {
             if (i > 0) result += ", ";
             if constexpr (IsString<T>::value)
                 result += "\"" + (*this)(v[i]) + "\"";
+            else if constexpr (requires { quoted(v[i]); })
+                result += quoted(v[i]);
             else if constexpr (requires { (*this)(v[i]); })
                 result += (*this)(v[i]);
             else
@@ -135,6 +151,7 @@ template <typename T> String repr(const T &v)
     if constexpr (IsString<T>::value) return "\"" + v + "\"";
     // a shared value, read under its lock
     else if constexpr (requires { v->with([](const auto &) {}); }) return v->with([](const auto &value) { return repr(value); });
+    else if constexpr (requires { toString.quoted(v); }) return toString.quoted(v);
     else if constexpr (requires { toString(v); }) return toString(v);
     else return "<opaque>";
 }

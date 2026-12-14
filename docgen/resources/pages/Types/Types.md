@@ -147,6 +147,33 @@ class Node:
         return -1
 ```
 
+## Unions
+
+`A | B` is a value that holds one of several types: `Int`, `Float`, `Bool`, `String`, `Byte`, and structs made only of those (and of unions of them). Lists, class objects, functions and `T?` cannot be in one.
+
+A type may be wrapped in parentheses: `let (Int | Bool) flag = true` is the same as `let Int | Bool flag = true`.
+
+```
+type Resize = {Int width, Int height}
+type Stop = {String why}
+
+def handle(Int | Resize | Stop msg) -> String:
+    if (msg is Stop):
+        return "stop: ${msg.why}"
+    elif (msg is Resize):
+        return "resize to ${msg.width}x${msg.height}"
+    else:
+        return "add ${msg + 1}"          // only Int is left
+```
+
+A value of a member type goes wherever the union is expected, and a struct is copied on the way in. A union can be printed, passed on, returned, stored and sent over a `Channel`. To do anything else with it, ask which type it holds:
+
+* `x is T` is `true` if it holds a `T`.
+* Inside `if (x is T):` a local variable or parameter reads as a `T`, read only. In a later `elif` or `else` of the same chain it reads as the last type left.
+* A field, or a global read inside a function, is not narrowed: copy it into a local first.
+
+A union needs a value (there is no empty one) and cannot be `shared`. `const` goes in front: `const Int | String x`.
+
 ## User-defined types (structs)
 
 Define a struct with `type Name = {...}`. See [Structs](/Floral/Types/Structs.html). To group data with methods, see [Classes](/Floral/Classes/Classes.html).

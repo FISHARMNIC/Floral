@@ -30,6 +30,7 @@ export function StringifyType(type: DTypes.Type): string {
     // what a channel's receive() gives
     if (DTypes.isClass(type) && type.type.name.startsWith("Daisy::ChannelFuture<")) res = `Future<${StringifyType(type.type.methods!.await.returnType.typeArgs![0])}>`;
     if (DTypes.isStruct(type)) res = type.type.name;
+    if (DTypes.isUnion(type)) res = type.typeArgs!.map(StringifyType).join(" | ");
     if (DTypes.isAny(type)) res = 'any';
     if (type.kind === 'function') {
         const params = type.type.params.map(p => StringifyType(p.type)).join(', ');
@@ -101,6 +102,15 @@ export function Widen(value: DTypes.TypedValue, expected: DTypes.Type): DTypes.T
     // `label`: a named argument keeps its name
     if (DTypes.isFloat(expected) && DTypes.isInteger(value.type)) {
         return { ...TypeString(DTypes.resolve("Float"), `static_cast<${DTypes.Primitive.Float}>(${Unwrap(value)})`), label: value.label };
+    }
+    // a member of a union going where the union is declared is put in one, structs copied on the way
+    if (DTypes.isUnion(expected) && !DTypes.isUnion(value.type)) {
+        const members = expected.typeArgs!;
+        const member = members.find(m => CompareTypes(value.type, m)) ?? (DTypes.isInteger(value.type) ? members.find(m => DTypes.isFloat(m)) : undefined);
+        if (!member) return value;
+        const item = Plain(Widen(value, member)).name;
+        const held = DTypes.isStruct(member) ? `Daisy::deepCopy(${item})` : item;
+        return { ...TypeString({ ...expected, const: false }, `${DTypes.toCpp(expected)}(${held})`), label: value.label };
     }
     // a value or None going where a T? is declared becomes one
     if (DTypes.isOptional(expected) && !DTypes.isOptional(value.type)) {
@@ -263,12 +273,24 @@ export namespace Generator {
             };\n`
         }
 
+        // the static function that builds an object with this constructor, every one ends in _Daisy_new
+        export function constructorMaker(ctor?: DTypes.Function): string {
+            return `${ctor?.cpp?.replace("constructor", "") ?? ""}_Daisy_new`;
+        }
+
         // Objects are always held by shared_ptr, spawned methods keep theirs alive
         export function createClass(name: string, members: string, fields: string[], toString: boolean, ctor?: DTypes.Function, typeParams?: DTypes.TypeParam[], parent?: string): string {
             const self = typeParams ? `${name}<${typeParams.map(p => p.pack ? `${p.name}...` : p.name).join(", ")}>` : name;
             const base = parent ? `public ${parent}` : `public std::enable_shared_from_this<${self}>`;
-            const params = ctor?.params ?? [];
-            const construct = ctor ? `__obj->constructor(${["Daisy::Threads::activeSlaveChannel", ...params.map(p => p.name)].join(", ")});\n` : "";
+            const makers = (ctor?.overloads ?? [ctor]).map(c => {
+                const params = c?.params ?? [];
+                const construct = c ? `__obj->${c.cpp ?? "constructor"}(${["Daisy::Threads::activeSlaveChannel", ...params.map(p => p.name)].join(", ")});\n` : "";
+                return `static std::shared_ptr<${name}> ${constructorMaker(c)}(${params.map(p => DTypes.toCppTypedValue(p)).join(", ")}) {
+Daisy::Threads::checkAlive();
+auto __obj = std::make_shared<${name}>();
+${construct}return __obj;
+}`;
+            }).join("\n");
             const lock = parent ? "" : "Daisy::_ObjectLock _daisyLock;\n";
             // what print() shows: virtual, so an object held as its parent class shows as itself
             const label = sourceName(name);
@@ -292,11 +314,7 @@ ${lock}static constexpr const char *_daisyName = "${label}";
 ${members}
 ${show}
 ${clone}
-static std::shared_ptr<${name}> _Daisy_new(${params.map(p => DTypes.toCppTypedValue(p)).join(", ")}) {
-Daisy::Threads::checkAlive();
-auto __obj = std::make_shared<${name}>();
-${construct}return __obj;
-}
+${makers}
 };\n`;
         }
 
@@ -674,13 +692,13 @@ ${construct}return __obj;
             const params = func.params
                 .map(p => `${DTypes.toCppTypedValue(p)}`)
                 .join(", ");
-            return `DAISY_FUNCTION(${returnType}, ${func.name}, ${params})\n`;
+            return `DAISY_FUNCTION(${returnType}, ${func.cpp ?? func.name}, ${params})\n`;
         }
 
         // virtual: the class has a parent or children, so an override is found through a parent's handle
         export function method(func: DTypes.Function, virtual = false): string {
             const params = ["const Daisy::Threads::SlaveChannel &__DAISY_channel", ...func.params.map(p => DTypes.toCppTypedValue(p))];
-            return `${virtual ? "virtual " : ""}${DTypes.toCpp(func.returnType)} ${func.name}(${params.join(", ")}) {\nDaisy::Threads::checkAlive();\nDaisy::_ObjectGuard __object(this->_daisyLock);\n`;
+            return `${virtual ? "virtual " : ""}${DTypes.toCpp(func.returnType)} ${func.cpp ?? func.name}(${params.join(", ")}) {\nDaisy::Threads::checkAlive();\nDaisy::_ObjectGuard __object(this->_daisyLock);\n`;
         }
 
         export function end(): string {
@@ -698,10 +716,10 @@ ${construct}return __obj;
             if (func.lazy) return TypeString(func.returnType, `${func.cname}([&]{ return ${argsStr}; })`);
             if (func.receiver) {
                 const methodArgs = ["Daisy::Threads::activeSlaveChannel", argsStr].filter(Boolean).join(", ");
-                return TypeString(func.returnType, `${func.receiver}->${func.name}(${methodArgs})`);
+                return TypeString(func.returnType, `${func.receiver}->${func.cpp ?? func.name}(${methodArgs})`);
             }
             // Use cname if available (built-in functions), otherwise wrap user-defined with Daisy::Threads::call
-            const callExpr = func.cname ? `${func.cname}(${argsStr})` : `Daisy::Threads::call(${func.name} ${argsStr.length == 0 ? "" : ","} ${argsStr})`;
+            const callExpr = func.cname ? `${func.cname}(${argsStr})` : `Daisy::Threads::call(${func.cpp ?? func.name} ${argsStr.length == 0 ? "" : ","} ${argsStr})`;
             return TypeString(func.returnType, callExpr);
         }
 
@@ -714,7 +732,7 @@ ${construct}return __obj;
             if (func.receiver) {
                 // The thread holds the object while it runs. It moves it out of the lambda because the
                 // future keeps the lambda, and the object may own that future (a reference cycle)
-                const run = `[__held = ${func.receiver}](auto __ch, auto... __a) mutable { auto __obj = std::move(__held); Daisy::_spawnedMethod = &__obj->_daisyLock; return __obj->${func.name}(__ch, std::move(__a)...); }`;
+                const run = `[__held = ${func.receiver}](auto __ch, auto... __a) mutable { auto __obj = std::move(__held); Daisy::_spawnedMethod = &__obj->_daisyLock; return __obj->${func.cpp ?? func.name}(__ch, std::move(__a)...); }`;
                 return TypeString(handlerType, `Daisy::Threads::spawn(${[run, argsStr].filter(Boolean).join(", ")})`);
             }
 
@@ -737,7 +755,7 @@ ${construct}return __obj;
                 return TypeString(handlerType, `Daisy::Threads::spawn(${[run, ...passed].join(", ")})`);
             }
 
-            return TypeString(handlerType, `Daisy::Threads::spawn(${func.name}${argsStr.length === 0 ? "" : `, ${argsStr}`})`);
+            return TypeString(handlerType, `Daisy::Threads::spawn(${func.cpp ?? func.name}${argsStr.length === 0 ? "" : `, ${argsStr}`})`);
         }
     }
 }

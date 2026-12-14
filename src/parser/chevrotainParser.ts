@@ -2,7 +2,7 @@ import { CstParser } from 'chevrotain';
 import {
   Let, Function, Def, Return, If, Else, Elif, True, False, String, Integer, Boolean, Float,
   Spawn, Await, Lam, LParen, RParen, LBrace, RBrace, LBracket, RBracket, Dot,
-  Comma, Colon, Semicolon, Arrow, Equals, EqualEqual, NotEqual, Less, Greater, LessEqual, GreaterEqual, Plus, Minus, Power, Star, Slash, Percent, QuestionDot, Bang, Question, PlusEquals, Const, AndAnd, OrOr, Lambda, Int,
+  Comma, Colon, Semicolon, Arrow, Equals, EqualEqual, NotEqual, Less, Greater, LessEqual, GreaterEqual, Plus, Minus, Power, Star, Slash, Percent, QuestionDot, Bang, Question, PlusEquals, Const, AndAnd, OrOr, Pipe, Is, Lambda, Int,
   StringLiteral, IntegerLiteral, FloatLiteral, Identifier, While, Repeat, Break, Continue, Try, Catch, Shared, Restricted, Unsafe, Type, Struct, None, End, Import, Export, As, Class, Declare, Exposes, Ellipsis, allTokens
 } from './lexer';
 import { cppName } from './cppNames';
@@ -218,8 +218,8 @@ export class DaisyLangParser extends CstParser {
   private startsTypedName(): boolean {
     const first = this.LA(1);
     const second = this.LA(2).tokenType;
-    if ([Shared, Const, Unsafe, Integer, Int, String, Float, Boolean, None].includes(first.tokenType)) return true;
-    return first.tokenType === Identifier && (second === Identifier || second === Dot || second === Less || second === Question || first.image === 'cppType');
+    if ([LParen, Shared, Const, Unsafe, Integer, Int, String, Float, Boolean, None].includes(first.tokenType)) return true;
+    return first.tokenType === Identifier && (second === Identifier || second === Dot || second === Less || second === Question || second === Pipe || first.image === 'cppType');
   }
 
   // tokens in the upcoming `Name` or `module.Name`
@@ -472,6 +472,11 @@ export class DaisyLangParser extends CstParser {
       ]);
       this.SUBRULE2(this.addExpr);
     });
+    // `x is T`: which type a union holds
+    this.OPTION(() => {
+      this.CONSUME(Is);
+      this.SUBRULE(this.type);
+    });
   });
 
   addExpr = this.RULE('addExpr', () => {
@@ -692,7 +697,26 @@ export class DaisyLangParser extends CstParser {
     this.SUBRULE(this.expression);
   });
 
+  // `A`, or the union `A | B`, which may be wrapped in parentheses
   type = this.RULE('type', () => {
+    this.OR([
+      { GATE: () => this.LA(1).tokenType === LParen || (this.LA(1).tokenType === Const && this.LA(2).tokenType === LParen), ALT: () => {
+        this.OPTION(() => this.CONSUME(Const));
+        this.CONSUME(LParen);
+        this.SUBRULE(this.type);
+        this.CONSUME(RParen);
+      }},
+      { ALT: () => {
+        this.SUBRULE(this.singleType);
+        this.MANY(() => {
+          this.CONSUME(Pipe);
+          this.SUBRULE2(this.singleType);
+        });
+      }},
+    ]);
+  });
+
+  singleType = this.RULE('singleType', () => {
     this.OPTION(() => this.OR2([
       { ALT: () => this.CONSUME(Shared) },
       { ALT: () => this.CONSUME(Const) },

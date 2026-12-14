@@ -1,0 +1,12 @@
+// a builtin can be passed as a function value
+let words = ["1", "22"]
+words.forEach(print)
+print(words.map(toInteger))
+
+/*
+@@@EXPECTS@@@
+1
+22
+[1, 22]
+@@@END@@@
+*/

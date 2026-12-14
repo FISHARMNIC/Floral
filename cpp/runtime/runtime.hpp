@@ -7,5 +7,6 @@
 #include "types/Shared.hpp"
 #include "types/Local.hpp"
 #include "types/Optional.hpp"
+#include "types/Union.hpp"
 #include "util/methods.hpp"
 #include "util/math.hpp"

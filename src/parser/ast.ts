@@ -172,6 +172,7 @@ export interface ExportDeclaration extends Base {
 
 export type Expression =
   | BinaryOp
+  | IsExpr
   | SpawnExpr
   | AwaitExpr
   | NotExpr
@@ -206,6 +207,8 @@ export interface AwaitExpr extends Base { type: 'AwaitExpr'; expression: Express
 export interface NotExpr extends Base { type: 'NotExpr'; expression: Expression }
 export interface VoidExpr extends Base { type: 'VoidExpr'; expression: Expression }
 export interface TernaryExpr extends Base { type: 'TernaryExpr'; condition: Expression; then: Expression; otherwise: Expression }
+// `x is T`. varType: the member of the union asked about
+export interface IsExpr extends Base { type: 'IsExpr'; expression: Expression; varType: DTypes.Type }
 export interface NegExpr extends Base { type: 'NegExpr'; expression: Expression }
 export interface NoneExpr extends Base { type: 'NoneExpr' }
 export interface GroupExpr extends Base { type: 'GroupExpr'; expression: Expression }

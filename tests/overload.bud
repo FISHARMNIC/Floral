@@ -1,0 +1,71 @@
+// several `def`s or constructors under one name, told apart by their parameter types
+def show(Int x):
+    print("int", x)
+
+def show(String s):
+    print("string", s)
+    show(s.length())
+
+def show(Float f):
+    print("float", f)
+
+def show(Int a, Int b = 2):
+    print("two", a, b)
+
+def total(const List<Int> xs) -> Int:
+    return xs.length()
+
+def total(Int x) -> Int:
+    return x
+
+class Box:
+    let String kind = ""
+
+    def constructor(Int x):
+        kind = "one ${x}"
+
+    def constructor(const List<Int> xs):
+        kind = "many ${xs.length()}"
+
+    def what -> String:
+        return kind
+
+class Named extends Box:
+    def constructor(String name):
+        super(name.length())
+
+    def constructor(Int a, Int b):
+        super([a, b])
+
+class Plain extends Box:
+    def extra():
+        print("plain")
+
+show(1)
+show("ab")
+show(1.5)
+show(a: 3, b: 4)
+show(3, 4)
+print(total([1, 2, 3]), total(7))
+let t = spawn total(9)
+print(await t)
+print(Box(5).what(), Box([1, 2]).what())
+print(Named("abc").what(), Named(1, 2).what(), Plain([1]).what())
+shared b = Box(2)
+print(b.what())
+
+/*
+@@@EXPECTS@@@
+int 1
+string ab
+int 2
+float 1.5
+two 3 4
+two 3 4
+3 7
+9
+one 5 many 2
+one 3 many 2 many 1
+one 2
+@@@END@@@
+*/

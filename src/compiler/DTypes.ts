@@ -94,6 +94,10 @@ export namespace DTypes {
         noSpawn?: boolean,
         // the argument is wrapped in a lambda so the builtin can re-evaluate it
         lazy?: boolean,
+        // every `def` of this name (or constructor), when there are several: see pickOverload
+        overloads?: Function[],
+        // the C++ name of a second or later overload
+        cpp?: string,
         // set on a function with untyped parameters: the instance for these arguments
         instantiate?: (args: TypedValue[]) => Function,
         // set on such an instance: its name in errors, and whether its return type comes from its returns
@@ -840,6 +844,38 @@ export namespace DTypes {
 {
     return (type.wrapType == "local"? args.local : (type.wrapType == "shared"? args.shared : args.none));
 }
+
+    // `A | B`: a value that holds one of these
+    export function isUnion(type: Type): boolean {
+        return isClass(type) && type.type.name.startsWith("Daisy::Union<");
+    }
+
+    // what a union can hold: values that nothing else refers to once copied
+    function isPlainData(type: Type): boolean {
+        if (type.wrapType || type.unsafe) return false;
+        if (isPrimitive(type)) return type.type !== Primitive.None;
+        if (isStruct(type)) return !type.pureCppClass && !type.typeParam && Object.values(type.type.properties).every(isPlainData);
+        return isUnion(type);
+    }
+
+    export function union(members: Type[], line?: number): Type {
+        const named = new Map<string, Type>();
+        const isNone = (t: Type) => isPrimitive(t) && t.type === Primitive.None;
+        if (members.some(isNone)) {
+            const [other, ...more] = members.filter(t => !isNone(t));
+            const name = !other || more.length ? undefined : isStruct(other) ? other.type.name : isPrimitive(other) ? String(other.type).replace('Integer', 'Int') : undefined;
+            throw new DSError(`None cannot be in a union${name ? `, use '${name}?' for a value that may be None` : ""}`, line);
+        }
+        for (const member of members) {
+            const { const: _const, ...plain } = member;
+            if (!isPlainData(plain as Type)) throw new DSError(`A union holds numbers, Bool, String and structs made of those: no lists, class objects, functions or shared values`, line);
+            named.set(isStruct(member) ? member.type.name : toCpp(plain as Type), plain as Type);
+        }
+        if (named.size < 2) throw new DSError(`A union needs at least two different types`, line);
+        // one order, so that `Int | String` and `String | Int` are the same type
+        const sorted = [...named.keys()].sort().map(k => named.get(k)!);
+        return { kind: "class", type: { name: `Daisy::Union<${sorted.map(toCpp).join(", ")}>`, properties: {}, methods: {} }, typeArgs: sorted };
+    }
 
     export function toCpp(type: Type): string {
         if (isPrimitive(type)) {

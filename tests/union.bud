@@ -1,0 +1,91 @@
+// `A | B` holds one of several plain types, `is` asks which and narrows a local
+type Resize = {Int width, Int height}
+type Stop = {String why}
+
+class Job:
+    let Int | String id = 0
+
+    def constructor(Int | String id):
+        this.id = id
+
+    def show():
+        let mine = id
+        if (mine is Int):
+            print("number", mine + 1)
+        else:
+            print("name", mine.length())
+
+def handle(Int | Resize | Stop msg) -> String:
+    if (msg is Stop):
+        return "stop: ${msg.why}"
+    elif (msg is Resize):
+        return "resize to ${msg.width}x${msg.height}"
+    else:
+        return "add ${msg + 1}"
+
+def pick(Bool flag) -> Int | String:
+    if (flag):
+        return 7
+    return "seven"
+
+def take(const Int | Resize | Stop msg):
+    print(msg)
+
+let r = Resize{width: 2, height: 3}
+let Int | Resize | Stop msg = r
+r.width = 100
+print(msg, msg is Resize, msg is Int)
+print(handle(msg), handle(5), handle(Stop{why: "done"}), handle(r))
+take(9)
+let v = pick(true)
+let w = pick(false)
+print(v, w, "${v} and ${w}")
+let String | Int other = w
+print(other)
+
+let List<Int | String> mixed = [1, "a"]
+mixed.push(2)
+mixed.push("b")
+mixed[0] = "z"
+print(mixed)
+repeat(let i = 0, mixed.length()):
+    let item = mixed[i]
+    if (item is String):
+        print("string", item)
+    else:
+        print("int", item * 10)
+
+let Float | String f = 2
+if (f is Float):
+    print(f / 4.0)
+
+let (Int | Bool) flag = true
+print(flag)
+flag = 3
+print(flag)
+
+Job(4).show()
+Job("abc").show()
+let t = spawn handle(msg)
+print(await t)
+
+/*
+@@@EXPECTS@@@
+Resize {width: 2, height: 3} true false
+resize to 2x3 add 6 stop: done resize to 100x3
+9
+7 seven 7 and seven
+seven
+["z", "a", 2, "b"]
+string z
+string a
+int 20
+string b
+0.5
+true
+3
+number 5
+name 3
+resize to 2x3
+@@@END@@@
+*/

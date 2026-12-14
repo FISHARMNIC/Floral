@@ -90,7 +90,7 @@ const THREAD = {
     'thread.children': table(['pending() -> Int|Spawned threads still running.']),
 };
 
-const KEYWORDS = 'let const shared unsafe def function return if elif else while repeat break continue try catch spawn await void lambda type class import export as declare end true false this exposes lock extends super'.split(' ');
+const KEYWORDS = 'let const shared unsafe def function return if elif else while repeat break continue try catch spawn await void is lambda type class import export as declare end true false this exposes lock extends super'.split(' ');
 const TYPES = 'Int Integer Float String Bool Byte Complex None List Handler Future Signal Channel Function TimeoutResponse Optional'.split(' ');
 
 // Blanks comments and string contents, keeping every column; `${...}` stays code

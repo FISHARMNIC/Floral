@@ -407,8 +407,10 @@ export class CSTPrinter {
   }
 
   private visitComparisonExpr(children: any): ast.Expression {
-    return this.foldBinaryExpr(children, 'addExpr', c => this.visitAddExpr(c),
+    const value = this.foldBinaryExpr(children, 'addExpr', c => this.visitAddExpr(c),
       ['EqualEqual', 'NotEqual', 'LessEqual', 'GreaterEqual', 'Less', 'Greater']);
+    if (!children.Is) return value;
+    return { type: 'IsExpr', expression: value, varType: this.getType(children.type[0].children), line: this.lineOf(children) };
   }
 
   private visitAddExpr(children: any): ast.Expression {
@@ -497,7 +499,7 @@ export class CSTPrinter {
       const name = this.nameOf(gen);
       // the one builtin generic that is constructed by name
       const instance = name === 'Channel' && !this.generics.has(name)
-        ? this.getType({ Identifier: gen.Identifier, type: gen.type })
+        ? this.getSingleType({ Identifier: gen.Identifier, type: gen.type })
         : this.instance(name, gen.type, line);
       if (!!gen.LBrace !== (instance.kind === 'struct')) throw new DSError(instance.kind === 'struct' ? `'${name}' is a type, create it with ${name}<...>{...}` : `'${name}' is a class, construct it with ${name}<...>(...)`, line);
       if (gen.LBrace) return { type: 'StructLiteral', structName: name, instance, fields: this.structFields(gen), line };
@@ -582,6 +584,22 @@ export class CSTPrinter {
   }
 
   private getType(children: any, allowPack = false, allowUnsafe = false): DTypes.Type {
+    if (children.type) {
+      const inner = this.getType(children.type[0].children, allowPack, allowUnsafe);
+      return children.Const ? { ...inner, const: true } : inner;
+    }
+    const [first, ...others] = children.singleType;
+    if (!others.length) return this.getSingleType(first.children, allowPack, allowUnsafe);
+    // `const A | B` makes the whole union const, no other mark goes on a union
+    const line = this.lineOf(first.children);
+    if (others.some((n: any) => n.children.Const) || children.singleType.some((n: any) => n.children.Shared || n.children.Unsafe || n.children.Ellipsis)) {
+      throw new DSError(`Only 'const' goes on a union, written in front of it`, line);
+    }
+    const union = DTypes.union(children.singleType.map((n: any) => this.getSingleType(n.children)), line);
+    return first.children.Const ? { ...union, const: true } : union;
+  }
+
+  private getSingleType(children: any, allowPack = false, allowUnsafe = false): DTypes.Type {
     if (children.LParen) {
       const name = children.StringLiteral[0].image.slice(1, -1);
       return { kind: "struct", type: { name, properties: {} }, pureCppClass: true };

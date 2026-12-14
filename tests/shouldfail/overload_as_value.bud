@@ -1,0 +1,11 @@
+def f(Int x):
+    print(x)
+
+def f(Int? x):
+    print(x?)
+
+let g = f
+
+/*
+@@@FAILS@@@
+*/

@@ -13,6 +13,23 @@ This branch is a code audit of Floral (the language that compiles to C++20). It 
 - A bug fix names the symptom and the cause, and points to its regression test in `examples/tests/`.
 - When an open item is fixed, move it from **Open issues** to the right section above and note the date.
 
+## Overloading (2026-12-13)
+
+- **Top level functions and class constructors can be overloaded** by parameter types (`pickOverload`, `walker.ts`; `tests/overload.bud`). A second `def` with the same name used to replace the first without saying so.
+- `Widget` also takes a list of children; `HStack` and `VStack` pass theirs on to it (`lib/widget/widget.bud`).
+
+## Unions (2026-12-13)
+
+- **`A | B` types and `x is T`**, which narrows a local in that branch (`DTypes.union`, `visitIsExpr` in `walker.ts`, `cpp/runtime/types/Union.hpp`; `tests/union.bud`). Members are plain data only (numbers, `Bool`, `String`, structs of those), so a union is never shared and needs no lock or thread rules.
+- `is` is now a keyword.
+- A type may be wrapped in parentheses: `let (Int | Bool) flag = true`.
+
+## spawn without a call (2026-12-13)
+
+- **Builtins work as values**, as in `jobs.forEach(print)`, which used to fail in the C++ compiler (`visitIdentifier` in `walker.ts`; `tests/builtin_value.bud`).
+
+- **`spawn f` is a function that spawns `f`** and returns the handler, so `await jobs.map(spawn work)` works (`spawner` in `walker.ts`; `tests/spawner.bud`). On its own line it is an error, since it would start nothing.
+
 ## Speedups (branch `speedup`, 2026-12-12 to 2026-12-13)
 
 No language changes. About 5x faster on a typical benchmark, far more where the old code did needless work. A 100x or 1000x gain across the board is not possible: `calls`, `spawn` and `messages` are within 1.2 to 1.6x of the same work written by hand in C++, and `mandelbrot` matches it.

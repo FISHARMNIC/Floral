@@ -60,6 +60,20 @@ add(2)          // 3
 add(2, 5)       // 7
 ```
 
+## Overloading
+
+Several top level functions, or several constructors of a class, can share a name when their parameter types differ. `const`, `shared` and `unsafe` alone do not tell two apart.
+
+```
+def show(Int x):
+    print("number", x)
+
+def show(String s):
+    print("text", s)
+```
+
+A call picks the one whose parameter types are exactly the argument types, else the only one that takes them. If none does, or more than one, it is an error that lists them. Methods cannot be overloaded yet, a function with untyped parameters cannot be, and an overloaded name cannot be used as a value: wrap it in a lambda.
+
 ## Returning objects
 
 A `const` object stays `const` and a `shared` one stays `shared` when returned, so the return type says so: `-> const Bag`, `-> shared Bag`.

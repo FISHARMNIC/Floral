@@ -43,6 +43,7 @@ export const Const = keyword('Const', 'const');
 export const Import = keyword('Import', 'import');
 export const Export = keyword('Export', 'export');
 export const As = keyword('As', 'as');
+export const Is = keyword('Is', 'is');
 export const Class = keyword('Class', 'class');
 export const Declare = keyword('Declare', 'declare');
 export const Exposes = keyword('Exposes', 'exposes');
@@ -79,6 +80,7 @@ export const Bang = symbol('Bang', /!/);
 export const Question = symbol('Question', /\?/);
 export const AndAnd = symbol('AndAnd', /&&/);
 export const OrOr = symbol('OrOr', /\|\|/);
+export const Pipe = symbol('Pipe', /\|/);
 
 // Literals
 // `${...}` may hold strings with the same quotes, and one level of braces: "${"yes" if ok else "no"}"
@@ -97,11 +99,11 @@ export const allTokens = [
   skipped('Comment', /\/\/[^\n]*/),
   skipped('WhiteSpace', /[ \t\r]+/),
   Type, Struct, Function, Def, Let, Return, If, Else, Elif, While, Repeat, Break, Continue, Try, Catch,
-  End, Const, Import, Export, As, Class, Declare, Exposes, Spawn, Await, Shared, Restricted, Unsafe, Lambda, Lam,
+  End, Const, Import, Export, As, Is, Class, Declare, Exposes, Spawn, Await, Shared, Restricted, Unsafe, Lambda, Lam,
   String, Integer, Int, Boolean, Float, None, True, False,
   Arrow, LParen, RParen, LBrace, RBrace, LBracket, RBracket, Ellipsis, Dot, Comma, Colon, Semicolon,
   EqualEqual, NotEqual, LessEqual, GreaterEqual, Less, Greater, PlusEquals, Equals,
-  Plus, Minus, Power, Star, Slash, Percent, AndAnd, OrOr, Bang, QuestionDot, Question,
+  Plus, Minus, Power, Star, Slash, Percent, AndAnd, OrOr, Pipe, Bang, QuestionDot, Question,
   FloatLiteral, IntegerLiteral, StringLiteral,
   Identifier,
 ];

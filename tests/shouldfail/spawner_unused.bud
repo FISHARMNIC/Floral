@@ -1,0 +1,7 @@
+def seven() -> Int:
+    return 7
+spawn seven
+
+/*
+@@@FAILS@@@
+*/

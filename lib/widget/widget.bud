@@ -48,6 +48,13 @@ export class Widget:
             currentLooks.padding = look.padding
             render(look, true)
 
+    def constructor(const List<shared Widget> newChildren, const WidgetInfo? looks):
+        newChildren.forEach(lambda(shared Widget child): children.push(child))
+        setState()
+        if(let look = looks):
+            currentLooks.padding = look.padding
+            render(look, true)
+
     def append(shared Widget child):
         children.push(child)
         setState()
@@ -89,8 +96,9 @@ export class HStack extends Widget:
         if(let pa = padding):
             currentLooks.padding = pa
         if(let ch = children):
-            ch.forEach(lambda(shared Widget child): this.children.push(child))
-        super()
+            super(ch, None)
+        else:
+            super()
 
     def __update_self(const WidgetInfo newLooks):
         if(children.length() == 0):
@@ -118,8 +126,9 @@ export class VStack extends Widget:
         if(let pa = padding):
             currentLooks.padding = pa
         if(let ch = children):
-            ch.forEach(lambda(shared Widget child): this.children.push(child))
-        super()
+            super(ch, None)
+        else:
+            super()
 
     def __update_self(const WidgetInfo newLooks):
         if(children.length() == 0):

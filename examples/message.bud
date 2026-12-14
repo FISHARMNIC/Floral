@@ -1,23 +1,25 @@
-// Message passing between threads.
-// thread.parent.send() and await thread.parent.receive() synchronize the two sides.
+/*
+This example shows how messaging between a child and it's parent can be done
+*/
 
 def knock -> String:
-    thread.parent.send("knock knock")       // signal main thread
+    thread.parent.send("knock knock")               // signal main thread
     const question = await thread.parent.receive()  // wait for reply
     print("child got: ${question}")
     return "its me!"
 
+// talker is now a Handler to the spawned function
 let talker = spawn knock()
 
 // do other work while the thread is running
 print("waiting for knock...")
 sleepMs(20)
 
-let msg = await talker.receive()    // wait for the knock
+let msg = await talker.receive() // wait for the knock
 print("main got: ${msg}")
-talker.send("whos there?")    // reply
+talker.send("whos there?")       // reply through the handle
 
-let answer = await talker     // get the return value
+let answer = await talker
 print("talker replied: ${answer}")
 
 /*

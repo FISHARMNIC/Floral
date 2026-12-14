@@ -1,4 +1,5 @@
 FIX
+* lists and strings need more methods, should have basically all the common ones in js (go through a suggested list first)
 * held-object rule (walker.ts `origins`/`into`) rejects some safe code: passing a field object to a function value with a `const`
     parameter, and returning a new object from a function that was given one
 * speed: our own reference counter, cheap until a second thread starts (proposal, prototype first)
@@ -55,20 +56,8 @@ FEATURES:
     examples/longer/water/cpu_only ray traces with ../shaders.bud and is very slow because of it (16 threads fight over malloc).
     Also look at the per-call cost: Threads::call does checkAlive and sets activeSlaveChannel on every call.
     Then use it in examples/longer/water/vec.bud and compare cpu_only before and after.
-* compile-time union parameter types, branched with C++ `if constexpr`, in functions and constructors
-    e.g. lib/widget/widget.bud Widget constructor: take a Widget or a List<Widget> as the first argument
-    -> the parameter must be declared with a union type, not left untyped:
-       `def constructor(const (Widget | List<Widget>)? newChild, const WidgetInfo? looks):`
-       `#if(newChild is Widget): ... else #if(newChild is List<Widget>): ... else #error("Bad type given")`
-    -> compiles to a template (one instance per member type actually passed, like untyped parameters in templates.bud),
-       not a std::variant: the union is checked at the call (an Int argument is a Bud error naming the allowed types)
-    -> each `#if(x is T)` becomes `if constexpr (std::same_as<C, std::shared_ptr<Widget>>)`, `#error` becomes `static_assert(false, ...)`,
-       so it costs nothing at runtime; with the union known, the compiler can also check every member has a branch
-    -> needs: class constructors may take union parameters (today class methods cannot take untyped/template ones: walker rejects them)
-    -> limit: C++ template methods cannot be virtual, and methods in an extends chain are virtual,
-       so only constructors and plain functions, not overridable methods
-    -> the branch body is type checked only in the instance it applies to (`newChild` is a Widget inside the first branch)
-    -> later, if virtual methods or fields need unions: the same syntax as a runtime std::variant with `is` narrowing
+* use unions for the message queues: `Channel<T>` with a union already works, `thread.parent.send` / `send` on a Handler still carry only Strings
+* overload class methods too (top level functions and constructors can be): an override in an `extends` chain has to pick the right one
 
 OPEN, found while closing the thread safety holes (2026-12-12)
 * a lambda passed through a plain `Function` parameter into a generic place keeps its capture mark only where the walker follows the parameter

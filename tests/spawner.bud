@@ -1,0 +1,29 @@
+// `spawn f` with no call is a function that spawns f and gives back the handle
+type Job = {String name, Int ms}
+
+def length(const Job job) -> Int:
+    return job.name.length() + job.ms
+
+def add(Int a, Int b = 10) -> Int:
+    return a + b
+
+def seven() -> Int:
+    return 7
+
+let jobs = [Job{name: "ab", ms: 100}, Job{name: "cde", ms: 200}]
+print(await jobs.map(spawn length))
+
+let handles = [1, 2, 3].map(spawn add)
+print(await handles)
+
+let start = spawn seven
+let one = start()
+print(await one)
+
+/*
+@@@EXPECTS@@@
+[102, 203]
+[11, 12, 13]
+7
+@@@END@@@
+*/
