@@ -1,4 +1,5 @@
 FIX
+* `file.write` and `file.append` (cpp/runtime/util.cpp) check `out.good()` before the data is flushed, so they can return true when the save failed (full disk): flush or close first
 * a one line block closed with `end` is a syntax error (`if(x): break end`, `def noop: end`): accept it
 * held-object rule (walker.ts `origins`/`into`) rejects some safe code: passing a field object to a function value with a `const`
     parameter, and returning a new object from a function that was given one

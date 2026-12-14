@@ -18,7 +18,18 @@ Their methods and conversions are on [Numbers](/Floral/Types/Numbers.html) and [
 
 ## Generic types
 
-Generic types take a type parameter in angle brackets.
+Generic types take type parameters in angle brackets.
+
+| Type | What it is |
+|------|------------|
+| `List<T>` | An ordered, resizable list |
+| `T?` (`Optional<T>`) | A value or `None` |
+| `Function<R, A, B, ...>` | A function that takes `A, B, ...` and returns `R` |
+| `Handler<T>` | A running thread, from `spawn` |
+| `Future<String>` | A message on its way, from `receive()` |
+| `Channel<T>` | A queue between threads |
+| `Signal<T>` | A value that threads wait for |
+| `TimeoutResponse<T>` | What `timeoutMs` and `cancelWhen` return |
 
 ### `List<T>`
 
@@ -35,17 +46,44 @@ An empty list has no elements to infer from, so it needs a type:
 let List<Int> a = []
 ```
 
-### `Handler<T>`
+### `Function<R, A, B, ...>`
 
-Returned by `spawn`. Represents a running thread whose return value will be of type `T`.
+The type of a named function or lambda. The return type comes first, then the parameters. `Function<None>` takes nothing and returns nothing.
 
 ```
-def compute() -> Integer:
+def add(Int a, Int b) -> Int:
+    return a + b
+
+let Function<Int, Int, Int> f = add
+let Function<None, String> show = lam(String s): print(s)
+
+show("${f(1, 2)}")   // 3
+```
+
+A function value takes positional arguments only. A parameter's `const` or `shared` is part of the type: `Function<None, shared Int>`.
+
+### `Handler<T>`
+
+Returned by `spawn`. A running thread whose return value will be a `T`, or `None` for a function that returns nothing.
+
+```
+def compute() -> Int:
     return 42
 
 let h = spawn compute()
-let result = await h    // result is Integer
+let result = await h    // result is an Int
 ```
+
+| Method | Description |
+|--------|-------------|
+| `await h` | Waits for the thread and gives its value |
+| `.done()` | `true` once the thread has finished |
+| `.send(msg?)` | Sends a `String` to the thread |
+| `.receive()` | A `Future<String>`: the thread's next message |
+| `.canReceive()`, `.pending()` | Whether there are unread messages, and how many |
+| `.onFinish(fn)` | Runs `fn` when the thread ends |
+
+See [Threading](/Floral/Threading/Threading.html).
 
 ### `Future<String>`
 
@@ -182,6 +220,10 @@ A value of a member type goes wherever the union is expected, and a struct is co
 * A field, or a global read inside a function, is not narrowed: copy it into a local first.
 
 A union needs a value (there is no empty one) and cannot be `shared`. `const` goes in front: `const Int | String x`.
+
+## C++ types
+
+`cppType("name")` names a type that exists in C++, see [Control flow](/Floral/Control/Control.html).
 
 ## User-defined types (structs)
 

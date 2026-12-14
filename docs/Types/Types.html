@@ -250,20 +250,107 @@
 <p>Their methods and conversions are on <a href="/Floral/Types/Numbers.html">Numbers</a> and <a href="/Floral/Types/Strings.html">Strings</a>.</p>
 <p><code>Float</code> values print with up to 17 significant digits: <code>3.5</code> prints as <code>3.5</code>, but <code>0.1</code> prints as <code>0.10000000000000001</code>.</p>
 <h2 id="generic-types">Generic types</h2>
-<p>Generic types take a type parameter in angle brackets.</p>
+<p>Generic types take type parameters in angle brackets.</p>
+<table>
+<thead>
+<tr>
+<th id="type">Type</th>
+<th id="what_it_is">What it is</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>List&lt;T&gt;</code></td>
+<td>An ordered, resizable list</td>
+</tr>
+<tr>
+<td><code>T?</code> (<code>Optional&lt;T&gt;</code>)</td>
+<td>A value or <code>None</code></td>
+</tr>
+<tr>
+<td><code>Function&lt;R, A, B, ...&gt;</code></td>
+<td>A function that takes <code>A, B, ...</code> and returns <code>R</code></td>
+</tr>
+<tr>
+<td><code>Handler&lt;T&gt;</code></td>
+<td>A running thread, from <code>spawn</code></td>
+</tr>
+<tr>
+<td><code>Future&lt;String&gt;</code></td>
+<td>A message on its way, from <code>receive()</code></td>
+</tr>
+<tr>
+<td><code>Channel&lt;T&gt;</code></td>
+<td>A queue between threads</td>
+</tr>
+<tr>
+<td><code>Signal&lt;T&gt;</code></td>
+<td>A value that threads wait for</td>
+</tr>
+<tr>
+<td><code>TimeoutResponse&lt;T&gt;</code></td>
+<td>What <code>timeoutMs</code> and <code>cancelWhen</code> return</td>
+</tr>
+</tbody>
+</table>
 <h3 id="listt"><code>List&lt;T&gt;</code></h3>
 <p>An ordered, resizable list of elements of type <code>T</code>. See <a href="/Floral/Types/Lists.html">Lists</a> for methods and <code>genlist</code>.</p>
 <pre><code>let List&lt;String&gt; names = ["alice", "bob"]
 let nums = [1, 2, 3]    // inferred as List&lt;Integer&gt;</code></pre>
 <p>An empty list has no elements to infer from, so it needs a type:</p>
 <pre><code>let List&lt;Int&gt; a = []</code></pre>
+<h3 id="functionr-a-b-"><code>Function&lt;R, A, B, ...&gt;</code></h3>
+<p>The type of a named function or lambda. The return type comes first, then the parameters. <code>Function&lt;None&gt;</code> takes nothing and returns nothing.</p>
+<pre><code>def add(Int a, Int b) -&gt; Int:
+    return a + b
+
+let Function&lt;Int, Int, Int&gt; f = add
+let Function&lt;None, String&gt; show = lam(String s): print(s)
+
+show("${f(1, 2)}")   // 3</code></pre>
+<p>A function value takes positional arguments only. A parameter's <code>const</code> or <code>shared</code> is part of the type: <code>Function&lt;None, shared Int&gt;</code>.</p>
 <h3 id="handlert"><code>Handler&lt;T&gt;</code></h3>
-<p>Returned by <code>spawn</code>. Represents a running thread whose return value will be of type <code>T</code>.</p>
-<pre><code>def compute() -&gt; Integer:
+<p>Returned by <code>spawn</code>. A running thread whose return value will be a <code>T</code>, or <code>None</code> for a function that returns nothing.</p>
+<pre><code>def compute() -&gt; Int:
     return 42
 
 let h = spawn compute()
-let result = await h    // result is Integer</code></pre>
+let result = await h    // result is an Int</code></pre>
+<table>
+<thead>
+<tr>
+<th id="method">Method</th>
+<th id="description">Description</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>await h</code></td>
+<td>Waits for the thread and gives its value</td>
+</tr>
+<tr>
+<td><code>.done()</code></td>
+<td><code>true</code> once the thread has finished</td>
+</tr>
+<tr>
+<td><code>.send(msg?)</code></td>
+<td>Sends a <code>String</code> to the thread</td>
+</tr>
+<tr>
+<td><code>.receive()</code></td>
+<td>A <code>Future&lt;String&gt;</code>: the thread's next message</td>
+</tr>
+<tr>
+<td><code>.canReceive()</code>, <code>.pending()</code></td>
+<td>Whether there are unread messages, and how many</td>
+</tr>
+<tr>
+<td><code>.onFinish(fn)</code></td>
+<td>Runs <code>fn</code> when the thread ends</td>
+</tr>
+</tbody>
+</table>
+<p>See <a href="/Floral/Threading/Threading.html">Threading</a>.</p>
 <h3 id="futurestring"><code>Future&lt;String&gt;</code></h3>
 <p>What <code>receive()</code> gives. <code>await</code> it to get the message, see <a href="/Floral/Threading/Threading.html">Threading</a>.</p>
 <h3 id="signalt"><code>Signal&lt;T&gt;</code></h3>
@@ -364,6 +451,8 @@ def handle(Int | Resize | Stop msg) -&gt; String:
 <li>A field, or a global read inside a function, is not narrowed: copy it into a local first.</li>
 </ul>
 <p>A union needs a value (there is no empty one) and cannot be <code>shared</code>. <code>const</code> goes in front: <code>const Int | String x</code>.</p>
+<h2 id="c-types">C++ types</h2>
+<p><code>cppType("name")</code> names a type that exists in C++, see <a href="/Floral/Control/Control.html">Control flow</a>.</p>
 <h2 id="user-defined-types-structs">User-defined types (structs)</h2>
 <p>Define a struct with <code>type Name = {...}</code>. See <a href="/Floral/Types/Structs.html">Structs</a>. To group data with methods, see <a href="/Floral/Classes/Classes.html">Classes</a>.</p>
 <h2 id="shared-types">Shared types</h2>

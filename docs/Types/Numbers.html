@@ -246,8 +246,39 @@ print((300).toByte())    // 44</code></pre>
 <p>A <code>Byte</code> has no methods. It converts to <code>Int</code> wherever one is expected.</p>
 <h2 id="complex">Complex</h2>
 <p><code>complex(real, imag)</code> makes a <code>Complex</code>, which works with <code>+</code>, <code>-</code> and <code>*</code>.</p>
-<pre><code>let c = complex(1.0, 2.0)
-print(c * c)   // -3.000000+4.000000i</code></pre>
+<pre><code>let c = complex(3.0, 4.0)
+print(c * c)      // -7.000000+24.000000i
+print(c.abs())    // 5</code></pre>
+<table>
+<thead>
+<tr>
+<th id="method">Method</th>
+<th id="gives">Gives</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>real()</code>, <code>imag()</code></td>
+<td>the parts, as <code>Float</code></td>
+</tr>
+<tr>
+<td><code>abs()</code></td>
+<td>the distance from 0</td>
+</tr>
+<tr>
+<td><code>norm()</code></td>
+<td><code>abs()</code> squared</td>
+</tr>
+<tr>
+<td><code>arg()</code></td>
+<td>the angle, in radians</td>
+</tr>
+<tr>
+<td><code>conj()</code></td>
+<td>the <code>Complex</code> with the imaginary part negated</td>
+</tr>
+</tbody>
+</table>
 <p>Math functions are on <a href="/Floral/Builtins/Math.html">math</a>.</p></div>
 
     <div id="__right__"></div>

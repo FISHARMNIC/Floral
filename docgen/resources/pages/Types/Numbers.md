@@ -36,8 +36,17 @@ A `Byte` has no methods. It converts to `Int` wherever one is expected.
 `complex(real, imag)` makes a `Complex`, which works with `+`, `-` and `*`.
 
 ```
-let c = complex(1.0, 2.0)
-print(c * c)   // -3.000000+4.000000i
+let c = complex(3.0, 4.0)
+print(c * c)      // -7.000000+24.000000i
+print(c.abs())    // 5
 ```
+
+| Method | Gives |
+|---|---|
+| `real()`, `imag()` | the parts, as `Float` |
+| `abs()` | the distance from 0 |
+| `norm()` | `abs()` squared |
+| `arg()` | the angle, in radians |
+| `conj()` | the `Complex` with the imaginary part negated |
 
 Math functions are on [math](/Floral/Builtins/Math.html).
