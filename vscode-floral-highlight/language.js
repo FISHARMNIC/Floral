@@ -61,10 +61,15 @@ const METHOD_DOCS = {
     String: {
         at: 'Character at `i`; negative counts from the end.', slice: 'Substring, end exclusive.',
         padStart: 'Pads the start to `length` chars; fill defaults to a space.', padEnd: 'Pads the end to `length` chars; fill defaults to a space.',
+        includes: 'Whether `find` occurs.', indexOf: 'First match, -1 if none.', lastIndexOf: 'Last match, -1 if none.', trim: 'Without the spaces at both ends.',
+        toUpperCase: 'ASCII letters only.', toLowerCase: 'ASCII letters only.', replace: 'Changes the first match.', replaceAll: 'Changes every match.', repeat: 'The string `count` times.',
     },
     List: {
         push: 'Appends to the end.', pop: 'Removes the last item.', pushFront: 'Inserts at the start.', popFront: 'Removes the first item.',
         tryPop: 'Removes the last item, or gives None when empty.', tryPopFront: 'Removes the first item, or gives None when empty.',
+        includes: 'Whether an item equals the argument.', indexOf: 'First equal item, -1 if none.', lastIndexOf: 'Last equal item, -1 if none.',
+        find: 'First item where `fn` is true, else None.', findIndex: 'Its position, -1 if none.', some: 'Whether `fn` is true for any item.', every: 'Whether `fn` is true for all items.',
+        at: 'Item at `index`; negative counts from the end.', slice: 'New list, end exclusive.', reverse: 'In place.', insert: 'Puts `item` before `index`.',
         delete: 'Removes the item at `index`.', map: 'The callback needs an explicit return type.', filter: 'Keeps items where `fn` is true.',
         reduce: '`fn(acc, item)`.', parallelMap: 'Spawns `fn(item)` for every item and awaits them all: results in list order. Takes a function name.', sort: 'Stable, in place. Negative result puts `a` first.',
         next: 'Waits for any handler in the list to finish and removes it.',

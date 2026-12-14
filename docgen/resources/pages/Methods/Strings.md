@@ -38,6 +38,43 @@ let s = "ab".padEnd(5)           // "ab   "
 let s = "x".padStart(6, "ab")    // "ababax"
 ```
 
+## includes / startsWith / endsWith
+
+```
+"hello".includes("ell")    // true
+"hello".startsWith("he")   // true
+```
+
+## indexOf / lastIndexOf
+
+The position of the first or last match, `-1` if there is none.
+
+```
+"hello".lastIndexOf("l")   // 3
+```
+
+## trim / trimStart / trimEnd
+
+Removes spaces, tabs and newlines from both ends, the start or the end.
+
+## toUpperCase / toLowerCase
+
+Changes ASCII letters only.
+
+## replace / replaceAll
+
+`replace` changes the first match, `replaceAll` every one. There are no patterns: the text is taken as written.
+
+```
+"a-b-c".replaceAll("-", "+")   // "a+b+c"
+```
+
+## repeat
+
+```
+"ab".repeat(3)   // "ababab"
+```
+
 ## split
 
 Splits the string by a delimiter and returns a `List<String>`.

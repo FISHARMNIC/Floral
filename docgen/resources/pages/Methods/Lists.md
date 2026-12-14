@@ -20,6 +20,42 @@ An empty list needs a type: `let List<Int> a = []`.
 let b = a + [3, 4]
 ```
 
+## includes / indexOf / lastIndexOf
+
+`includes(x)` says whether an item equals `x`, as `==` does. `indexOf(x)` and `lastIndexOf(x)` give its position, `-1` if there is none. Functions, handlers, channels and signals cannot be compared.
+
+```
+[1, 2, 3, 2].lastIndexOf(2)   // 3
+```
+
+## find / findIndex / some / every
+
+The callback returns a `Bool`, and may take the index like the callback of `map`. `find` gives the first matching item as a `T?`, `findIndex` its position (`-1` if none), `some` and `every` a `Bool`.
+
+```
+if (const job = jobs.find(lambda(const Job j) -> Bool: j.id == 3)):
+    print(job)
+```
+
+## at / slice
+
+`at(i)` is the item at `i`, and `slice(start, end)` a new list of the items from `start` up to `end`, which defaults to the length. Negative positions count from the end.
+
+```
+[1, 2, 3].at(-1)      // 3
+[1, 2, 3].slice(1)    // [2, 3]
+```
+
+## reverse / insert
+
+Both change the list. `insert(i, x)` puts `x` before position `i`, `length()` puts it at the end.
+
+```
+let l = [1, 3]
+l.insert(1, 2)   // [1, 2, 3]
+l.reverse()      // [3, 2, 1]
+```
+
 ## length
 
 Returns the number of elements.

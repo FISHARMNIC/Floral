@@ -1,0 +1,66 @@
+// the common JS string and list methods
+let s = "  Hello World  "
+print("[${s.trim()}]", "[${s.trimStart()}]", "[${s.trimEnd()}]", "[${"   ".trim()}]")
+let t = s.trim()
+print(t.includes("World"), t.startsWith("He"), t.endsWith("He"), t.lastIndexOf("o"), t.indexOf("zz"))
+print(t.toUpperCase(), t.toLowerCase())
+print(t.replace("o", "0"), t.replaceAll("o", "0"), "abc".replaceAll("", "-"), "ab".repeat(3))
+
+let nums = [1, 2, 3, 2]
+print(nums.includes(2), nums.includes(9), nums.indexOf(2), nums.lastIndexOf(2), nums.indexOf(9))
+print(nums.find(lambda(const Int x) -> Bool: x > 1), nums.find(lambda(const Int x) -> Bool: x > 9))
+print(nums.findIndex(lambda(const Int x) -> Bool: x == 3), nums.some(lambda(const Int x) -> Bool: x == 3), nums.every(lambda(const Int x) -> Bool: x > 1))
+print(nums.findIndex(lambda(const Int x, Int i) -> Bool: i == 3))
+print(nums.at(0), nums.at(-1), nums.slice(1), nums.slice(1, -1), nums.slice(-2), nums.slice(3, 1))
+nums.reverse()
+print(nums)
+nums.insert(0, 7)
+nums.insert(-1, 8)
+nums.insert(nums.length(), 9)
+print(nums)
+
+let List<Float> floats = [1.5, 2]
+print(floats.includes(2))
+
+type P = {String name, Int age}
+const people = [P{name: "a", age: 1}, P{name: "b", age: 2}]
+print(people.includes(P{name: "b", age: 2}), people.indexOf(P{name: "b", age: 3}))
+if (const found = people.find(lambda(const P p) -> Bool: p.age == 2)):
+    print(found.name)
+let copy = people.at(0)
+copy.age = 100
+let part = people.slice(0, 1)
+part[0].age = 200
+print(people)
+
+shared List<String> names = ["x", "y"]
+names.insert(1, "z")
+names.reverse()
+print(names, names.includes("z"), names.at(-1), names.slice(1))
+
+try:
+    print([1].at(5))
+catch (e):
+    print(e)
+
+/*
+@@@EXPECTS@@@
+[Hello World] [Hello World  ] [  Hello World] []
+true true false 7 -1
+HELLO WORLD hello world
+Hell0 World Hell0 W0rld -a-b-c- ababab
+true false 1 3 -1
+2 None
+2 true false
+3
+1 2 [2, 3, 2] [2, 3] [3, 2] []
+[2, 3, 2, 1]
+[7, 2, 3, 2, 8, 1, 9]
+true
+true -1
+b
+[P {name: "a", age: 1}, P {name: "b", age: 2}]
+["y", "z", "x"] true x ["z", "x"]
+list index out of range
+@@@END@@@
+*/

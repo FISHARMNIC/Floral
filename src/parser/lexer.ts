@@ -27,7 +27,8 @@ export const Await = keyword('Await', 'await');
 export const Lam = keyword('Lam', 'lam');
 export const Lambda = keyword('Lambda', 'lambda');
 export const While = keyword('While', 'while');
-export const Repeat = keyword('Repeat', 'repeat');
+// after a `.` it is the String method
+export const Repeat = createToken({ name: 'Repeat', pattern: /(?<!\.)repeat\b/, longer_alt: Identifier });
 export const Break = keyword('Break', 'break');
 export const Continue = keyword('Continue', 'continue');
 export const Try = keyword('Try', 'try');

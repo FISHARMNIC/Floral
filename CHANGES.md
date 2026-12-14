@@ -24,6 +24,12 @@ This branch is a code audit of Floral (the language that compiles to C++20). It 
 - `is` is now a keyword.
 - A type may be wrapped in parentheses: `let (Int | Bool) flag = true`.
 
+## More string and list methods (2026-12-13)
+
+- **Strings:** `includes`, `startsWith`, `endsWith`, `lastIndexOf`, `trim`, `trimStart`, `trimEnd`, `toUpperCase`, `toLowerCase`, `replace`, `replaceAll`, `repeat`.
+- **Lists:** `includes`, `indexOf`, `lastIndexOf`, `find`, `findIndex`, `some`, `every`, `at`, `slice`, `reverse`, `insert` (`tests/methods.bud`).
+- `repeat` after a `.` is a method name, not the keyword.
+
 ## spawn without a call (2026-12-13)
 
 - **Builtins work as values**, as in `jobs.forEach(print)`, which used to fail in the C++ compiler (`visitIdentifier` in `walker.ts`; `tests/builtin_value.bud`).

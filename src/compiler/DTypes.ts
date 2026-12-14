@@ -353,6 +353,24 @@ export namespace DTypes {
         })
     };
 
+    // a method of a String beyond the first ones: `params` come after the string itself
+    function stringMethod(name: string, returns: string, params: [string, string][] = []): DTypes.Function {
+        return {
+            name, cname: `Daisy::util::str${name.toLowerCase()}`, isPseudomethod: true, returnType: resolve(returns),
+            params: [["self", "String"], ...params].map(([param, type]) => ({ name: param, type: resolve(type) }))
+        };
+    }
+
+    // a list method that looks for an item or calls `fn(item)`
+    function listMethod(name: string, returnType: Type, param?: "item" | "fn"): DTypes.Function {
+        const any: Type = { kind: "any" };
+        const fn: Type = { kind: "function", type: { name: "callback", params: [{ name: "item", type: any }], returnType: any } };
+        return {
+            name, cname: `Daisy::util::list${name.toLowerCase()}`, isPseudomethod: true, returnType,
+            params: [{ name: "self", type: any }, ...(param ? [{ name: param, type: param === "fn" ? fn : any }] : [])]
+        };
+    }
+
     const _pseudoMethods: Record<string, MarkedFunctions | Record<string, MarkedFunctions>> = {
         "primitive": {
             [Primitive.Integer]: {
@@ -456,6 +474,18 @@ export namespace DTypes {
                     returnType: resolve("String"),
                     isPseudomethod: true
                 },
+                "includes": stringMethod("includes", "Bool", [["find", "String"]]),
+                "startsWith": stringMethod("startsWith", "Bool", [["find", "String"]]),
+                "endsWith": stringMethod("endsWith", "Bool", [["find", "String"]]),
+                "lastIndexOf": stringMethod("lastIndexOf", "Integer", [["find", "String"]]),
+                "trim": stringMethod("trim", "String"),
+                "trimStart": stringMethod("trimStart", "String"),
+                "trimEnd": stringMethod("trimEnd", "String"),
+                "toUpperCase": stringMethod("toUpperCase", "String"),
+                "toLowerCase": stringMethod("toLowerCase", "String"),
+                "replace": stringMethod("replace", "String", [["find", "String"], ["with", "String"]]),
+                "replaceAll": stringMethod("replaceAll", "String", [["find", "String"], ["with", "String"]]),
+                "repeat": stringMethod("repeat", "String", [["count", "Integer"]]),
                 "at": {
                     name: "at",
                     cname: "Daisy::util::strat",
@@ -540,13 +570,34 @@ export namespace DTypes {
                 returnType: resolve("None"),
                 isPseudomethod: true
             },
-            // "find": {
-            //     name: "find",
-            //     cname: "Daisy::util::listjoin",
-            //     params: [{ name: "self", type: { kind: "any" } }, { name: "find", type: resolve("String") }],
-            //     returnType: resolve("String"),
-            //     isPseudomethod: true
-            // },
+            "includes": listMethod("includes", resolve("Bool"), "item"),
+            "indexOf": listMethod("indexOf", resolve("Integer"), "item"),
+            "lastIndexOf": listMethod("lastIndexOf", resolve("Integer"), "item"),
+            "find": {
+                ...listMethod("find", { kind: "any" }, "fn"),
+                inferReturnTypeFromSelf: (self: Type) => isList(self) ? resolveGeneric("Optional", self.type.itemType) : { kind: "any" }
+            },
+            "findIndex": listMethod("findIndex", resolve("Integer"), "fn"),
+            "some": listMethod("some", resolve("Bool"), "fn"),
+            "every": listMethod("every", resolve("Bool"), "fn"),
+            "at": {
+                ...listMethod("at", { kind: "any" }),
+                params: [{ name: "self", type: { kind: "any" } }, { name: "index", type: resolve("Integer") }],
+                inferReturnTypeFromSelf: (self: Type) => isList(self) ? self.type.itemType : { kind: "any" }
+            },
+            "slice": {
+                ...listMethod("slice", { kind: "any" }),
+                params: [{ name: "self", type: { kind: "any" } }, { name: "start", type: resolve("Integer") }, { name: "end", type: resolve("Integer") }],
+                minParams: 2,
+                // a new list of the same items, like filter
+                inferReturnTypeFromSelf: (self: Type) => isList(self) ? resolveGeneric("List", self.type.itemType) : self
+            },
+            "reverse": { ...listMethod("reverse", resolve("None")), mutates: true },
+            "insert": {
+                ...listMethod("insert", resolve("None")),
+                params: [{ name: "self", type: { kind: "any" } }, { name: "index", type: resolve("Integer") }, { name: "item", type: { kind: "any" } }],
+                mutates: true
+            },
             "filter": {
                 name: "filter",
                 cname: "Daisy::util::listfilter",

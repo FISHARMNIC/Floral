@@ -198,6 +198,18 @@ Integer strlength(const String &s);
 String strslice(const String &s, Integer start, Integer end = -1);
 Integer strindexof(const String &s, const String &find);
 String strat(const String &s, Integer i);
+Bool strincludes(const String &s, const String &find);
+Bool strstartswith(const String &s, const String &find);
+Bool strendswith(const String &s, const String &find);
+Integer strlastindexof(const String &s, const String &find);
+String strtrim(const String &s);
+String strtrimstart(const String &s);
+String strtrimend(const String &s);
+String strtouppercase(const String &s); // ASCII only, like toLowerCase
+String strtolowercase(const String &s);
+String strreplace(const String &s, const String &find, const String &with);
+String strreplaceall(const String &s, const String &find, const String &with);
+String strrepeat(const String &s, Integer count);
 // pad to `length` chars with `fill` repeated (and cut to fit); like JS padStart/padEnd
 String strpadstart(const String &s, Integer length, const String &fill = " ");
 String strpadend(const String &s, Integer length, const String &fill = " ");
@@ -365,6 +377,81 @@ template <typename T> void listdelete(List<T> &v, Integer index)
 template <typename T> void listresize(List<T> &v, Integer size)
 {
     v.resize(static_cast<size_t>(size));
+}
+
+template <typename T> Integer listindexof(const List<T> &v, const std::type_identity_t<T> &item)
+{
+    for (size_t i = 0; i < v.size(); i++)
+        if (v[i] == item) return static_cast<Integer>(i);
+    return -1;
+}
+
+template <typename T> Integer listlastindexof(const List<T> &v, const std::type_identity_t<T> &item)
+{
+    for (size_t i = v.size(); i-- > 0;)
+        if (v[i] == item) return static_cast<Integer>(i);
+    return -1;
+}
+
+template <typename T> Bool listincludes(const List<T> &v, const std::type_identity_t<T> &item)
+{
+    return listindexof(v, item) >= 0;
+}
+
+template <typename T, typename F> Integer listfindindex(const List<T> &v, F fn)
+{
+    for (size_t i = 0; i < v.size(); i++)
+        if (_callItem(fn, v[i], i)) return static_cast<Integer>(i);
+    return -1;
+}
+
+template <typename T, typename F> Optional<T> listfind(const List<T> &v, F fn)
+{
+    Integer i = listfindindex(v, fn);
+    if (i < 0) return {};
+    return T(v[i]);
+}
+
+template <typename T, typename F> Bool listsome(const List<T> &v, F fn)
+{
+    return listfindindex(v, fn) >= 0;
+}
+
+template <typename T, typename F> Bool listevery(const List<T> &v, F fn)
+{
+    for (size_t i = 0; i < v.size(); i++)
+        if (!_callItem(fn, v[i], i)) return false;
+    return true;
+}
+
+// a position in a list of `size`, where a negative one counts from the end
+inline Integer _position(Integer i, size_t size) { return i < 0 ? i + static_cast<Integer>(size) : i; }
+
+template <typename T> T listat(const List<T> &v, Integer index)
+{
+    Integer i = _position(index, v.size());
+    if (i < 0 || i >= static_cast<Integer>(v.size())) throw std::runtime_error("list index out of range");
+    return v[i];
+}
+
+template <typename T> _Local<List<T>> listslice(const List<T> &v, Integer start, std::optional<Integer> end = {})
+{
+    Integer size = static_cast<Integer>(v.size());
+    Integer from = std::clamp<Integer>(_position(start, v.size()), 0, size);
+    Integer to = std::clamp<Integer>(end ? _position(*end, v.size()) : size, from, size);
+    return _Local<List<T>>(List<T>(v.begin() + from, v.begin() + to));
+}
+
+template <typename T> void listreverse(List<T> &v)
+{
+    std::reverse(v.begin(), v.end());
+}
+
+template <typename T> void listinsert(List<T> &v, Integer index, std::type_identity_t<T> item)
+{
+    Integer i = _position(index, v.size());
+    if (i < 0 || i > static_cast<Integer>(v.size())) throw std::runtime_error("insert position out of range");
+    v.insert(v.begin() + i, std::move(item));
 }
 
 } // namespace util

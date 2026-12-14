@@ -454,6 +454,9 @@ function rejectSharedCopied(type: DTypes.Type, where: string) {
     if (type.wrapType === "shared" && isNested(type)) throw new DSError(`A shared ${StringifyType({ ...type, wrapType: undefined })} cannot be ${where}: it would be copied and not see later changes. Share the container instead, or write copy(x) if a copy is meant`);
 }
 
+// list methods whose callback may take the item's index
+const INDEXED_CALLBACKS = ["map", "filter", "forEach", "find", "findIndex", "some", "every"];
+
 function checkItem(item: DTypes.Type, value: DTypes.Type, method: string) {
     if (DTypes.isAny(value) || value.pureCppClass) return;
     const isNumber = (t: DTypes.Type) => DTypes.isPrimitive(t) && t.type !== DTypes.Primitive.String;
@@ -2061,19 +2064,21 @@ export class Walker {
         }
         if (node.method === "parallelMap" && DTypes.isList(object.type)) return this.parallelMap(object, node.args);
         // these callbacks run before the call returns, so their lambda may capture by reference
-        const immediate = DTypes.isList(object.type) && ["map", "filter", "forEach", "reduce", "sort"].includes(node.method);
+        const immediate = DTypes.isList(object.type) && (INDEXED_CALLBACKS.includes(node.method) || node.method === "reduce" || node.method === "sort");
         // the callback's item parameters are the list's items: read only for a global, changes count for a field
         if (immediate) this.items = { view: object.type.globalView, root: this.rootOf(node.object), from: this.origins(node.object), last: node.method === "reduce" };
         let args = this.visitArgs(node.args, immediate);
         this.items = undefined;
         if (immediate) this.itemsPassed(node, object, args);
 
-        // push & co. take items, which may themselves be functions
-        const takesItem = ["push", "pushFront"].includes(node.method);
-        if (DTypes.isList(object.type) && takesItem && args[0]) {
-            this.itemHint(node.args[0], args[0], object.type.wrapType === "shared" || !!object.locked);
-            args[0] = Widen(args[0], object.type.type.itemType);
-            if (DTypes.isFuture(args[0].type)) CompareTypes(args[0].type, object.type.type.itemType); // throws for a List<String>
+        // push & co. and includes & co. take items, which may themselves be functions: which argument is the item
+        const stores = ["push", "pushFront", "insert"].includes(node.method);
+        const searches = ["includes", "indexOf", "lastIndexOf"].includes(node.method);
+        const itemArg = DTypes.isList(object.type) && (stores || searches) ? (node.method === "insert" ? 1 : 0) : undefined;
+        if (DTypes.isList(object.type) && itemArg !== undefined && args[itemArg]) {
+            if (stores) this.itemHint(node.args[itemArg], args[itemArg], object.type.wrapType === "shared" || !!object.locked);
+            args[itemArg] = Widen(args[itemArg], object.type.type.itemType);
+            if (DTypes.isFuture(args[itemArg].type)) CompareTypes(args[itemArg].type, object.type.type.itemType); // throws for a List<String>
         }
 
         if (DTypes.isUserClass(object.type)) {
@@ -2096,7 +2101,9 @@ export class Walker {
                 if (methodDef.mutates) this.warnFieldWrite(node.object);
                 // callbacks are handed the nested items themselves, so a const list gives them a copy
                 const hasCallback = args.some(a => DTypes.isFunction(a.type));
-                const receiver = hasCallback && DTypes.isList(object.type) && isNested(object.type.type.itemType) ? Detach(object) : object;
+                // `at` and `slice` hand out the items too
+                const handsOut = hasCallback || node.method === "at" || node.method === "slice";
+                const receiver = handsOut && DTypes.isList(object.type) && isNested(object.type.type.itemType) ? Detach(object) : object;
                 // A shared receiver is handed to the builtin under its lock (see Generator.Expressions.methodCall)
                 const isShared = object.type.wrapType === "shared";
                 // it would hold the lock for as long as it waits
@@ -2107,7 +2114,7 @@ export class Walker {
                 if (DTypes.isList(object.type)) {
                     const itemType = object.type.type.itemType;
                     if (node.method === 'sort') checkSort(itemType, callbackType);
-                    if (!takesItem && callbackType && DTypes.isFunction(callbackType)) {
+                    if (itemArg === undefined && callbackType && DTypes.isFunction(callbackType)) {
                         const item = holdsObject(itemType) ? inherit(object.type, itemType) : itemType;
                         for (const i of node.method === 'sort' ? [0, 1] : node.method === 'reduce' ? [1] : [0]) {
                             const param = callbackType.type.params[i]?.type;
@@ -2122,7 +2129,10 @@ export class Walker {
                         }
                         // an optional second parameter is the item's index
                         const indexType = callbackType.type.params[1]?.type;
-                        if (indexType && ["map", "filter", "forEach"].includes(node.method)) {
+                        if (["find", "findIndex", "some", "every"].includes(node.method) && !DTypes.isAny(callbackType.type.returnType) && StringifyType(callbackType.type.returnType) !== "Bool") {
+                            throw new DSError(`'${node.method}' callback must return a Bool, but returns '${StringifyType(callbackType.type.returnType)}'`);
+                        }
+                        if (indexType && INDEXED_CALLBACKS.includes(node.method)) {
                             if (callbackType.type.params.length > 2 || !CompareTypes(indexType, DTypes.resolve("Int"))) {
                                 throw new DSError(`'${node.method}' callback takes the item and optionally its index (Int), but got '${StringifyType(callbackType)}'`);
                             }
@@ -2157,15 +2167,22 @@ export class Walker {
                 CheckArgumentTypes(args, methodDef.params, node.method);
                 // the callback runs on the handler's thread
                 if (node.method === "onFinish") this.escapes(args[1]);
-                if (DTypes.isList(object.type) && (node.method === "push" || node.method === "pushFront")) {
-                    this.into(node.object, this.origins(node.args[0]), args[1].type);
-                    checkItem(object.type.type.itemType, args[1].type, node.method);
-                    requireShared(object.type.type.itemType, args[1].type, `'${node.method}'`);
-                    rejectSharedCopied(args[1].type, `pushed into a list`);
-                    rejectStoredGlobal(args[1].type);
-                    rejectConst(object.type.type.itemType, args[1].type, `'${node.method}'`);
-                    if (isShared || object.locked) this.escapes(args[1]);
-                    else carry(object.type.type.itemType, args[1].type);
+                if (DTypes.isList(object.type) && searches) {
+                    const item = object.type.type.itemType;
+                    const opaque = DTypes.isFunction(item) || (DTypes.isClass(item) && /^Daisy::(Threads::Handler|Channel|Signal)</.test(item.type.name));
+                    if (opaque) throw new DSError(`'${node.method}' cannot compare '${StringifyType(item)}', use findIndex()`);
+                    checkItem(item, args[1].type, node.method);
+                }
+                if (DTypes.isList(object.type) && stores) {
+                    const value = args[itemArg! + 1];
+                    this.into(node.object, this.origins(node.args[itemArg!]), value.type);
+                    checkItem(object.type.type.itemType, value.type, node.method);
+                    requireShared(object.type.type.itemType, value.type, `'${node.method}'`);
+                    rejectSharedCopied(value.type, `pushed into a list`);
+                    rejectStoredGlobal(value.type);
+                    rejectConst(object.type.type.itemType, value.type, `'${node.method}'`);
+                    if (isShared || object.locked) this.escapes(value);
+                    else carry(object.type.type.itemType, value.type);
                 }
                 return Generator.Expressions.methodCall(object, methodDef, args, methodDef);
             }

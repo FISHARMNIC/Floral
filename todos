@@ -1,5 +1,4 @@
 FIX
-* lists and strings need more methods, should have basically all the common ones in js (go through a suggested list first)
 * held-object rule (walker.ts `origins`/`into`) rejects some safe code: passing a field object to a function value with a `const`
     parameter, and returning a new object from a function that was given one
 * speed: our own reference counter, cheap until a second thread starts (proposal, prototype first)
@@ -70,6 +69,7 @@ DROPPED
 * colon syntax for thread builtins (parent:send, signal:wait). Dot syntax everywhere.
 
 DONE (details in CHANGES.md)
+* lists and strings have the common JS methods
 * a method can no longer hand out an object held in a plain `let` field (closed the unlocked `g.getScore()` race)
 * `Channel<T>` for messages of any type between threads (parent/child messages stay String)
 * `if (const n = x):` and `while (const n = x):`

@@ -62,6 +62,70 @@ String strat(const String &s, Integer i)
     return String(1, s.at(static_cast<size_t>(i)));
 }
 
+Bool strincludes(const String &s, const String &find) { return s.find(find) != String::npos; }
+Bool strstartswith(const String &s, const String &find) { return s.starts_with(find); }
+Bool strendswith(const String &s, const String &find) { return s.ends_with(find); }
+
+Integer strlastindexof(const String &s, const String &find)
+{
+    auto found = s.rfind(find);
+    return found == String::npos ? -1 : static_cast<Integer>(found);
+}
+
+static const char *const _spaces = " \t\n\r\f\v";
+
+String strtrimstart(const String &s)
+{
+    auto first = s.find_first_not_of(_spaces);
+    return first == String::npos ? String() : s.substr(first);
+}
+
+// npos + 1 is 0: all spaces gives ""
+String strtrimend(const String &s) { return s.substr(0, s.find_last_not_of(_spaces) + 1); }
+String strtrim(const String &s) { return strtrimstart(strtrimend(s)); }
+
+String strtouppercase(const String &s)
+{
+    String out = s;
+    for (char &c : out)
+        if (c >= 'a' && c <= 'z') c -= 'a' - 'A';
+    return out;
+}
+
+String strtolowercase(const String &s)
+{
+    String out = s;
+    for (char &c : out)
+        if (c >= 'A' && c <= 'Z') c += 'a' - 'A';
+    return out;
+}
+
+String strreplace(const String &s, const String &find, const String &with)
+{
+    String out = s;
+    auto at = out.find(find);
+    if (at != String::npos) out.replace(at, find.size(), with);
+    return out;
+}
+
+String strreplaceall(const String &s, const String &find, const String &with)
+{
+    String out = s;
+    // an empty `find` matches between every two characters, as in JS
+    for (size_t at = 0; (at = out.find(find, at)) != String::npos; at += with.size() + find.empty())
+        out.replace(at, find.size(), with);
+    return out;
+}
+
+String strrepeat(const String &s, Integer count)
+{
+    if (count < 0) throw std::runtime_error("repeat count cannot be negative");
+    String out;
+    out.reserve(s.size() * static_cast<size_t>(count));
+    for (Integer i = 0; i < count; i++) out += s;
+    return out;
+}
+
 static String strpadding(const String &s, Integer length, const String &fill)
 {
     String pad;
