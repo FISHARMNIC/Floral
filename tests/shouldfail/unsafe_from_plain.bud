@@ -5,5 +5,5 @@ let xs = [0]
 f(xs)
 
 /*
-@@@FAILS@@@
+@@@FAILS@@@ :5: error: Argument 1 of 'f': parameter expects unsafe data, declare what you pass with 'unsafe'
 */

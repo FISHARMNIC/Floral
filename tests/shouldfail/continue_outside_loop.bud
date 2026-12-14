@@ -1,0 +1,7 @@
+def f:
+    continue
+end
+
+/*
+@@@FAILS@@@ 'continue' can only be used inside a loop
+*/

@@ -1,4 +1,4 @@
-// @@@FAILS@@@
+// @@@FAILS@@@ :11: error: 'Outer' uses 'U' in a 'shared' field without a value, so it cannot be the class 'Thing': class objects cannot be shared
 class Thing:
     let x = 1
 

@@ -1,0 +1,7 @@
+repeat(let i = "a", 5):
+    print(i)
+end
+
+/*
+@@@FAILS@@@ 'repeat' counts with numbers, got 'String'
+*/

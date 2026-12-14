@@ -1,8 +1,9 @@
-import { cppName, fromAlias } from './cppNames';
+import { cppName, fromAlias, sourceName } from './cppNames';
 import * as ast from './ast';
 import { DTypes } from '../compiler/DTypes';
 import { DSError } from '../compiler/DSError';
 import { DaisyParser } from './index';
+import { inOrder, Group } from './order';
 
 const THIS = cppName('this');  // lexed names are already renamed for C++
 
@@ -32,6 +33,8 @@ export class CSTPrinter {
   // type parameters of the generic class or type being visited
   private typeParams = new Map<string, DTypes.Type>();
   private embedded = false;
+  // classes of a cycle, known before their declaration is read
+  private ahead = new Map<string, DTypes.Type>();
 
   constructor(
     private lineMap: number[] = [], private parser?: DaisyParser,
@@ -68,7 +71,29 @@ export class CSTPrinter {
   }
 
   visit(cst: any): ast.Program {
-    return { type: 'Program', statements: this.visitStatements(cst.children.statement) };
+    return { type: 'Program', statements: inOrder(cst.children.statement).flatMap(group => this.visitGroup(group)) };
+  }
+
+  // statements that use each other: their C++ names go first, so each can mention the others
+  private visitGroup(group: Group): ast.Statement[] {
+    if (group.length === 1) return this.visitStatement(group[0].cst.children);
+    if (group.every(x => x.declared?.kind === 'type' && x.declared.cst.type)) {
+      throw new DSError(`Type '${sourceName(group[0].declared!.name)}' cannot be made of itself`, this.lineOf(group[0].cst.children));
+    }
+    const structs: string[] = [];
+    for (const { declared } of group) {
+      if (!declared || declared.kind === 'function' || declared.cst.typeParamList || declared.cst.type) continue;
+      structs.push(declared.name);
+      if (declared.kind !== 'class') continue;
+      const type: DTypes.Type = { kind: 'class', type: { name: this.qualify(declared.name), properties: {}, methods: {}, isUserClass: true } };
+      this.ahead.set(declared.name, type);
+      this.classes.set(declared.name, type);
+    }
+    const statements = group.flatMap(x => this.visitStatement(x.cst.children));
+    const defs = statements.map(s => s.type === 'ExportDeclaration' ? s.declaration : s).filter((s): s is ast.FunctionDef => s.type === 'FunctionDef');
+    // untyped parameters are only known from the calls, and overloads go in their order
+    const functions = defs.filter(f => f.params.every(p => p.type) && defs.filter(g => g.name === f.name).length === 1);
+    return [{ type: 'ForwardDecl', structs, functions }, ...statements];
   }
 
   // Source line of the first token under a node
@@ -294,8 +319,9 @@ export class CSTPrinter {
     if (word !== 'extends') throw new DSError(`Unexpected '${word}' after 'class ${name}', did you mean 'extends'?`, line);
     const parentName = children.Parent[0].image;
     const parent = this.classes.get(parentName);
+    if (this.ahead.has(parentName)) throw new DSError(`'${name}' cannot extend '${parentName}', which uses '${name}' and is declared after it`, line);
     if (typeParams || this.generics.has(parentName)) throw new DSError(`Generic classes cannot extend or be extended yet`, line);
-    if (!parent || parent.kind !== 'class' || !parent.type.isUserClass) throw new DSError(`'${parentName}' is not a class declared above '${name}' in this file`, line);
+    if (!parent || parent.kind !== 'class' || !parent.type.isUserClass) throw new DSError(`'${parentName}' is not a class of this file, so '${name}' cannot extend it`, line);
     if (!!parent.type.local !== local) throw new DSError(`'${name}' and '${parentName}' must both be local or both not`, line);
     parent.type.hasChildren = true;
     return parent.type;
@@ -307,7 +333,9 @@ export class CSTPrinter {
     const prefix = children.Local?.[0].image;
     if (prefix && prefix !== 'local') throw new DSError(`Unexpected '${prefix}' before 'class'`, this.lineOf(children));
     const parent = this.parentOf(name, typeParams, !!prefix, children);
-    const classType: DTypes.Type = { kind: 'class', type: { name: this.qualify(name), properties: {}, methods: {}, isUserClass: true, typeParams, ...(prefix && { local: true }), ...(parent && { parent }) } };
+    const classType = (this.ahead.get(name) ?? { kind: 'class', type: { name: this.qualify(name), properties: {}, methods: {}, isUserClass: true } }) as Extract<DTypes.Type, { kind: 'class' }>;
+    this.ahead.delete(name);
+    Object.assign(classType.type, { typeParams, ...(prefix && { local: true }), ...(parent && { parent }) });
     if (typeParams) this.declareGeneric(name, classType);
     else this.classes.set(name, classType);
     const fields: ast.Declaration[] = (children.declaration ?? []).map((d: any) => this.visitDeclaration(d.children, true));

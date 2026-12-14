@@ -6,5 +6,5 @@ def read(Bag b):
     print(b)
 
 /*
-@@@FAILS@@@
+@@@FAILS@@@ :5: error: parameter 'b' is a class object, mark it 'const' to only read it or 'shared' to change it
 */

@@ -4,5 +4,5 @@ def f(Int | String x):
 f(1)
 
 /*
-@@@FAILS@@@
+@@@FAILS@@@ :2: error: Cannot use '+' on a 'Int | String', find out which it holds first: 'if (x is ...):'
 */

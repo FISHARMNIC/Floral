@@ -1,0 +1,29 @@
+class Dog:
+ let Int n = 0
+ def bump():
+  n += 1
+ end
+ def get -> Int:
+  return n
+ end
+end
+def watch(const Dog d):
+ print("thread sees ${d.get()}")
+end
+def keep(const Dog d):
+ spawn watch(d)
+end
+type H = {Function<None, const Dog> f}
+class Box:
+ let Dog pet = Dog()
+ def go():
+  let h = H{f: keep}
+  h.f(pet)
+  pet.bump()
+ end
+end
+Box().go()
+
+/*
+@@@FAILS@@@ passing it to a function value would let another thread use it without the lock
+*/

@@ -1,0 +1,5 @@
+return
+
+/*
+@@@FAILS@@@ 'return' can only be used inside a function
+*/

@@ -11,5 +11,5 @@ let k = Keeper()
 k.get()
 
 /*
-@@@FAILS@@@
+@@@FAILS@@@ :8: error: 'get' returns a shared object, declare it '-> shared Bag'
 */

@@ -13,6 +13,21 @@ This branch is a code audit of Floral (the language that compiles to C++20). It 
 - A bug fix names the symptom and the cause, and points to its regression test in `examples/tests/`.
 - When an open item is fixed, move it from **Open issues** to the right section above and note the date.
 
+## Forward references (2026-12-13)
+
+- **A function, type or class can be used above its declaration**, also functions that call each other and types that use each other (`order.ts`; `tests/forward_refs.bud`). A function that reads a global still has to come after it in use: the call cannot be above the `let`. Classes that call each other's methods are not supported.
+
+## Compiler cleanup (2026-12-13)
+
+- **Mistakes that reached clang or crashed the compiler are Floral errors now**: wrong operand and condition types, `await` of a plain value, `break`/`continue` outside a loop, printing a function, using a call that returns nothing, a type name or `None` where a value goes, two parameters, classes or types of one name, a declared type the value cannot be, a too large integer, `"x".constructor()` and friends (`walker.ts`, `rules.ts`; one `tests/shouldfail/` file each).
+- **Arithmetic on a `Bool` and `return` at the top level are errors** (`true + true`, `true + 1`, `-true`). Both could build before; a top level `return 1` set the exit code.
+- **A field named twice (in a type or a literal), a struct that needs itself to be made, and a second `type` alias of one name are errors.** All built before.
+- **A call of a function held in a struct field is checked like any function value** (`callValue`, `walker.ts`). It did not check the number or types of arguments, and could pass an object only its class may use to another thread (`tests/shouldfail/field_call_held.bud`).
+- **Messages quote the source**, not the generated C++, and say `Int` rather than `Integer`. Syntax errors are one line and say when a word is reserved.
+- **An error nothing catches** prints `error: ...` without the C++ library's `libc++abi: terminating` line.
+- `@@@FAILS@@@` now takes the text the failure must print, and a clang error fails the test. `node dist/snapshot.js <folder>` records what the compiler makes of every test, `node dist/fuzz.js <folder>` hunts for programs that crash it or reach clang.
+- Internal: `walker.ts` split into `rules.ts` and `safety.ts`, builtins moved to `builtins.ts`, built-in generic types are told apart by a tag. The generated C++ of the existing tests is unchanged.
+
 ## Overloading (2026-12-13)
 
 - **Top level functions and class constructors can be overloaded** by parameter types (`pickOverload`, `walker.ts`; `tests/overload.bud`). A second `def` with the same name used to replace the first without saying so.

@@ -1,0 +1,5 @@
+let a = [1, Int]
+
+/*
+@@@FAILS@@@ 'Int' is a type, not a value
+*/

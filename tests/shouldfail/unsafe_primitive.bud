@@ -1,5 +1,5 @@
 unsafe n = 0
 
 /*
-@@@FAILS@@@
+@@@FAILS@@@ :1: error: 'unsafe' is only for lists and structs, not 'Int'
 */

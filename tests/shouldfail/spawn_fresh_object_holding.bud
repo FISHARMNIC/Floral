@@ -16,5 +16,5 @@ def work:
 work()
 
 /*
-@@@FAILS@@@
+@@@FAILS@@@ :14: error: 'Worker(lam(...))' is not shared: only 'const' or 'shared' objects can go to another thread
 */

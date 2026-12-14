@@ -177,7 +177,7 @@ Type arguments are always written out, and cannot be shared types. Generic class
 
 ## Inheritance
 
-A class can extend one other class, declared above it in the same file. It gets the parent's fields and methods, and can replace a method by declaring one with the same name, parameter types and return type.
+A class can extend one other class from the same file. It gets the parent's fields and methods, and can replace a method by declaring one with the same name, parameter types and return type.
 
 ```
 class Animal:

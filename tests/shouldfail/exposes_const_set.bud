@@ -3,5 +3,5 @@ class A:
     const Int n = 1 exposes(set: setN)
 
 /*
-@@@FAILS@@@
+@@@FAILS@@@ :3: error: 'set' cannot be exposed on const field 'n', use get
 */

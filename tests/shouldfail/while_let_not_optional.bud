@@ -4,5 +4,5 @@ while(let n = x):
     print(n)
 
 /*
-@@@FAILS@@@
+@@@FAILS@@@ :3: error: 'while (let n = ...)' needs an optional value (T?), got 'Int': use a plain condition
 */

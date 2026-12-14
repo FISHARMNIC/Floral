@@ -6,5 +6,5 @@ def f(const Box b):
 f(Box { items: [1] })
 
 /*
-@@@FAILS@@@
+@@@FAILS@@@ :4: error: Cannot assign to an element of const 'b.items'
 */

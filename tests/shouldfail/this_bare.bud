@@ -4,5 +4,5 @@ class A:
 A()
 
 /*
-@@@FAILS@@@
+@@@FAILS@@@ :3: error: 'this' alone can only be used inside a method, as the object itself
 */

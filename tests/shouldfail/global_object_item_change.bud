@@ -11,5 +11,5 @@ def work:
 work()
 
 /*
-@@@FAILS@@@
+@@@FAILS@@@ :9: error: 'forEach': a shared 'Bag' is expected, make the object with 'shared x = ...'
 */

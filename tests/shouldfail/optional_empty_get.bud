@@ -3,5 +3,5 @@ let Int? a
 print(a!)
 
 /*
-@@@FAILS@@@
+@@@FAILS@@@ error: a! on an empty Optional
 */

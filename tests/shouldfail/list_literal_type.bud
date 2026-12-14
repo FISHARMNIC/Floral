@@ -3,5 +3,5 @@ let List<List<String>> q = [[1,2,3],[4,5,6],[7,8,9]]
 print(q.length())
 
 /*
-@@@FAILS@@@
+@@@FAILS@@@ :2: error: expected String, found Int in list literal
 */

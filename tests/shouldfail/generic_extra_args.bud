@@ -1,4 +1,4 @@
 // must fail in Bud: List takes one type argument
-// @@@FAILS@@@
+// @@@FAILS@@@ :3: error: Type 'List' takes one type argument, got 2
 let List<Int,String> x = [1]
 print(x)

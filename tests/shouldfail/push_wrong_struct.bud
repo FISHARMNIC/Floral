@@ -1,4 +1,4 @@
-// @@@FAILS@@@
+// @@@FAILS@@@ :4: error: 'push' expects the list's item type 'Entry', got 'String'
 type Entry = {String text}
 shared List<Entry> log
 log.push("not an Entry")

@@ -1,4 +1,4 @@
-// @@@FAILS@@@
+// @@@FAILS@@@ :12: error: Cannot call 'leak' on const 'c', it modifies the object. Declare it with 'let' to allow that
 // sharing `this` lets whoever gets it change the object, so not on a const one
 class Cell:
     let Int x = 0

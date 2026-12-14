@@ -1,0 +1,6 @@
+type P = {Int a}
+type P = {Int a}
+
+/*
+@@@FAILS@@@ Type 'P' is already declared
+*/

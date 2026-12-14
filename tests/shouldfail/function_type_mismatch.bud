@@ -1,4 +1,4 @@
-// @@@FAILS@@@
+// @@@FAILS@@@ :4: error: 'f' is declared as '(String, String) -> Int' but was given '(String) -> Int'
 def one(String a) -> Int:
     return 1
 let Function<Int, String, String> f = one

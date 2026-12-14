@@ -3,5 +3,5 @@ def seven() -> Int:
 spawn seven
 
 /*
-@@@FAILS@@@
+@@@FAILS@@@ :3: error: 'spawn seven' only makes a function that spawns it, write 'spawn seven()' to start it
 */

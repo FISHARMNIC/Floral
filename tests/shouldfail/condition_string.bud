@@ -1,0 +1,7 @@
+if ("a"):
+    print(1)
+end
+
+/*
+@@@FAILS@@@ A 'String' is not true or false
+*/

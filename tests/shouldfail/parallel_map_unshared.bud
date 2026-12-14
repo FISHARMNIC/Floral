@@ -8,5 +8,5 @@ let cs = [one]
 cs.parallelMap(work)
 
 /*
-@@@FAILS@@@
+@@@FAILS@@@ :8: error: Argument 1 of 'work' holds a 'C' object that is not shared: only 'const' or 'shared' objects can go to another thread
 */

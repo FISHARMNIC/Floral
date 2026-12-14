@@ -4,5 +4,5 @@ lock(x):
     x = x + 1
 
 /*
-@@@FAILS@@@
+@@@FAILS@@@ :3: error: 'x' is a shared Int, which has no lock: write the update as one statement, like 'x = x + 1'
 */

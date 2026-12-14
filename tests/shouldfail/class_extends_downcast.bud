@@ -10,5 +10,5 @@ def walk(const Dog d):
 walk(Animal())
 
 /*
-@@@FAILS@@@
+@@@FAILS@@@ :10: error: Argument 1 of 'walk': expected Dog, got Animal
 */

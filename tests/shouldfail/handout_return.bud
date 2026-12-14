@@ -15,5 +15,5 @@ spawn work(g)
 spawn work(g)
 
 /*
-@@@FAILS@@@ 'score' holds an object that only this object's methods may use: returning it
+@@@FAILS@@@ :8: error: 'score' holds an object that only this object's methods may use: returning it would let another thread use it without the lock. Declare the field 'shared'
 */

@@ -1,5 +1,5 @@
 print(nope)
 
 /*
-@@@FAILS@@@
+@@@FAILS@@@ :1: error: Variable 'nope' not found
 */

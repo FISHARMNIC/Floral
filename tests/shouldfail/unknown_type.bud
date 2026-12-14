@@ -4,5 +4,5 @@ def joe(List<int> e) -> Int:
 print(joe([1]))
 
 /*
-@@@FAILS@@@
+@@@FAILS@@@ :1: error: Unknown type 'int' (built-in types are capitalized, as in 'Int')
 */

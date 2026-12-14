@@ -1,0 +1,8 @@
+def g -> Int:
+    return 1
+end
+print(g)
+
+/*
+@@@FAILS@@@ A function cannot be turned into text
+*/

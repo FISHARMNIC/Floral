@@ -3,5 +3,5 @@ let h = spawn f()
 cancelWhen(h, 5)
 
 /*
-@@@FAILS@@@
+@@@FAILS@@@ :3: error: cancelWhen expects a condition as its second argument, like lambda(): done
 */

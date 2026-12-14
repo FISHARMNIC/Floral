@@ -6,5 +6,5 @@ def pick(x):
 pick(1)
 
 /*
-@@@FAILS@@@
+@@@FAILS@@@ :6: error: Cannot call 'pick(Int)' on line 6: Returns of 'pick(Int)' disagree: 'Int' and 'String' (in 'pick', line 4)
 */

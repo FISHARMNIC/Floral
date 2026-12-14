@@ -4,5 +4,5 @@ if(const l = xs):
 end
 
 /*
-@@@FAILS@@@
+@@@FAILS@@@ :3: error: Cannot call 'push' on const 'l', it modifies the value
 */

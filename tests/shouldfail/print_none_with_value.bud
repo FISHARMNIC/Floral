@@ -1,0 +1,5 @@
+print(1, None)
+
+/*
+@@@FAILS@@@ None cannot be printed next to other values
+*/

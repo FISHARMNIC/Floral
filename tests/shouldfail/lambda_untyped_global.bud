@@ -1,0 +1,5 @@
+let f = lam(x): x
+
+/*
+@@@FAILS@@@ 'f' cannot hold a lambda with untyped parameters
+*/

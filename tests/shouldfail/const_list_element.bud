@@ -1,4 +1,4 @@
-// @@@FAILS@@@
+// @@@FAILS@@@ :9: error: Cannot call 'add' on const 'bags[0]', it modifies the object. Declare it with 'let' to allow that
 // what is read out of a const list is const
 class Bag:
     let Int n = 0

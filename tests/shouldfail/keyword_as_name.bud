@@ -1,0 +1,5 @@
+type P = {Int class}
+
+/*
+@@@FAILS@@@ 'class' is a reserved word, it cannot be used as a name
+*/

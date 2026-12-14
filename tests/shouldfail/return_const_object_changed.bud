@@ -11,5 +11,5 @@ let c = get(b)
 c.add()
 
 /*
-@@@FAILS@@@
+@@@FAILS@@@ :11: error: Cannot call 'add' on const 'c', it modifies the object. Declare it with 'let' to allow that
 */

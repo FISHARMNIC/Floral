@@ -1,0 +1,14 @@
+def show(Int? x):
+    print(x?)
+end
+type S = {Function<None, Int?> f}
+let s = S{f: show}
+s.f()
+s.f(1)
+
+/*
+@@@EXPECTS@@@
+false
+true
+@@@END@@@
+*/

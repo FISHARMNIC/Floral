@@ -16,5 +16,5 @@ const h = Holder()
 h.all()
 
 /*
-@@@FAILS@@@
+@@@FAILS@@@ :16: error: Cannot call 'all' on const 'h', it modifies the object. Declare it with 'let' to allow that
 */

@@ -2,5 +2,5 @@
 print("a ${} b")
 
 /*
-@@@FAILS@@@
+@@@FAILS@@@ :2: error: Empty '${}' in a string: put a value inside it
 */

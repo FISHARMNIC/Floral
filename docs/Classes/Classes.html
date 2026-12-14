@@ -311,7 +311,7 @@ b.add(1)
 let r = Runner&lt;None&gt;()</code></pre>
 <p>Type arguments are always written out, and cannot be shared types. Generic classes compile to C++ templates, so misuse of a value of type <code>T</code> inside the class (such as <code>item + 1</code> when <code>T</code> cannot be added) is reported by the C++ compiler. If the class calls a variadic function, for example <code>job()</code>, the number of types given for <code>...Args</code> must match the number of arguments in that call.</p>
 <h2 id="inheritance">Inheritance</h2>
-<p>A class can extend one other class, declared above it in the same file. It gets the parent's fields and methods, and can replace a method by declaring one with the same name, parameter types and return type.</p>
+<p>A class can extend one other class from the same file. It gets the parent's fields and methods, and can replace a method by declaring one with the same name, parameter types and return type.</p>
 <pre><code>class Animal:
     const String name
 

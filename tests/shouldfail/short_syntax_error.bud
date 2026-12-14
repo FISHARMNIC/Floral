@@ -1,0 +1,9 @@
+def work:
+    print(1)
+end
+let hs = [spawn work()]
+hs.forEach(await)
+
+/*
+@@@FAILS@@@ :5: error: Syntax error: unexpected ')'
+*/

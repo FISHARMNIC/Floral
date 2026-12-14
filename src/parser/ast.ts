@@ -29,7 +29,15 @@ export type Statement =
   | ExpressionStatement
   | ImportStatement
   | ExportDeclaration
-  | DeclareStatement;
+  | DeclareStatement
+  | ForwardDecl;
+
+// made by the parser for declarations that use each other, see order.ts
+export interface ForwardDecl extends Base {
+  type: 'ForwardDecl';
+  structs: string[];
+  functions: FunctionDef[];
+}
 
 export interface FunctionDef extends Base {
   type: 'FunctionDef';

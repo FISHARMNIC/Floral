@@ -3,8 +3,9 @@ import path from "path";
 import { spawnSync } from "child_process";
 
 // Runs every example that has an @@@EXPECTS@@@ block (exact stdout match)
-// or an @@@PRINT@@@ block (must compile and run). @@@WARNS@@@ checks stderr. A file with @@@FAILS@@@
-// passes only if it fails to compile or exits non-zero. Each file is run with
+// or an @@@PRINT@@@ block (must compile and run). @@@WARNS@@@ checks stderr. A file with `@@@FAILS@@@ text`
+// passes only if it fails to compile or exits non-zero and prints the text. A clang error fails it,
+// unless the text is about one. Each file is run with
 // a time limit so a deadlock fails the test instead of hanging the suite.
 // A file with @@@METAL@@@ is GPU code: `bud --metal` must print its @@@EXPECTS@@@ block (or fail, with @@@FAILS@@@).
 
@@ -44,6 +45,7 @@ const EXPECTS_START = "@@@EXPECTS@@@\n";
 const EXPECTS_END = "@@@END@@@";
 const PRINT_MARK = "@@@PRINT@@@";
 const FAILS_MARK = "@@@FAILS@@@";
+const FAILS_TEXT = /@@@FAILS@@@ (.+)/;
 const HINTS_MARK = "@@@HINTS@@@";
 const METAL_MARK = "@@@METAL@@@";
 const WARNS_MARK = /@@@WARNS@@@ (.+)/g;
@@ -95,11 +97,12 @@ for (const file of files) {
     if (timedOut) { fail(rel, `timed out after ${TIMEOUT_MS / 1000}s (hang or deadlock)`); continue; }
 
     if (shouldFail) {
-        if (res.status !== 0 || err.includes(": error:")) {
+        const wrong = res.status === 0 && !err.includes(": error:") ? "expected a compile or runtime failure, but it ran cleanly"
+            : wrongFailure(contents, out + err);
+        if (wrong) fail(rel, wrong, (out + err).trim());
+        else {
             console.log(color.green(`[  PASS  ] ${rel} (fails as expected)`));
             counters.passed++;
-        } else {
-            fail(rel, "expected a compile or runtime failure, but it ran cleanly", out.trim());
         }
         continue;
     }
@@ -121,6 +124,15 @@ for (const file of files) {
     } else {
         counters.printed++;
     }
+}
+
+// why a failure is not the one the file asks for, if so
+function wrongFailure(contents: string, output: string): string | undefined {
+    const text = contents.match(FAILS_TEXT)?.[1].trim();
+    if (!text) return "say what it should fail with: @@@FAILS@@@ text";
+    const plain = output.replace(/\x1b\[[0-9;]*m/g, "");
+    if (plain.includes("Compilation failed") && !text.includes("Compilation failed")) return "clang rejected the generated C++";
+    if (!plain.includes(text)) return `failed without saying "${text}"`;
 }
 
 // Copy hints against the truth: each `// case X` line's hint must be what the program prints for
@@ -149,7 +161,8 @@ function checkHints(file: string, rel: string, contents: string) {
 function checkMetal(file: string, rel: string, contents: string, shouldFail: boolean) {
     const res = spawnSync(process.execPath, [path.join(__dirname, "cli.js"), file, "--metal"], { encoding: "utf8", timeout: TIMEOUT_MS });
     if (shouldFail) {
-        if (res.status === 0) return fail(rel, "expected `--metal` to refuse it", res.stdout);
+        const wrong = res.status === 0 ? "expected `--metal` to refuse it" : wrongFailure(contents, res.stdout + res.stderr);
+        if (wrong) return fail(rel, wrong, res.stdout + res.stderr);
     } else {
         if (res.status !== 0) return fail(rel, "`--metal` failed", res.stderr);
         // the first two lines are the generated-file banner and the include

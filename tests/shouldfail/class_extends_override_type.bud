@@ -8,5 +8,5 @@ class B extends A:
 B()
 
 /*
-@@@FAILS@@@
+@@@FAILS@@@ :5: error: 'get' in class 'B' must take and return the same types as in 'A'
 */

@@ -8,5 +8,5 @@ let v = Vault()
 v.__secret()
 
 /*
-@@@FAILS@@@
+@@@FAILS@@@ :8: error: Method '__secret' of class 'Vault' is private
 */

@@ -1,0 +1,15 @@
+def a:
+    b()
+end
+
+let x = 1
+
+def b:
+    print(x)
+end
+
+a()
+
+/*
+@@@FAILS@@@ Function 'b' not found
+*/

@@ -3,5 +3,5 @@ let Int? a = 5
 let Int x = a
 
 /*
-@@@FAILS@@@
+@@@FAILS@@@ :3: error: 'x' is declared as 'Int' but was given 'Int?'
 */

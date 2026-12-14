@@ -1,0 +1,6 @@
+class B extends Nothing:
+end
+
+/*
+@@@FAILS@@@ 'Nothing' is not a class of this file
+*/

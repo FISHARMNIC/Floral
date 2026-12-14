@@ -1,0 +1,20 @@
+// a class can extend one declared below it
+class B extends A:
+    def g -> Int:
+        return 2
+    end
+end
+
+class A:
+    def f -> Int:
+        return 1
+    end
+end
+
+print(B().f() + B().g())
+
+/*
+@@@EXPECTS@@@
+3
+@@@END@@@
+*/

@@ -2,5 +2,5 @@
 let Int n = 1 exposes(get: getN)
 
 /*
-@@@FAILS@@@
+@@@FAILS@@@ :2: error: 'exposes' can only be used on a class field
 */

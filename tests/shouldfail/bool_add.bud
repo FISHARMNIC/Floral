@@ -1,0 +1,5 @@
+print(true + true)
+
+/*
+@@@FAILS@@@ Operator '+' cannot be used with 'Bool' and 'Bool'
+*/

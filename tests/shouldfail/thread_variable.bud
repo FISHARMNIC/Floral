@@ -2,5 +2,5 @@ let thread = 1
 print(1)
 
 /*
-@@@FAILS@@@
+@@@FAILS@@@ :1: error: 'thread' is reserved for the thread object (thread.id, thread.parent, ...), choose another name
 */

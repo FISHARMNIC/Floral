@@ -1,0 +1,5 @@
+print("abc"[0])
+
+/*
+@@@FAILS@@@ '"abc"' is a 'String', not a list
+*/

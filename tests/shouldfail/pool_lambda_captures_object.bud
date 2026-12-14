@@ -15,5 +15,5 @@ def work:
 work()
 
 /*
-@@@FAILS@@@
+@@@FAILS@@@ :12: error: Argument 1 of 'append' is a function that captured 'Bag', which is neither 'const' nor 'shared', and 'append' sends it to another thread
 */

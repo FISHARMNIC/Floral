@@ -1,53 +1,23 @@
 // @todo move out specific strings into proper namespace like instead of raw Daisy::List it should be Gen.Daisy.List
 // @todo some kind of marker that something should be in global code instead of just having walker and globalCode handler it
 
-import { DTypes } from "../compiler/DTypes";
+import { DTypes, StringifyType } from "../compiler/DTypes";
 import { DSError } from "../compiler/DSError";
 import { sourceName } from "../parser/cppNames";
-import { RemoveType, TypeString } from "../compiler/walker";
+import { sourceText } from "../parser/sourceText";
 
-// export function StringifyType(type: DTypes.Type): string {
-//     if (DTypes.isPrimitive(type)) return type.type.replace('Daisy::', '');
-//     if (DTypes.isList(type)) return `List<${StringifyType(type.type.itemType)}>`;
-//     if (DTypes.isClass(type)) return type.type.name;
-//     if (DTypes.isStruct(type)) return type.type.name;
-//     if (DTypes.isAny(type)) return 'any';
-//     if (type.kind === 'function') {
-//         const params = type.type.params.map(p => StringifyType(p.type)).join(', ');
-//         return `(${params}) -> ${StringifyType(type.type.returnType)}`;
-//     }
-//     return JSON.stringify(type);
-// }
-
-export function StringifyType(type: DTypes.Type): string {
-    let res = "";
-    if (DTypes.isPrimitive(type)) res = type.type === DTypes.Primitive.None ? "None" : type.type.replace('Daisy::', '');
-    if (DTypes.isList(type)) res = `List<${StringifyType(type.type.itemType)}>`;
-    if (DTypes.isClass(type)) res = DTypes.isFuture(type) ? "Future<String>" : DTypes.isOptional(type) ? `${StringifyType(type.typeArgs![0])}?`
-        // a built-in generic (Handler, TimeoutResponse, Signal) is named in C++: rebuild it from its arguments
-        : type.typeArgs && !DTypes.isUserClass(type) ? `${type.type.name.replace(/<.*/, '').replace(/^.*::/, '')}<${type.typeArgs.map(StringifyType).join(', ')}>`
-        : type.type.name;
-    // what a channel's receive() gives
-    if (DTypes.isClass(type) && type.type.name.startsWith("Daisy::ChannelFuture<")) res = `Future<${StringifyType(type.type.methods!.await.returnType.typeArgs![0])}>`;
-    if (DTypes.isStruct(type)) res = type.type.name;
-    if (DTypes.isUnion(type)) res = type.typeArgs!.map(StringifyType).join(" | ");
-    if (DTypes.isAny(type)) res = 'any';
-    if (type.kind === 'function') {
-        const params = type.type.params.map(p => StringifyType(p.type)).join(', ');
-        res = `(${params}) -> ${StringifyType(type.type.returnType)}`;
-    }
-
-    const wasFound = res != "";
-
-    if (type.wrapType === "shared") {
-        res = "shared " + res
-    }
-
-    // console.log(res, type)
-
-    return wasFound? res : JSON.stringify(type);
+export function TypeString(type: DTypes.Type, str: string, isGlobal = false): DTypes.TypedValue {
+    return { name: str, type, isGlobal };
 }
 
+export function RemoveType(value: DTypes.TypedValue | DTypes.TypedValue[]): string | string[] {
+    if (Array.isArray(value)) {
+        return value.map(v => v.name);
+    }
+    return value.name;
+}
+
+export { StringifyType };
 
 // A receive future where its String is needed
 export function rejectFuture(type: DTypes.Type): void {
@@ -97,7 +67,7 @@ export function Widen(value: DTypes.TypedValue, expected: DTypes.Type): DTypes.T
     // a brand new object, or `this`, going where a shared one is expected becomes shared
     if ((value.fresh || value.share) && DTypes.isUserClass(expected) && expected.sharedObject && DTypes.isUserClass(value.type) && !value.type.sharedObject && !(value.type as any).type.local) {
         value.share?.();
-        return { ...value, type: { ...value.type, sharedObject: true }, name: `Daisy::shareObject(${value.name})` };
+        return { ...Generator.Variables.shareObject(value), type: { ...value.type, sharedObject: true } };
     }
     // `label`: a named argument keeps its name
     if (DTypes.isFloat(expected) && DTypes.isInteger(value.type)) {
@@ -162,8 +132,8 @@ export function CheckArgumentTypes(args: DTypes.TypedValue[], params: DTypes.Typ
         requireShared(param.type, arg.type, `Argument ${i + 1} of '${context}'`);
 
         if (param.type.wrapType === "shared" && arg.type.wrapType !== "shared") {
-            const typeName = DTypes.isPrimitive(param.type) ? param.type.type.replace('Daisy::', '') : StringifyType(param.type);
-            throw new DSError(`Argument ${i + 1} of '${context}': parameter expects a shared type ($${typeName}), but '${arg.name}' is not shared`);
+            const typeName = StringifyType({ ...param.type, wrapType: undefined });
+            throw new DSError(`Argument ${i + 1} of '${context}': parameter expects a shared type ($${typeName}), but '${arg.source ? sourceText(arg.source) : arg.name}' is not shared`);
         }
     }
 }
@@ -187,7 +157,7 @@ export function Isolate(value: DTypes.TypedValue): DTypes.TypedValue {
     if (!isNested(t) || (DTypes.isOptional(t) && DTypes.isUserClass(t.typeArgs![0]))) return value;
     const plain = Plain(value);
     // an Optional is read with x!, not through a local handle's .get()
-    return TypeString({ ...plain.type, const: false, globalView: false, wrapType: DTypes.isOptional(plain.type) ? undefined : "local" }, `Daisy::deepCopy(${plain.name})`);
+    return { ...TypeString({ ...plain.type, const: false, globalView: false, wrapType: DTypes.isOptional(plain.type) ? undefined : "local" }, `Daisy::deepCopy(${plain.name})`), copied: true };
 }
 
 export function DetachArgs(args: DTypes.TypedValue[], params: DTypes.TypedValue[]): DTypes.TypedValue[] {
@@ -344,6 +314,15 @@ ${makers}
     }
 
     export namespace Variables {
+        // what a variable declared without a value holds. `{}` would leave the handle of a shared one null
+        export function empty(cppType: string, isHandle: boolean): string {
+            return isHandle ? `Daisy::defaultShared<${cppType}>()` : "{}";
+        }
+
+        export function shareObject(value: DTypes.TypedValue): DTypes.TypedValue {
+            return { ...value, name: `Daisy::shareObject(${value.name})` };
+        }
+
         export function create(name: string, value: DTypes.TypedValue, declaredType?: DTypes.Type): DTypes.TypedValue {
             const target = declaredType ?? value.type;
             const raw = Unwrap(value);
@@ -458,12 +437,53 @@ ${makers}
             return TypeString({ kind: "primitive", type: DTypes.Primitive.None }, code);
         }
 
-        export function break_(): DTypes.TypedValue {
-            return TypeString({ kind: "primitive", type: DTypes.Primitive.None }, "break;\n");
+        const nothing = (code: string) => TypeString({ kind: "primitive", type: DTypes.Primitive.None }, code);
+
+        export function repeat(counter: string, start: string, end: string, body: string): DTypes.TypedValue {
+            return nothing(loop(`for (Daisy::Integer ${counter} = ${start}; ${counter} < ${end}; ${counter}++)`, body));
+        }
+
+        // Thread cancellation must not be caught, it has to unwind the thread
+        export function try_(body: string, errorName: string, handler: string): DTypes.TypedValue {
+            return nothing(`try {\n${body}} catch (const Daisy::_CancelledException&) {\nthrow;\n} catch (const std::exception& __e) {\nDaisy::String ${errorName} = __e.what();\n${handler}}\n`);
+        }
+
+        // object: a shared class object, whose own lock is held
+        export function lock(value: DTypes.TypedValue, guard: string, object: boolean, body: string): DTypes.TypedValue {
+            const take = object ? `Daisy::_ObjectGuard ${guard}(${value.name}->_daisyLock);` : `auto ${guard} = ${value.name}->lock();`;
+            return nothing(`{\n${take}\n${body}}\n`);
         }
     }
 
     export namespace Expressions {
+        export function awaitChildren(): DTypes.TypedValue {
+            return TypeString(DTypes.resolve("None"), "Daisy::Threads::awaitChildren()");
+        }
+
+        export function threadId(): DTypes.TypedValue {
+            return TypeString(DTypes.resolve("Integer"), "Daisy::Threads::threadId()");
+        }
+
+        export function threadCancelled(): DTypes.TypedValue {
+            return TypeString(DTypes.resolve("Bool"), "Daisy::Threads::threadCancelled()");
+        }
+
+        export function byteLiteral(value: DTypes.TypedValue, type: DTypes.Type): DTypes.TypedValue {
+            return TypeString(type, `static_cast<Daisy::Byte>(${Unwrap(value)})`);
+        }
+
+        export function copyObjects(value: DTypes.TypedValue, type: DTypes.Type): DTypes.TypedValue {
+            return TypeString(type, `Daisy::copyObjects(${value.name})`);
+        }
+
+        export function shareCopy(value: DTypes.TypedValue, type: DTypes.Type): DTypes.TypedValue {
+            return TypeString(type, `Daisy::NewShared(${Unwrap(Isolate(value))})`);
+        }
+
+        export function parallelMap(list: DTypes.TypedValue, item: string, spawned: DTypes.TypedValue, type: DTypes.Type): DTypes.TypedValue {
+            return TypeString(type, `Daisy::Threads::parallelMap(${Unwrap(Plain(list))}, [&](const auto &${item}) { return ${spawned.name}; })`);
+        }
+
 
         export function interpolateString(builder: (string | DTypes.TypedValue)[]): DTypes.TypedValue
         {
@@ -685,6 +705,25 @@ ${makers}
     }
 
     export namespace Functions {
+        // a spawn whose handle is thrown away reports its own error, from `where`
+        export function unheld(value: DTypes.TypedValue, where: string): DTypes.TypedValue {
+            return { ...value, name: value.name.replace("Daisy::Threads::spawn(", () => `Daisy::Threads::spawnUnheld(${where}, `) };
+        }
+
+        // A builtin used as a value. A C++ name may be a template, which is not one, so it is wrapped. The fixed arity
+        // makes map() pass print the item without its index
+        export function builtinValue(cname: string, arity: number): string {
+            const args = Array.from({ length: arity }, (_, i) => `__a${i}`);
+            const call = `${cname}(${args.map(x => `std::forward<decltype(${x})>(${x})`).join(", ")})`;
+            return `[](${args.map(x => `auto&& ${x}`).join(", ")}) -> decltype(${call}) { return ${call}; }`;
+        }
+
+        // A def used as a value takes SlaveChannel as its first arg (DAISY_FUNCTION), which Daisy::Threads::call() hides.
+        // The return type keeps the wrapper from accepting arguments the function does not take: map() tries (item, index) first
+        export function defValue(target: string): string {
+            return `[&](auto&&... __a) -> decltype(${target}(Daisy::Threads::activeSlaveChannel, std::forward<decltype(__a)>(__a)...)) { return Daisy::Threads::call(${target}, std::forward<decltype(__a)>(__a)...); }`;
+        }
+
          export function create(func: DTypes.Function): string {
             let returnType = DTypes.toCpp(func.returnType);
             // a comma in `Name<A, B>` would split the macro's arguments, parentheses keep it whole
@@ -693,6 +732,12 @@ ${makers}
                 .map(p => `${DTypes.toCppTypedValue(p)}`)
                 .join(", ");
             return `DAISY_FUNCTION(${returnType}, ${func.cpp ?? func.name}, ${params})\n`;
+        }
+
+        // for functions that call each other, ahead of their bodies
+        export function prototype(func: DTypes.Function): string {
+            const params = ["const Daisy::Threads::SlaveChannel &", ...func.params.map(p => DTypes.toCppTypedValue(p))];
+            return `export ${DTypes.toCpp(func.returnType)} ${func.cpp ?? func.name}(${params.join(", ")});\n`;
         }
 
         // virtual: the class has a parent or children, so an override is found through a parent's handle

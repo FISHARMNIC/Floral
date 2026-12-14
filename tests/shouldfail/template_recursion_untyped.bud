@@ -6,5 +6,5 @@ def down(n):
 down(3)
 
 /*
-@@@FAILS@@@
+@@@FAILS@@@ :6: error: Cannot call 'down(Int)' on line 6: 'down(Int)' calls itself before its return type is known, declare it with '-> Type' or return a non-recursive value first (in 'down', line 3)
 */

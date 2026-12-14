@@ -1,0 +1,5 @@
+print(await 5)
+
+/*
+@@@FAILS@@@ 'await' waits for a handle of spawn or a message, got 'Int'
+*/

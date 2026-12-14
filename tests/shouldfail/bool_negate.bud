@@ -1,0 +1,5 @@
+print(-true)
+
+/*
+@@@FAILS@@@ Operator '-' cannot be used on 'Bool'
+*/

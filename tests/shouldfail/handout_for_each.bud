@@ -11,5 +11,5 @@ class Box:
 end
 
 /*
-@@@FAILS@@@
+@@@FAILS@@@ :9: error: 'items' holds an object that only this object's methods may use: passing it to a function value would let another thread use it without the lock. Declare the field 'shared'
 */

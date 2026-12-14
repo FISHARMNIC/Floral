@@ -5,5 +5,5 @@ add(1, 2)
 add(1, "b")
 
 /*
-@@@FAILS@@@
+@@@FAILS@@@ :5: error: Cannot call 'add(Int, String)' on line 5: Operator '+' cannot be used with 'Int' and 'String' (in 'add', line 2)
 */

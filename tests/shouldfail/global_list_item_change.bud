@@ -6,5 +6,5 @@ def work:
 work()
 
 /*
-@@@FAILS@@@
+@@@FAILS@@@ :4: error: Cannot call 'push' on const 'r', it modifies the value
 */

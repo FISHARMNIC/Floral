@@ -2,5 +2,5 @@ const l = [3,1,2]
 l.sort()
 
 /*
-@@@FAILS@@@
+@@@FAILS@@@ :2: error: Cannot call 'sort' on const 'l', it modifies the value
 */

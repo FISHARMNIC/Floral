@@ -1,4 +1,4 @@
-// @@@FAILS@@@
+// @@@FAILS@@@ :4: error: Argument 'a' of 'f' is given more than once
 def f(Int a, Int b):
     print(a)
 f(1, a: 2)

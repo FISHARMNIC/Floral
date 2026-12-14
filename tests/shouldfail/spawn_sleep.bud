@@ -2,5 +2,5 @@ let h = spawn sleepMs(10)
 await h
 
 /*
-@@@FAILS@@@
+@@@FAILS@@@ :1: error: 'sleepMs' cannot be spawned: it only makes sense on the calling thread, call it directly
 */

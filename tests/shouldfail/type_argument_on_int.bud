@@ -1,0 +1,5 @@
+let Int<String> x = 1
+
+/*
+@@@FAILS@@@ takes no type arguments
+*/

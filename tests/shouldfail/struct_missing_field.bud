@@ -1,4 +1,4 @@
-// @@@FAILS@@@
+// @@@FAILS@@@ :3: error: Struct "Job" is missing field "timeout_ms", give it a value or make the type optional (T?)
 type Job = {String name, Int timeout_ms}
 let j = Job{name: "x"}
 print(j.name)

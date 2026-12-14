@@ -2,5 +2,5 @@ const a = [1]
 let b = a + 2
 
 /*
-@@@FAILS@@@
+@@@FAILS@@@ :2: error: Operator '+' cannot be used with 'List<Int>' and 'Int': a list is joined with a list, write [x] to add one item
 */

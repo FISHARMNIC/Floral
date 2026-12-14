@@ -3,5 +3,5 @@ let x = 1
 print(x.compareSet(1, 2))
 
 /*
-@@@FAILS@@@
+@@@FAILS@@@ :3: error: 'compareSet' works on shared values only, 'Int' is not shared
 */

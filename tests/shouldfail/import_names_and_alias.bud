@@ -1,3 +1,3 @@
-// @@@FAILS@@@
+// @@@FAILS@@@ :2: error: Write either 'import twice from ...' or 'import ... as name', not both
 import twice from "../import_names_helper" as h
 print(1)

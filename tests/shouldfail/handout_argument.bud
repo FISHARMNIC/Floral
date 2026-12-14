@@ -14,5 +14,5 @@ shared g = Game()
 g.start()
 
 /*
-@@@FAILS@@@ 'scores' holds an object that only this object's methods may use: passing it to 'relay'
+@@@FAILS@@@ :11: error: 'scores' holds an object that only this object's methods may use: passing it to 'relay', which keeps or shares it, would let another thread use it without the lock. Declare the field 'shared'
 */

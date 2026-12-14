@@ -5,5 +5,5 @@ def work() -> String:
 let a = [1, 2].map(lambda(Int x) -> Handler: spawn work())
 
 /*
-@@@FAILS@@@
+@@@FAILS@@@ :5: error: Type 'Handler' needs type arguments, as in 'Handler<Int>'
 */

@@ -4,5 +4,5 @@ lock(x):
     x.push(1)
 
 /*
-@@@FAILS@@@
+@@@FAILS@@@ :3: error: 'lock(...)' needs a shared variable, field or object, got 'List<Int>'
 */

@@ -1,7 +1,7 @@
 // @todo clean up each primitive is defined like 1000 times throughout this file
 
 import { cppName } from "../parser/cppNames";
-import { StringifyType } from "../generator/generator";
+import type * as ast from "../parser/ast";
 import { DSError } from "./DSError";
 
 
@@ -47,7 +47,11 @@ export namespace DTypes {
     export type TypeParam = { name: string, pack: boolean, needsNonClass?: boolean };
 
     // locked: set on fields reached through a shared struct. `expr` reads the field from `__s` inside root's lock
-    export type TypedValue = { name: string, type: Type, isGlobal?: boolean, elements?: TypedValue[], locked?: { root: string, expr: string }, label?: string, source?: unknown,
+    export type TypedValue = { name: string, type: Type, isGlobal?: boolean, elements?: TypedValue[], locked?: { root: string, expr: string }, label?: string,
+        // the expression an argument was written as, for messages and escape checks
+        source?: ast.Expression,
+        // a deep copy made just here
+        copied?: boolean,
         // on a parameter: C++ that makes its default value
         defaultValue?: string, fresh?: boolean,
         // the operands of a String `a + b + c`
@@ -90,6 +94,12 @@ export namespace DTypes {
         givesSelf?: boolean,
         // by parameter index: whether the object given there gets changed, asked once everything is walked
         changed?: Map<number, ((seen: Set<unknown>) => boolean)[]>,
+        // a list method that runs its function before it returns. "indexed" may also hand it the item's index, a "predicate" is that and returns a Bool
+        callback?: "immediate" | "indexed" | "predicate",
+        // a list method given an item: it keeps it, or compares it
+        takesItem?: "stores" | "searches",
+        // a list method whose result is an item or items of the list
+        handsOut?: boolean,
         // cannot be the target of `spawn`
         noSpawn?: boolean,
         // the argument is wrapped in a lambda so the builtin can re-evaluate it
@@ -126,6 +136,8 @@ export namespace DTypes {
         globals?: Record<string, string>,
         // declared with `class`: values are references (std::shared_ptr) to one object
         isUserClass?: boolean,
+        // which built-in type this is
+        builtin?: "Handler" | "Future" | "TimeoutResponse" | "Optional" | "Channel" | "ChannelFuture" | "Signal" | "Union",
         // on a Handler: the `def` of the function it was spawned from, for `bud --graph`
         spawned?: string,
         // `local class`: its objects never reach another thread (see Walker.checkNotLocal)
@@ -161,12 +173,16 @@ export namespace DTypes {
 
     const RECEIVE_FUTURE = "Daisy::Threads::ReceiveFuture";
 
+    export function builtin(type: Type): Class["builtin"] {
+        return isClass(type) ? type.type.builtin : undefined;
+    }
+
     export function isChannel(type: Type): boolean {
-        return isClass(type) && type.type.name.startsWith("Daisy::Channel<");
+        return builtin(type) === "Channel";
     }
 
     export function isFuture(type: Type): boolean {
-        return isClass(type) && type.type.name === RECEIVE_FUTURE;
+        return builtin(type) === "Future";
     }
 
     // internal registries
@@ -207,6 +223,7 @@ export namespace DTypes {
             kind: "class",
             wrapped: true,
             type: {
+                builtin: "Handler",
                 name: `Daisy::Threads::Handler<${toCpp(t)}>`,
                 properties: {},
                 methods: {
@@ -267,6 +284,7 @@ export namespace DTypes {
             return {
                 kind: "class",
                 type: {
+                    builtin: "Future",
                     name: RECEIVE_FUTURE,
                     properties: {},
                     methods: {
@@ -276,15 +294,14 @@ export namespace DTypes {
             };
         },
         // List is not inherently shared
-        "List": (t: Type) => ({
-            kind: "list",
-            type: {
-                itemType: t
-            }
-        }),
+        "List": (t: Type) => {
+            if (isPrimitive(t) && t.type === Primitive.None) throw new DSError(`A list cannot hold None`);
+            return { kind: "list", type: { itemType: t } };
+        },
         "TimeoutResponse": (t: Type) => ({
             kind: "class" as const,
             type: {
+                builtin: "TimeoutResponse",
                 name: `Daisy::Timing::TimeoutResponse<${toCpp(t)}>`,
                 properties: {
                     "fail": resolve("Bool"),
@@ -297,6 +314,7 @@ export namespace DTypes {
         "Optional": (t: Type) => ({
             kind: "class" as const,
             type: {
+                builtin: "Optional",
                 name: `Daisy::Optional<${toCpp(t)}>`,
                 properties: {},
                 methods: {
@@ -310,6 +328,7 @@ export namespace DTypes {
         "Channel": (t: Type) => ({
             kind: "class" as const,
             type: {
+                builtin: "Channel",
                 name: `Daisy::Channel<${toCpp(t)}>`,
                 properties: {},
                 methods: {
@@ -319,7 +338,8 @@ export namespace DTypes {
                         noSpawn: true,
                         params: [],
                         returnType: { kind: "class" as const, type: {
-                            name: `Daisy::ChannelFuture<${toCpp(t)}>`,
+                            builtin: "ChannelFuture",
+                name: `Daisy::ChannelFuture<${toCpp(t)}>`,
                             properties: {},
                             methods: { "await": { name: "await", noSpawn: true, params: [], returnType: resolveGeneric("Optional", t) } }
                         } }
@@ -331,6 +351,7 @@ export namespace DTypes {
         "Signal": (t: Type) => ({
             kind: "class" as const,
             type: {
+                builtin: "Signal",
                 name: `Daisy::Signal<${toCpp(t)}>`,
                 properties: {},
                 methods: {
@@ -656,7 +677,7 @@ export namespace DTypes {
                 isPseudomethod: true,
                 inferReturnTypeFromSelf: (self: Type) => {
                     const item = isList(self) ? self.type.itemType : undefined;
-                    if (!item || !isClass(item) || !item.type.name.startsWith("Daisy::Threads::Handler<")) {
+                    if (!item || !isClass(item) || item.type.builtin !== "Handler") {
                         throw new DSError(`'next' is only for lists of handlers (results of "spawn")`);
                     }
                     return item;
@@ -729,6 +750,11 @@ export namespace DTypes {
         }
     }
 
+    // a member the map has itself: `x.constructor` must not find Object.prototype's
+    export function own<T>(map: Record<string, T> | undefined, key: string): T | undefined {
+        return map && Object.hasOwn(map, key) ? map[key] : undefined;
+    }
+
     export function declare(name: string, type: Type) {
         _declared[name] = type;
     }
@@ -768,7 +794,8 @@ export namespace DTypes {
     export function resolveGeneric(name: string, t: Type, line?: number): Type {
         const resolved = Object.hasOwn(_generics, name) ? _generics[name](t) : undefined;
         if (!resolved) {
-            throw new DSError(`Unable to resolve generic "${name}" with type "${DTypes.toCpp(t)}"`, line);
+            if (Object.hasOwn(_declared, name)) throw new DSError(`Type '${name}' takes no type arguments`, line);
+            throw new DSError(`Unable to resolve generic "${name}" with type "${StringifyType(t)}"`, line);
         }
         return { ...resolved, typeArgs: [t], retype: ([arg]: Type[]) => resolveGeneric(name, arg) };
     }
@@ -872,7 +899,7 @@ export namespace DTypes {
     }
 
     export function isOptional(type: Type): boolean {
-        return isClass(type) && type.type.name.startsWith("Daisy::Optional<");
+        return builtin(type) === "Optional";
     }
 
     // trailing Optional parameters can be left out, they are then empty
@@ -898,7 +925,7 @@ export namespace DTypes {
 
     // `A | B`: a value that holds one of these
     export function isUnion(type: Type): boolean {
-        return isClass(type) && type.type.name.startsWith("Daisy::Union<");
+        return builtin(type) === "Union";
     }
 
     // what a union can hold: values that nothing else refers to once copied
@@ -926,7 +953,7 @@ export namespace DTypes {
         if (named.size < 2) throw new DSError(`A union needs at least two different types`, line);
         // one order, so that `Int | String` and `String | Int` are the same type
         const sorted = [...named.keys()].sort().map(k => named.get(k)!);
-        return { kind: "class", type: { name: `Daisy::Union<${sorted.map(toCpp).join(", ")}>`, properties: {}, methods: {} }, typeArgs: sorted };
+        return { kind: "class", type: { builtin: "Union", name: `Daisy::Union<${sorted.map(toCpp).join(", ")}>`, properties: {}, methods: {} }, typeArgs: sorted };
     }
 
     export function toCpp(type: Type): string {
@@ -979,6 +1006,16 @@ export namespace DTypes {
         return `${value.type.const ? "const " : ""}${toCpp(value.type)}${reference || value.type.unsafe ? "&" : ""} ${value.name}`;
     }
 
+    const LIST_FLAGS: Record<string, Pick<Function, "callback" | "takesItem" | "handsOut">> = {
+        map: { callback: "indexed" }, filter: { callback: "indexed" }, forEach: { callback: "indexed" },
+        find: { callback: "predicate" }, findIndex: { callback: "predicate" }, some: { callback: "predicate" }, every: { callback: "predicate" },
+        reduce: { callback: "immediate" }, sort: { callback: "immediate" },
+        push: { takesItem: "stores" }, pushFront: { takesItem: "stores" }, insert: { takesItem: "stores" },
+        includes: { takesItem: "searches" }, indexOf: { takesItem: "searches" }, lastIndexOf: { takesItem: "searches" },
+        at: { handsOut: true }, slice: { handsOut: true },
+    };
+    for (const [name, flags] of Object.entries(LIST_FLAGS)) Object.assign((_pseudoMethods.list as MarkedFunctions)[name], flags);
+
     export function getPseudomethods(type: Type): MarkedFunctions | undefined {
         if (type.kind == "any") {
             return undefined;
@@ -990,4 +1027,34 @@ export namespace DTypes {
             return _pseudoMethods[type.kind] as MarkedFunctions;
         }
     }
+}
+
+// a type as it is written in Floral, for messages and the editor
+export function StringifyType(type: DTypes.Type): string {
+    let res = "";
+    if (DTypes.isPrimitive(type)) res = type.type === DTypes.Primitive.None ? "None" : type.type.replace('Daisy::', '').replace('Integer', 'Int');
+    if (DTypes.isList(type)) res = `List<${StringifyType(type.type.itemType)}>`;
+    if (DTypes.isClass(type)) res = DTypes.isFuture(type) ? "Future<String>" : DTypes.isOptional(type) ? `${StringifyType(type.typeArgs![0])}?`
+        // a built-in generic (Handler, TimeoutResponse, Signal) is named in C++: rebuild it from its arguments
+        : type.typeArgs && type.type.builtin ? `${type.type.builtin}<${type.typeArgs.map(StringifyType).join(', ')}>`
+        : type.type.name;
+    // what a channel's receive() gives
+    if (DTypes.isClass(type) && type.type.builtin === "ChannelFuture") res = `Future<${StringifyType(type.type.methods!.await.returnType.typeArgs![0])}>`;
+    if (DTypes.isStruct(type)) res = type.type.name;
+    if (DTypes.isUnion(type)) res = type.typeArgs!.map(StringifyType).join(" | ");
+    if (DTypes.isAny(type)) res = 'any';
+    if (type.kind === 'function') {
+        const params = type.type.params.map(p => StringifyType(p.type)).join(', ');
+        res = `(${params}) -> ${StringifyType(type.type.returnType)}`;
+    }
+
+    const wasFound = res != "";
+
+    if (type.wrapType === "shared") {
+        res = "shared " + res
+    }
+
+    // console.log(res, type)
+
+    return wasFound? res : JSON.stringify(type);
 }

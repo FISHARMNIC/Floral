@@ -5,5 +5,5 @@ class A:
         print(n)
 
 /*
-@@@FAILS@@@
+@@@FAILS@@@ :3: error: const field 'n' has no value, give it one or set it in the constructor
 */

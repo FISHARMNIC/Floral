@@ -9,5 +9,5 @@ class Pool<R,...A>:
 let p = Pool<None,Int>()
 
 /*
-@@@FAILS@@@
+@@@FAILS@@@ :9: error: Class 'Pool' calls its variadic functions with 0 arguments, so '...A' needs 0 types, got 1
 */

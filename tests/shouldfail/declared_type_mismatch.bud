@@ -1,0 +1,5 @@
+let Int x = "a"
+
+/*
+@@@FAILS@@@ 'x' is declared as 'Int' but was given 'String'
+*/

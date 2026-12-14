@@ -7,5 +7,5 @@ def outer:
 outer()
 
 /*
-@@@FAILS@@@
+@@@FAILS@@@ :3: error: 'def inner' cannot be nested inside a function or block, move it to the top level or use a lambda
 */

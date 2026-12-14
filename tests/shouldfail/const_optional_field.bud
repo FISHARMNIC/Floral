@@ -8,5 +8,5 @@ end
 add(Box {items: [0]})
 
 /*
-@@@FAILS@@@
+@@@FAILS@@@ :5: error: Cannot call 'push' on const 'b.items!', it modifies the value
 */

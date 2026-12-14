@@ -141,6 +141,16 @@ String strpadend(const String &s, Integer length, const String &fill) { return s
 
 } // namespace util
 
+// an error nothing caught: its message alone, not the C++ library's report of an unhandled exception
+static const bool _quietTerminate = (std::set_terminate([] {
+    if (auto error = std::current_exception()) {
+        try { std::rethrow_exception(error); }
+        catch (const std::exception &e) { std::fprintf(stderr, "error: %s\n", e.what()); }
+        catch (...) { std::fprintf(stderr, "error: unknown\n"); }
+    }
+    std::abort();
+}), true);
+
 namespace builtin {
 namespace file {
 

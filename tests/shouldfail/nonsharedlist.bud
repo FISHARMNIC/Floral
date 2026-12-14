@@ -10,5 +10,5 @@ await spawn x(l, 2)
 print(l)
 
 /*
-@@@FAILS@@@
+@@@FAILS@@@ :4: error: Cannot assign to an element of const 'l'
 */

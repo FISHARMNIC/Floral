@@ -1,0 +1,9 @@
+class A extends B:
+end
+
+class B extends A:
+end
+
+/*
+@@@FAILS@@@ 'A' cannot extend 'B', which uses 'A'
+*/

@@ -4,5 +4,5 @@ if(!x):
     print("empty")
 
 /*
-@@@FAILS@@@
+@@@FAILS@@@ :3: error: Operator '!' cannot be used on 'Int?', check that it is empty with !x?
 */

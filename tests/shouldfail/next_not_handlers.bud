@@ -2,5 +2,5 @@ let List<Int> xs = [1]
 print(xs.next())
 
 /*
-@@@FAILS@@@
+@@@FAILS@@@ :2: error: 'next' is only for lists of handlers (results of "spawn")
 */

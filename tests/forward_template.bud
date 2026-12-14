@@ -1,0 +1,16 @@
+// a function with untyped parameters can call one declared below it
+def late(x):
+    return later(x)
+end
+
+def later(Int x) -> Int:
+    return x
+end
+
+print(late(1))
+
+/*
+@@@EXPECTS@@@
+1
+@@@END@@@
+*/

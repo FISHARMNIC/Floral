@@ -1,0 +1,6 @@
+type A = Int
+type A = String
+
+/*
+@@@FAILS@@@ Type 'A' is already declared
+*/

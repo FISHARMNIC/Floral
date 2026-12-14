@@ -6,5 +6,5 @@ def f(const Box b):
 f(Box { n: 1 })
 
 /*
-@@@FAILS@@@
+@@@FAILS@@@ :4: error: Cannot mutate field 'n' of const 'b'
 */

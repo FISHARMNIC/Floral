@@ -1,0 +1,10 @@
+def dbl(Int x) -> Int:
+    return x * 2
+end
+type S = {Function<Int, Int> f}
+let s = S{f: dbl}
+print(s.f("a"))
+
+/*
+@@@FAILS@@@ Argument 1 of 'f': expected Int, got String
+*/

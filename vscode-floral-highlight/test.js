@@ -144,7 +144,7 @@ const h = spawn work(
     3
 )
 run(fib)
-print(await [1].parallelMap(work))
+print([1].parallelMap(work))
 `);
 const graph = JSON.parse(require('child_process').execFileSync('node', [path.join(__dirname, '..', 'dist', 'cli.js'), treeFile, '--graph'], { encoding: 'utf8' }));
 const read = f => fs.readFileSync(f, 'utf8');

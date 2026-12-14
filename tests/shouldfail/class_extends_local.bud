@@ -8,5 +8,5 @@ local class B extends A:
 B()
 
 /*
-@@@FAILS@@@
+@@@FAILS@@@ :5: error: 'B' and 'A' must both be local or both not
 */

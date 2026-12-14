@@ -200,6 +200,7 @@
 
 def greet(String name):
     print("hello", name)</code></pre>
+<p>Functions, types and classes can be used above their declaration, so functions can call each other in any order. Two limits: a function that reads a global cannot be called above that global's <code>let</code>, and two classes cannot call each other's methods.</p>
 <h2 id="parameters">Parameters</h2>
 <p>A parameter is written as <code>Type name</code>, or just <code>name</code> (see below). Shared parameters use <code>shared Type</code>:</p>
 <pre><code>def increment(shared Int counter):

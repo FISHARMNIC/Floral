@@ -4,5 +4,5 @@ def main():
 main()
 
 /*
-@@@FAILS@@@
+@@@FAILS@@@ :1: error: 'main' is reserved for the program's entry point (top level code), choose another name
 */

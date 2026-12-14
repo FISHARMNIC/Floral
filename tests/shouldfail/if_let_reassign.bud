@@ -4,5 +4,5 @@ if(let n = x):
     n = 2
 
 /*
-@@@FAILS@@@
+@@@FAILS@@@ :3: error: 'n' is set by 'if (let n = ...)' and cannot be reassigned in its block, declare a new variable
 */

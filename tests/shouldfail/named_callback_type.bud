@@ -2,5 +2,5 @@
 [1].sort(fn: lambda(String a, String b) -> Int: 0)
 
 /*
-@@@FAILS@@@
+@@@FAILS@@@ :2: error: 'sort' comparator parameters must be 'Int', but got 'String'
 */

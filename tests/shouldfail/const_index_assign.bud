@@ -2,5 +2,5 @@ const l = [1,2,3]
 l[0] = 9
 
 /*
-@@@FAILS@@@
+@@@FAILS@@@ :2: error: Cannot assign to an element of const 'l'
 */

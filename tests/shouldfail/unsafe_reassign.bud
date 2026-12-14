@@ -5,5 +5,5 @@ unsafe xs = [0]
 f(xs)
 
 /*
-@@@FAILS@@@
+@@@FAILS@@@ :2: error: Cannot reassign unsafe parameter 'p', change its items or fields instead
 */

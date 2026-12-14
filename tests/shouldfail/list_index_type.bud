@@ -3,5 +3,5 @@ let words = ["a", "b"]
 print(words.map(lambda(String w, String i) -> String: w + i))
 
 /*
-@@@FAILS@@@
+@@@FAILS@@@ :3: error: 'map' callback takes the item and optionally its index (Int), but got '(String, String) -> String'
 */

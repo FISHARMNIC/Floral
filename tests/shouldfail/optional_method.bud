@@ -1,0 +1,6 @@
+let Int? a = None
+print(a.toString())
+
+/*
+@@@FAILS@@@ 'toString' cannot be called on 'Int?'
+*/

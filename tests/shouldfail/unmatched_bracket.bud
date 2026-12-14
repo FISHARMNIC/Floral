@@ -1,4 +1,4 @@
-// @@@FAILS@@@
+// @@@FAILS@@@ :3: error: Unmatched ')', ']' or '}'
 def f():
     print("a"))
     print("b")

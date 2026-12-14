@@ -6,5 +6,5 @@ def run:
 run()
 
 /*
-@@@FAILS@@@
+@@@FAILS@@@ :4: error: Cannot assign to 'total' inside this lambda, it captures a copy. Declare 'total' as shared
 */

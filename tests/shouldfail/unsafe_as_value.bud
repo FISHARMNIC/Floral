@@ -4,5 +4,5 @@ end
 let g = f
 
 /*
-@@@FAILS@@@
+@@@FAILS@@@ :4: error: 'f' has unsafe parameters, so it cannot be used as a value, only called
 */

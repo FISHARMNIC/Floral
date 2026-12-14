@@ -4,5 +4,5 @@ let a = H {n: 1, f: lambda() -> Int: 1}
 print(a == a)
 
 /*
-@@@FAILS@@@
+@@@FAILS@@@ :4: error: 'H' holds a function, which cannot be compared, so '==' cannot be used on it
 */

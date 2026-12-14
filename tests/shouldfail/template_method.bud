@@ -5,5 +5,5 @@ class C:
 C()
 
 /*
-@@@FAILS@@@
+@@@FAILS@@@ :2: error: Untyped parameters are not supported in class methods yet, give 'x' a type
 */

@@ -1,0 +1,5 @@
+let List<None> x = []
+
+/*
+@@@FAILS@@@ A list cannot hold None
+*/

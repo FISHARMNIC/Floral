@@ -1,4 +1,4 @@
-// @@@FAILS@@@
+// @@@FAILS@@@ :5: error: 'g' does not take named arguments
 def f(Int a, Int b):
     print(a)
 let g = f

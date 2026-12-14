@@ -9,5 +9,5 @@ let d = Dog()
 await spawn f(d)
 
 /*
-@@@FAILS@@@
+@@@FAILS@@@ :9: error: Argument 1 of 'f' holds local class 'Dog', which cannot be passed to another thread
 */

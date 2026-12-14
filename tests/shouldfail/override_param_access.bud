@@ -11,5 +11,5 @@ class Sub extends Base:
         b.n = 1
 
 /*
-@@@FAILS@@@
+@@@FAILS@@@ :9: error: 'use' in class 'Sub' must mark its parameters 'const', 'shared' or 'unsafe' as 'Base' does
 */

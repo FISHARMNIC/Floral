@@ -12,5 +12,5 @@ def g(Function<None> x):
 await spawn g(h)
 
 /*
-@@@FAILS@@@
+@@@FAILS@@@ :12: error: Argument 1 of 'g' holds a lambda using a local object, which cannot be passed to another thread
 */

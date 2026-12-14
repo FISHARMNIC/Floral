@@ -1,4 +1,4 @@
-// @@@FAILS@@@
+// @@@FAILS@@@ :11: error: 'item' holds an object that only this object's methods may use: returning it would let another thread use it without the lock. Declare the field 'shared'
 // what a method of a const object returns is const too
 class Item:
     let Int x = 0

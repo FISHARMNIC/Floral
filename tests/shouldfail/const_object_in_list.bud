@@ -1,4 +1,4 @@
-// @@@FAILS@@@
+// @@@FAILS@@@ :9: error: 'bags' would lose 'const': a const object cannot be used where it could be changed
 // a const object cannot go into a list that can be changed
 class Bag:
     let Int n = 0

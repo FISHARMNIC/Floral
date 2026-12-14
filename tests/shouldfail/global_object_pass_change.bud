@@ -14,5 +14,5 @@ def work:
 work()
 
 /*
-@@@FAILS@@@
+@@@FAILS@@@ :12: error: Argument 1 of 'change': a shared 'Bag' is expected, make the object with 'shared x = ...'
 */

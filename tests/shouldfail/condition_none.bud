@@ -1,0 +1,7 @@
+if (None):
+    print(1)
+end
+
+/*
+@@@FAILS@@@ None is not true or false
+*/

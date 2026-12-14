@@ -2,5 +2,5 @@ const l = [1,2,3]
 l.pushFront(0)
 
 /*
-@@@FAILS@@@
+@@@FAILS@@@ :2: error: Cannot call 'pushFront' on const 'l', it modifies the value
 */

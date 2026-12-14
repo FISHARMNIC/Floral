@@ -7,5 +7,5 @@ def f -> Int:
 print(f())
 
 /*
-@@@FAILS@@@
+@@@FAILS@@@ :5: error: Operator '+' cannot be used on 'Int?', check it with x? and read it with x!
 */

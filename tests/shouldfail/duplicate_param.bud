@@ -1,0 +1,7 @@
+def f(Int a, Int a):
+    print(a)
+end
+
+/*
+@@@FAILS@@@ Two parameters are named 'a'
+*/

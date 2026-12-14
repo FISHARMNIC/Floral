@@ -2,5 +2,5 @@
 restricted Int x = 1
 
 /*
-@@@FAILS@@@
+@@@FAILS@@@ :2: error: 'restricted' was removed: use 'shared' (lock-free for Int, Float, Bool and Byte) or 'unsafe'
 */

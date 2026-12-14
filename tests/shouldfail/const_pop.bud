@@ -2,5 +2,5 @@ const l = [1,2,3]
 l.pop()
 
 /*
-@@@FAILS@@@
+@@@FAILS@@@ :2: error: Cannot call 'pop' on const 'l', it modifies the value
 */

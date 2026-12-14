@@ -13,5 +13,5 @@ const b = Box()
 b.sneak()
 
 /*
-@@@FAILS@@@
+@@@FAILS@@@ :7: error: 'cell' holds an object that only this object's methods may use: returning it would let another thread use it without the lock. Declare the field 'shared'
 */

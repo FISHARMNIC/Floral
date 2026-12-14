@@ -1,4 +1,4 @@
-// @@@FAILS@@@
+// @@@FAILS@@@ :12: error: Argument 1 of 'keep': a shared 'Bag' is expected, make the object with 'shared x = ...'
 // an object that is not shared cannot go into a shared T? parameter
 class Bag:
     let Int n = 0

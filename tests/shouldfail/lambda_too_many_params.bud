@@ -5,5 +5,5 @@ end
 run(lambda(Bool b, Int n): print(b, n))
 
 /*
-@@@FAILS@@@
+@@@FAILS@@@ :5: error: Argument 1 of 'run': expected (Bool) -> None, got (Bool, Int) -> None
 */

@@ -1,0 +1,6 @@
+type A = {B b}
+type B = {A a}
+
+/*
+@@@FAILS@@@ No 'B' can ever be made
+*/

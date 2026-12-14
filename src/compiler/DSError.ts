@@ -50,7 +50,7 @@ export class DSError extends Error {
         public column?: number,
         public sourceCode?: string
     ) {
-        const fullMessage = DSError.formatError(message, line, column, sourceCode);
+        const fullMessage = DSError.formatError(message, line, sourceCode);
         super(fullMessage);
         this.raw = message;
         this.sourceLine = line ?? session.lineNumberStack.getActive();
@@ -62,7 +62,7 @@ export class DSError extends Error {
         console.error(err.message);
     }
 
-    private static formatError(message: string, line?: number, column?: number, sourceCode?: string): string {
+    private static formatError(message: string, line?: number, sourceCode?: string): string {
         line ??= session.lineNumberStack.getActive();
         sourceCode ??= activeSourceCode.find(x => x.lineNumber == line)?.content;
         return formatDiagnostic('error', sourceName(message), session.inputFileStack.getActive(), line, sourceCode);

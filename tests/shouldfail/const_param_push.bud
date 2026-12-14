@@ -4,5 +4,5 @@ def f(const List<Int> l):
 f([1])
 
 /*
-@@@FAILS@@@
+@@@FAILS@@@ :2: error: Cannot call 'push' on const 'l', it modifies the value
 */

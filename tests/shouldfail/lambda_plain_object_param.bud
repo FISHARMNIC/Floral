@@ -1,4 +1,4 @@
-// @@@FAILS@@@
+// @@@FAILS@@@ :8: error: lambda parameter 'x' is a class object, mark it 'const' to only read it or 'shared' to change it
 // lambda parameters are marked like function parameters
 class Bag:
     let Int n = 0

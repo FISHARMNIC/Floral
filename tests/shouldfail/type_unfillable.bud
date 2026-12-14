@@ -1,0 +1,5 @@
+type N = {Int id, N next}
+
+/*
+@@@FAILS@@@ No 'N' can ever be made
+*/

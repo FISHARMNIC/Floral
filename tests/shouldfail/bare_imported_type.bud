@@ -4,5 +4,5 @@ import "../exports_helper" as h
 let p = Pair{a: 1, b: 2}
 
 /*
-@@@FAILS@@@
+@@@FAILS@@@ :4: error: Type 'Pair' belongs to module 'h', write h.Pair
 */

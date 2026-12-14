@@ -2,5 +2,5 @@ const l = [1,2,3]
 l.push(4)
 
 /*
-@@@FAILS@@@
+@@@FAILS@@@ :2: error: Cannot call 'push' on const 'l', it modifies the value
 */

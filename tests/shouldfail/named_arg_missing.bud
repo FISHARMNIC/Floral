@@ -1,4 +1,4 @@
-// @@@FAILS@@@
+// @@@FAILS@@@ :4: error: Missing argument 'a' of 'f'
 def f(Int a, Int b):
     print(a)
 f(b: 2)

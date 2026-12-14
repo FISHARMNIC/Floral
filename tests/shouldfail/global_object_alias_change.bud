@@ -13,5 +13,5 @@ def work:
 work()
 
 /*
-@@@FAILS@@@
+@@@FAILS@@@ :11: error: 'add' changes 'b', a global object: a function or lambda can only do that to a shared one, declare it with 'shared'
 */

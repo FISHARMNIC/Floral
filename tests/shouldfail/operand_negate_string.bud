@@ -1,0 +1,5 @@
+print(-"a")
+
+/*
+@@@FAILS@@@ Operator '-' cannot be used on 'String'
+*/

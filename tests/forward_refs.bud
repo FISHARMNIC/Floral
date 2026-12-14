@@ -1,0 +1,66 @@
+// functions, types and classes can be named above where they are declared
+type H = {Function<None, Dog> f, Kennel k}
+type Kennel = {List<Dog> dogs, Name name}
+type Name = String
+
+class Puppy extends Dog:
+end
+
+class Dog:
+    let Int n = 3
+    def get -> Int:
+        return n
+    end
+    def pup -> Dog:
+        return make()
+    end
+end
+
+def make -> Dog:
+    return Dog()
+end
+
+def show(const Dog d):
+    print(d)
+end
+
+early()
+let h = H{f: show, k: Kennel{dogs: [Puppy()], name: "a"}}
+h.f(make().pup())
+print(h.k.dogs[0].get())
+
+def early:
+    print("${seven()}")
+    even(4)
+end
+
+def seven -> Int:
+    return 7
+end
+
+def even(Int n):
+    if (n > 0):
+        odd(n - 1)
+    end
+    print("even ${n}")
+end
+
+def odd(Int n):
+    even(n - 1)
+end
+
+type A = {B? b}
+type B = {A? a}
+print(A{b: B{a: A{}}})
+
+/*
+@@@EXPECTS@@@
+7
+even 0
+even 2
+even 4
+Dog(n: 3)
+3
+A {b: B {a: A {b: None}}}
+@@@END@@@
+*/

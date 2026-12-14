@@ -1,0 +1,6 @@
+type P = {Int a}
+print(P{a: 1, a: 2})
+
+/*
+@@@FAILS@@@ 'a' is given more than once
+*/

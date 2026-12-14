@@ -1,0 +1,6 @@
+let a = [1]
+a.push(None)
+
+/*
+@@@FAILS@@@ 'push' expects the list's item type 'Int', got 'None'
+*/

@@ -42,6 +42,7 @@ TOOLING (CLI and extension):
 * `bud new` (project scaffold), `bud test` and `bud bench` as commands
 
 FEATURES:
+* a way for a program to end itself with an exit code, maybe `exit()` or something under a `process` object (not decided). Top level `return` is an error now
 * `import * from "file"` / `<lib>`: every exported name usable directly, as `import A, B from` does for the listed ones
     -> a name clashing with a local one or another import is an error, and editor completion needs to know the names
 * `final` for variables and fields (maybe later): the object can be changed but the name cannot be reassigned, filling the gap between `let` and `const`. No thread safety effect. Not for parameters

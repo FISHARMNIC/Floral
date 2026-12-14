@@ -1,5 +1,5 @@
 print(receive())
 
 /*
-@@@FAILS@@@
+@@@FAILS@@@ :1: error: 'receive' can only be used inside a function, top level code has no parent thread
 */

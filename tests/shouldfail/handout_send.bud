@@ -9,5 +9,5 @@ end
 shared g = Game()
 
 /*
-@@@FAILS@@@ 'score'
+@@@FAILS@@@ :7: error: 'score' holds an object that only this object's methods may use: 'send' would let another thread use it without the lock. Declare the field 'shared'
 */

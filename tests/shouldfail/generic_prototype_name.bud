@@ -1,4 +1,4 @@
 // must fail in Bud: constructor is not a generic type
-// @@@FAILS@@@
+// @@@FAILS@@@ :3: error: Unable to resolve generic "constructor" with type "Int"
 let constructor<Int> x = 1
 print(x)

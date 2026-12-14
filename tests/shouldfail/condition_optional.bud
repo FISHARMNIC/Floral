@@ -1,0 +1,8 @@
+let Int? a = None
+if (a):
+    print(1)
+end
+
+/*
+@@@FAILS@@@ ask whether it holds a value with x?
+*/

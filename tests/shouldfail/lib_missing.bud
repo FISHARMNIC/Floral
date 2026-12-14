@@ -2,5 +2,5 @@
 import <nope> as n
 
 /*
-@@@FAILS@@@
+@@@FAILS@@@ :2: error: import <nope>: no nope.bud or nope/nope.bud
 */

@@ -1,3 +1,3 @@
-// @@@FAILS@@@
+// @@@FAILS@@@ :2: error: 'shared const' makes no sense: a constant cannot change, so there is nothing to share. Use 'const'
 shared const Int x = 5
 print(x)

@@ -10,6 +10,8 @@ def greet(String name):
     print("hello", name)
 ```
 
+Functions, types and classes can be used above their declaration, so functions can call each other in any order. Two limits: a function that reads a global cannot be called above that global's `let`, and two classes cannot call each other's methods.
+
 ## Parameters
 
 A parameter is written as `Type name`, or just `name` (see below). Shared parameters use `shared Type`:

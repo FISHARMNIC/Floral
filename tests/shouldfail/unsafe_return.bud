@@ -3,5 +3,5 @@ def f -> unsafe List<Int>:
 end
 
 /*
-@@@FAILS@@@
+@@@FAILS@@@ :1: error: 'unsafe' is only for variables, fields and function parameters
 */

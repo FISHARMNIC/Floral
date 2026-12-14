@@ -9,5 +9,5 @@ class Owner:
     let Dog d = Dog()
 
 /*
-@@@FAILS@@@
+@@@FAILS@@@ :9: error: Field 'd' holds local class 'Dog', so class 'Owner' must be local too
 */

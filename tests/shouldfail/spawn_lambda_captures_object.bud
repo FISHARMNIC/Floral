@@ -12,5 +12,5 @@ def work:
 work()
 
 /*
-@@@FAILS@@@
+@@@FAILS@@@ :10: error: This function captured 'Bag', which is neither 'const' nor 'shared', so it cannot go to another thread
 */

@@ -5,5 +5,5 @@ end
 await spawn worker()
 
 /*
-@@@FAILS@@@
+@@@FAILS@@@ :2: error: 'send' cannot be spawned: it only makes sense on the calling thread, call it directly
 */

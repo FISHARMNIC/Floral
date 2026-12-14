@@ -4,5 +4,5 @@ def deeper(x) -> Int:
 deeper(1)
 
 /*
-@@@FAILS@@@
+@@@FAILS@@@ :4: error: Cannot call 'deeper(Int)' on line 4: 'deeper' has more than 64 instances, is it calling itself with a new type every time? (in 'deeper', line 2)
 */

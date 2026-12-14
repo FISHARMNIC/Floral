@@ -1,0 +1,8 @@
+def g:
+    print(1)
+end
+print(g())
+
+/*
+@@@FAILS@@@ 'g' returns nothing, so it cannot be used as a value
+*/

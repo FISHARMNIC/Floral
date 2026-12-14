@@ -5,5 +5,5 @@ class A:
 A().f()
 
 /*
-@@@FAILS@@@
+@@@FAILS@@@ :4: error: 'super' can only be used in a class that extends another
 */

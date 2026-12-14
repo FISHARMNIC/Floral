@@ -4,5 +4,5 @@ def id(x):
 print([1].map(id))
 
 /*
-@@@FAILS@@@
+@@@FAILS@@@ :4: error: 'id' has untyped parameters, so it cannot be used as a value, wrap it in a lambda with typed parameters
 */

@@ -2,5 +2,5 @@ let List<Int> e = [1]
 e.push("hi")
 
 /*
-@@@FAILS@@@
+@@@FAILS@@@ :2: error: 'push' expects the list's item type 'Int', got 'String'
 */

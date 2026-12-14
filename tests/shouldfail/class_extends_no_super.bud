@@ -8,5 +8,5 @@ class B extends A:
 B()
 
 /*
-@@@FAILS@@@
+@@@FAILS@@@ :5: error: The constructor of 'B' must call super(...), the constructor of 'A'
 */

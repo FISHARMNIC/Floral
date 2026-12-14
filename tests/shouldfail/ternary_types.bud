@@ -2,5 +2,5 @@
 let s = "a" if true else 1
 
 /*
-@@@FAILS@@@
+@@@FAILS@@@ :2: error: Both sides of 'if ... else' must have the same type, got 'String' and 'Int'
 */

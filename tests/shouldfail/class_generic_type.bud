@@ -8,5 +8,5 @@ let b = Box<Int>()
 b.add("text")
 
 /*
-@@@FAILS@@@
+@@@FAILS@@@ :8: error: Argument 1 of 'add': expected Int, got String
 */

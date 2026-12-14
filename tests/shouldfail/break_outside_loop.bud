@@ -1,0 +1,7 @@
+if (true):
+    break
+end
+
+/*
+@@@FAILS@@@ 'break' can only be used inside a loop
+*/

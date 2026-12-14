@@ -9,5 +9,5 @@ let b = Bag()
 get(b)
 
 /*
-@@@FAILS@@@
+@@@FAILS@@@ :6: error: 'get' returns a const object, declare it '-> const Bag'
 */

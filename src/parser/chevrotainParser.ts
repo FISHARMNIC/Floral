@@ -3,16 +3,17 @@ import {
   Let, Function, Def, Return, If, Else, Elif, True, False, String, Integer, Boolean, Float,
   Spawn, Await, Lam, LParen, RParen, LBrace, RBrace, LBracket, RBracket, Dot,
   Comma, Colon, Semicolon, Arrow, Equals, EqualEqual, NotEqual, Less, Greater, LessEqual, GreaterEqual, Plus, Minus, Power, Star, Slash, Percent, QuestionDot, Bang, Question, PlusEquals, Const, AndAnd, OrOr, Pipe, Is, Lambda, Int,
-  StringLiteral, IntegerLiteral, FloatLiteral, Identifier, While, Repeat, Break, Continue, Try, Catch, Shared, Restricted, Unsafe, Type, Struct, None, End, Import, Export, As, Class, Declare, Exposes, Ellipsis, allTokens
+  StringLiteral, IntegerLiteral, FloatLiteral, Identifier, While, Repeat, Break, Continue, Try, Catch, Shared, Restricted, Unsafe, Type, None, End, Import, Export, As, Class, Declare, Exposes, Ellipsis, allTokens
 } from './lexer';
 import { cppName } from './cppNames';
+import { syntaxErrors } from './syntaxErrors';
 
 export class DaisyLangParser extends CstParser {
   // names of this file's generic classes and types, so `Name<...>(` parses as a construction and not a comparison
   genericNames = new Set<string>();
 
   constructor() {
-    super(allTokens, { nodeLocationTracking: 'full' });
+    super(allTokens, { nodeLocationTracking: 'full', errorMessageProvider: syntaxErrors });
     this.performSelfAnalysis();
   }
 

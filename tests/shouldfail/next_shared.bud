@@ -2,5 +2,5 @@ shared List<Handler<None>> hs
 await hs.next()
 
 /*
-@@@FAILS@@@
+@@@FAILS@@@ :2: error: 'next' cannot be called on a shared list
 */

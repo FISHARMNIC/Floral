@@ -8,5 +8,5 @@ def f(Dog d):
 shared List<Dog> l = []
 
 /*
-@@@FAILS@@@
+@@@FAILS@@@ :8: error: A shared value cannot hold local class 'Dog', its objects stay on one thread
 */

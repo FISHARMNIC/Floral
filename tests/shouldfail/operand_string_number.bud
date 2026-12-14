@@ -1,0 +1,5 @@
+print(1 < "a")
+
+/*
+@@@FAILS@@@ Operator '<' cannot be used with 'Int' and 'String'
+*/

@@ -1,0 +1,5 @@
+type A = List<A>
+
+/*
+@@@FAILS@@@ Type 'A' cannot be made of itself
+*/

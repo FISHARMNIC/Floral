@@ -20,5 +20,5 @@ class Box:
 end
 
 /*
-@@@FAILS@@@
+@@@FAILS@@@ :13: error: 'child' holds an object that only this object's methods may use: returning it would let another thread use it without the lock. Declare the field 'shared'
 */

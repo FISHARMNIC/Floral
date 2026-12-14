@@ -9,5 +9,5 @@ jobs.send(c)
 c.add()
 
 /*
-@@@FAILS@@@ 'send' was given a 'Counter' object that is not shared
+@@@FAILS@@@ :8: error: 'send' was given a 'Counter' object that is not shared: only 'const' or 'shared' objects can go to another thread
 */

@@ -1,3 +1,3 @@
-// @@@FAILS@@@
+// @@@FAILS@@@ :2: error: Module "../import_names_helper" does not export 'nothing'
 import nothing from "../import_names_helper"
 print(1)

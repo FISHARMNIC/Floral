@@ -1,0 +1,5 @@
+print("a".constructor())
+
+/*
+@@@FAILS@@@ Pseudomethod "constructor" does not exist
+*/

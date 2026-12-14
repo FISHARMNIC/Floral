@@ -11,5 +11,5 @@ def g():
 g()
 
 /*
-@@@FAILS@@@
+@@@FAILS@@@ :10: error: 'd' holds local class 'Dog', so functions cannot use it as a global, pass it as an argument instead
 */
