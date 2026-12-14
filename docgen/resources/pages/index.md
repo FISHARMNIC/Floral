@@ -20,7 +20,7 @@ print("result:", counter)   // 200
 ## Where to look
 
 - [Syntax](/Floral/Syntax/Syntax.html), [Variables](/Floral/Variables/Variables.html), [Control flow](/Floral/Control/Control.html), [Functions](/Floral/Functions/Functions.html), [Classes](/Floral/Classes/Classes.html)
-- **Types**: [overview](/Floral/Types/Types.html), [numbers](/Floral/Types/Numbers.html), [strings](/Floral/Types/Strings.html), [lists](/Floral/Types/Lists.html), [structs](/Floral/Types/Structs.html), [signals](/Floral/Types/Signal.html)
+- **Types**: [overview](/Floral/Types/Types.html), [numbers](/Floral/Types/Numbers.html), [strings](/Floral/Types/Strings.html), [lists](/Floral/Types/Lists.html), [structs](/Floral/Types/Structs.html)
 - [Threading](/Floral/Threading/Threading.html) and [Modules](/Floral/Modules/modules.html)
 - **Built in**, no import needed: [functions](/Floral/Builtins/Global.html), [file](/Floral/Builtins/File.html), [io](/Floral/Builtins/IO.html), [math](/Floral/Builtins/Math.html), [process](/Floral/Builtins/Process.html), [web](/Floral/Builtins/Web.html)
 - **Libraries**, imported by name: [timer](/Floral/Libraries/Timer.html), [pool](/Floral/Libraries/Pool.html), [sdl](/Floral/Libraries/SDL.html), [widget](/Floral/Libraries/Widget.html)

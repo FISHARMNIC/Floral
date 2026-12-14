@@ -191,7 +191,6 @@
 </details><details><summary>Types</summary>
 <a href="/Floral/Types/Lists.html">• Lists</a>
 <a href="/Floral/Types/Numbers.html">• Numbers</a>
-<a href="/Floral/Types/Signal.html">• Signal</a>
 <a href="/Floral/Types/Strings.html">• Strings</a>
 <a href="/Floral/Types/Structs.html">• Structs</a>
 <a href="/Floral/Types/Types.html">• Types</a>
@@ -354,7 +353,37 @@ let result = await h    // result is an Int</code></pre>
 <h3 id="futurestring"><code>Future&lt;String&gt;</code></h3>
 <p>What <code>receive()</code> gives. <code>await</code> it to get the message, see <a href="/Floral/Threading/Threading.html">Threading</a>.</p>
 <h3 id="signalt"><code>Signal&lt;T&gt;</code></h3>
-<p>Hands a value to every thread waiting for it, see <a href="/Floral/Types/Signal.html">Signals</a>.</p>
+<p>A <code>Signal&lt;T&gt;</code> lets threads wait until another thread gives them a value. Declare it <code>shared</code> so every thread can reach it.</p>
+<pre><code>shared Signal&lt;Int&gt; sig
+
+def worker:
+    print("waiting...")
+    let val = sig.wait()
+    print("got", val)
+
+let h = spawn worker()
+sleepMs(10)   // a notify before the wait is not seen
+sig.notify(42)
+await h</code></pre>
+<table>
+<thead>
+<tr>
+<th id="method">Method</th>
+<th id="does">Does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>wait()</code></td>
+<td>Blocks until the next <code>notify</code> and returns its value.</td>
+</tr>
+<tr>
+<td><code>notify(value)</code></td>
+<td>Sets the value and wakes every waiting thread. Without a value it uses the zero value of <code>T</code>.</td>
+</tr>
+</tbody>
+</table>
+<p>A <code>Signal</code> does not keep a value for later. To queue values, use a <a href="/Floral/Threading/Threading.html">Channel</a>.</p>
 <h3 id="channelt"><code>Channel&lt;T&gt;</code></h3>
 <p>A queue that any number of threads send to and receive from, see <a href="/Floral/Threading/Threading.html">Channels</a>.</p>
 <h3 id="timeoutresponset"><code>TimeoutResponse&lt;T&gt;</code></h3>
