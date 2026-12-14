@@ -5,7 +5,7 @@ A stopwatch, from the `timer` library: `import <timer> as T`.
 ```
 import <timer> as T
 
-const t = T.Timer()      // the clock starts here
+let t = T.Timer()        // the clock starts here
 sleepMs(100)
 let ms = t.elapsed()     // milliseconds since the start, an Int
 t.start()                // start again from zero

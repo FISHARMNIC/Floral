@@ -211,6 +211,10 @@ Inside a child, `super.name(...)` calls the parent's version of a method, also o
 
 If the parent has a constructor, a child's constructor must call it with `super(...)`. A child without a constructor of its own is created with the parent's arguments. A child cannot reuse a parent's field or method name for a field. A `local class` can only extend, or be extended by, another `local class`.
 
+## Order
+
+A class can be used above its declaration, also by the class it extends from being declared after it. The one thing that does not work yet is two classes calling each other's methods.
+
 ## Not supported yet
 
-Using a method as a value. Inheritance from or by generic classes or classes of other modules, and turning an `Animal` back into a `Dog`.
+Using a method as a value. Overloading methods (constructors can be overloaded). Inheritance from or by generic classes or classes of other modules, and turning an `Animal` back into a `Dog`.

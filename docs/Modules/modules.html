@@ -164,22 +164,24 @@
     <div id="__link_train__"><a href="/Floral">Floral</a> > <a href="/Floral/Modules">Modules</a> > <a href="/Floral/Modules/modules">modules</a></div>
     <div class="sidenav">
         <a href="https://fisharmnic.github.io/Floral/" style="font-size: larger; background-color:#7a7a7a">Home</a>
-        </details><details><summary>Classes</summary>
+        </details><details><summary>Builtins</summary>
+<a href="/Floral/Builtins/File.html">• File</a>
+<a href="/Floral/Builtins/Global.html">• Global</a>
+<a href="/Floral/Builtins/IO.html">• IO</a>
+<a href="/Floral/Builtins/Math.html">• Math</a>
+<a href="/Floral/Builtins/Process.html">• Process</a>
+<a href="/Floral/Builtins/Web.html">• Web</a>
+</details><details><summary>Classes</summary>
 <a href="/Floral/Classes/Classes.html">• Classes</a>
 </details><details><summary>Control</summary>
 <a href="/Floral/Control/Control.html">• Control</a>
 </details><details><summary>Functions</summary>
 <a href="/Floral/Functions/Functions.html">• Functions</a>
-</details><details><summary>Methods</summary>
-<a href="/Floral/Methods/Files.html">• Files</a>
-<a href="/Floral/Methods/Integers.html">• Integers</a>
-<a href="/Floral/Methods/IO.html">• IO</a>
-<a href="/Floral/Methods/Lists.html">• Lists</a>
-<a href="/Floral/Methods/Process.html">• Process</a>
-<a href="/Floral/Methods/Signal.html">• Signal</a>
-<a href="/Floral/Methods/Strings.html">• Strings</a>
-<a href="/Floral/Methods/Timer.html">• Timer</a>
-<a href="/Floral/Methods/Web.html">• Web</a>
+</details><details><summary>Libraries</summary>
+<a href="/Floral/Libraries/Pool.html">• Pool</a>
+<a href="/Floral/Libraries/SDL.html">• SDL</a>
+<a href="/Floral/Libraries/Timer.html">• Timer</a>
+<a href="/Floral/Libraries/Widget.html">• Widget</a>
 </details><details><summary>Modules</summary>
 <a href="/Floral/Modules/modules.html">• modules</a>
 </details><details><summary>Syntax</summary>
@@ -187,6 +189,10 @@
 </details><details><summary>Threading</summary>
 <a href="/Floral/Threading/Threading.html">• Threading</a>
 </details><details><summary>Types</summary>
+<a href="/Floral/Types/Lists.html">• Lists</a>
+<a href="/Floral/Types/Numbers.html">• Numbers</a>
+<a href="/Floral/Types/Signal.html">• Signal</a>
+<a href="/Floral/Types/Strings.html">• Strings</a>
 <a href="/Floral/Types/Structs.html">• Structs</a>
 <a href="/Floral/Types/Types.html">• Types</a>
 </details><details><summary>Variables</summary>
@@ -194,16 +200,16 @@
     </div>
 
     <div id="__main__"><h1 id="modules">Modules</h1>
-<p>Files can be imported and exported in a JS-like fashion</p>
+<p>Files import from each other much as in JavaScript.</p>
 <pre><code>// file 1
 export type Human = {String name, Int age}
 
-export def worker(Int a, shared String shaStr, Human human):
+export def worker(Int a, shared String shaStr, const Human human):
     print("Got a: ${a}")
     shaStr = "OKAY"
     print("Hello ${human.name} who is ${human.age} years old")</code></pre>
 <pre><code>// file 2
-import "module_export" as myModule;
+import "module_export" as myModule
 
 let a = 123
 shared b = "hi"
@@ -213,7 +219,7 @@ myModule.worker(a, b, c)
 print(b)</code></pre>
 <p>The path is relative to the importing file. A library kept elsewhere is imported by name, in angle brackets:</p>
 <pre><code>import &lt;sdl&gt; as sdl</code></pre>
-<p>Libraries come with <code>bud</code>, in the <code>lib/</code> folder of its install: <code>import &lt;name&gt;</code> finds <code>name.bud</code> or <code>name/name.bud</code> there (<code>&lt;sdl&gt;</code>, <code>&lt;gui&gt;</code>, <code>&lt;pool&gt;</code>).</p>
+<p>Libraries come with <code>bud</code>, in the <code>lib/</code> folder of its install: <code>import &lt;name&gt;</code> finds <code>name.bud</code> or <code>name/name.bud</code> there. They are <a href="/Floral/Libraries/Timer.html">timer</a>, <a href="/Floral/Libraries/Pool.html">pool</a>, <a href="/Floral/Libraries/SDL.html">sdl</a> and <a href="/Floral/Libraries/Widget.html">widget</a>.</p>
 <p>Your own library folders can be added with a <code>"libs"</code> entry in a <code>.bconfig</code>: a folder, or a list of folders, relative to it. <code>bud</code> uses the nearest <code>.bconfig</code> that has one, from the main file's folder up, and looks there before its own <code>lib/</code>.</p>
 <pre><code>{
     "libs": "../shared",
@@ -250,7 +256,7 @@ print(a.next())</code></pre>
     <script>
         // Lightweight Floral highlighter; keyword list mirrors vscode-floral-highlight/syntaxes/daisy.tmLanguage.json
         (() => {
-            const KW = "if|elif|else|while|repeat|break|continue|return|end|try|catch|spawn|await|import|export|as|lock|let|def|class|type|lambda|declare|exposes|local|extends|const|shared|unsafe|this|true|false|None"
+            const KW = "if|elif|else|while|repeat|break|continue|return|end|try|catch|spawn|await|import|export|from|as|is|of|lock|let|def|function|class|type|lambda|lam|declare|exposes|local|extends|const|shared|unsafe|this|true|false|None"
             const re = new RegExp([
                 "(\\/\\/.*)",                    // comment
                 "(\"(?:\\\\.|[^\"\\\\])*\")",     // string

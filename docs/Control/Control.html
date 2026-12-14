@@ -164,22 +164,24 @@
     <div id="__link_train__"><a href="/Floral">Floral</a> > <a href="/Floral/Control">Control</a> > <a href="/Floral/Control/Control">Control</a></div>
     <div class="sidenav">
         <a href="https://fisharmnic.github.io/Floral/" style="font-size: larger; background-color:#7a7a7a">Home</a>
-        </details><details><summary>Classes</summary>
+        </details><details><summary>Builtins</summary>
+<a href="/Floral/Builtins/File.html">• File</a>
+<a href="/Floral/Builtins/Global.html">• Global</a>
+<a href="/Floral/Builtins/IO.html">• IO</a>
+<a href="/Floral/Builtins/Math.html">• Math</a>
+<a href="/Floral/Builtins/Process.html">• Process</a>
+<a href="/Floral/Builtins/Web.html">• Web</a>
+</details><details><summary>Classes</summary>
 <a href="/Floral/Classes/Classes.html">• Classes</a>
 </details><details><summary>Control</summary>
 <a href="/Floral/Control/Control.html">• Control</a>
 </details><details><summary>Functions</summary>
 <a href="/Floral/Functions/Functions.html">• Functions</a>
-</details><details><summary>Methods</summary>
-<a href="/Floral/Methods/Files.html">• Files</a>
-<a href="/Floral/Methods/Integers.html">• Integers</a>
-<a href="/Floral/Methods/IO.html">• IO</a>
-<a href="/Floral/Methods/Lists.html">• Lists</a>
-<a href="/Floral/Methods/Process.html">• Process</a>
-<a href="/Floral/Methods/Signal.html">• Signal</a>
-<a href="/Floral/Methods/Strings.html">• Strings</a>
-<a href="/Floral/Methods/Timer.html">• Timer</a>
-<a href="/Floral/Methods/Web.html">• Web</a>
+</details><details><summary>Libraries</summary>
+<a href="/Floral/Libraries/Pool.html">• Pool</a>
+<a href="/Floral/Libraries/SDL.html">• SDL</a>
+<a href="/Floral/Libraries/Timer.html">• Timer</a>
+<a href="/Floral/Libraries/Widget.html">• Widget</a>
 </details><details><summary>Modules</summary>
 <a href="/Floral/Modules/modules.html">• modules</a>
 </details><details><summary>Syntax</summary>
@@ -187,6 +189,10 @@
 </details><details><summary>Threading</summary>
 <a href="/Floral/Threading/Threading.html">• Threading</a>
 </details><details><summary>Types</summary>
+<a href="/Floral/Types/Lists.html">• Lists</a>
+<a href="/Floral/Types/Numbers.html">• Numbers</a>
+<a href="/Floral/Types/Signal.html">• Signal</a>
+<a href="/Floral/Types/Strings.html">• Strings</a>
 <a href="/Floral/Types/Structs.html">• Structs</a>
 <a href="/Floral/Types/Types.html">• Types</a>
 </details><details><summary>Variables</summary>
@@ -245,6 +251,8 @@ while(i &lt; 10):
 catch(e):
     print("could not convert:", e)</code></pre>
 <p>Thread cancellation (from <code>timeoutMs</code>) is never caught, so it always unwinds the thread.</p>
+<h2 id="testing-a-union">Testing a union</h2>
+<p><code>x is T</code> asks which type a <a href="/Floral/Types/Types.html">union</a> holds.</p>
 <h2 id="operators">Operators</h2>
 <table>
 <thead>
@@ -257,6 +265,10 @@ catch(e):
 <tr>
 <td><code>**</code></td>
 <td>exponentiation</td>
+</tr>
+<tr>
+<td><code>x += y</code></td>
+<td>short for <code>x = x + y</code>, the only one of its kind</td>
 </tr>
 <tr>
 <td><code>==, !=</code></td>
@@ -327,7 +339,7 @@ cppInclude("entry.metal")     // fragment functions that call brightness()</code
     <script>
         // Lightweight Floral highlighter; keyword list mirrors vscode-floral-highlight/syntaxes/daisy.tmLanguage.json
         (() => {
-            const KW = "if|elif|else|while|repeat|break|continue|return|end|try|catch|spawn|await|import|export|as|lock|let|def|class|type|lambda|declare|exposes|local|extends|const|shared|unsafe|this|true|false|None"
+            const KW = "if|elif|else|while|repeat|break|continue|return|end|try|catch|spawn|await|import|export|from|as|is|of|lock|let|def|function|class|type|lambda|lam|declare|exposes|local|extends|const|shared|unsafe|this|true|false|None"
             const re = new RegExp([
                 "(\\/\\/.*)",                    // comment
                 "(\"(?:\\\\.|[^\"\\\\])*\")",     // string

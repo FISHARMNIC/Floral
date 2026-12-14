@@ -1,6 +1,6 @@
-# Web methods
+# web
 
-HTTP operations are accessed through the global `web` object.
+HTTP requests, through the built-in `web` object.
 
 ## fetch
 

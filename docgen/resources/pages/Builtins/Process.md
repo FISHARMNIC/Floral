@@ -1,6 +1,6 @@
-# Process methods
+# process
 
-Shell command execution is accessed through the global `process` object.
+Shell commands, through the built-in `process` object.
 
 ## exec
 

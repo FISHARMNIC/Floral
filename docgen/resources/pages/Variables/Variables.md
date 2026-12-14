@@ -2,13 +2,13 @@
 
 ## let
 
-Declares a normal variable. Type is inferred from the right-hand side. An explicit type annotation is optional.
+Declares a normal variable. The type is inferred from the right-hand side, or written before the name.
 
 ```
 let x = 42
 let name = "alice"
 let List<String> words = ["hello", "world"]
-let Int x = 10
+let Int count = 10
 ```
 
 ## shared
@@ -28,17 +28,13 @@ A shared `Int`, `Float`, `Bool` or `Byte` needs no lock: reads and writes are at
 
 In a hot loop, read a shared value into a local once (`let n = iters`) instead of on every step: each read has to fetch the current value.
 
-The `restricted` keyword was removed: use `shared` for values other threads read, or `unsafe` for a list or struct you manage yourself.
-
 ## Globals inside functions
 
 A global object, list or struct that is not `shared` (or `unsafe`) reads as `const` inside a function or lambda: it cannot be changed there, also through a local name, a parameter or a list callback, or stored for later. Declare it `shared` to change it.
 
 ## const
 
-A `const` object cannot be put in a list, struct or field that could be changed. A `let` that received a `const` object stays read-only but may be given another one.
-
-Declares an immutable value. No warning is produced when accessing a global `const` from inside a function.
+Declares an immutable value. No warning is produced when reading a global `const` from inside a function. A `const` object cannot be put in a list, struct or field that could be changed. A `let` that received a `const` object stays read-only but may be given another one.
 
 ```
 const MAX = 100

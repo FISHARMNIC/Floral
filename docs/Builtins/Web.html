@@ -161,25 +161,27 @@
 
 <body style="background-color: rgb(72,72,72);">
 
-    <div id="__link_train__"><a href="/Floral">Floral</a> > <a href="/Floral/Methods">Methods</a> > <a href="/Floral/Methods/IO">IO</a></div>
+    <div id="__link_train__"><a href="/Floral">Floral</a> > <a href="/Floral/Builtins">Builtins</a> > <a href="/Floral/Builtins/Web">Web</a></div>
     <div class="sidenav">
         <a href="https://fisharmnic.github.io/Floral/" style="font-size: larger; background-color:#7a7a7a">Home</a>
-        </details><details><summary>Classes</summary>
+        </details><details><summary>Builtins</summary>
+<a href="/Floral/Builtins/File.html">• File</a>
+<a href="/Floral/Builtins/Global.html">• Global</a>
+<a href="/Floral/Builtins/IO.html">• IO</a>
+<a href="/Floral/Builtins/Math.html">• Math</a>
+<a href="/Floral/Builtins/Process.html">• Process</a>
+<a href="/Floral/Builtins/Web.html">• Web</a>
+</details><details><summary>Classes</summary>
 <a href="/Floral/Classes/Classes.html">• Classes</a>
 </details><details><summary>Control</summary>
 <a href="/Floral/Control/Control.html">• Control</a>
 </details><details><summary>Functions</summary>
 <a href="/Floral/Functions/Functions.html">• Functions</a>
-</details><details><summary>Methods</summary>
-<a href="/Floral/Methods/Files.html">• Files</a>
-<a href="/Floral/Methods/Integers.html">• Integers</a>
-<a href="/Floral/Methods/IO.html">• IO</a>
-<a href="/Floral/Methods/Lists.html">• Lists</a>
-<a href="/Floral/Methods/Process.html">• Process</a>
-<a href="/Floral/Methods/Signal.html">• Signal</a>
-<a href="/Floral/Methods/Strings.html">• Strings</a>
-<a href="/Floral/Methods/Timer.html">• Timer</a>
-<a href="/Floral/Methods/Web.html">• Web</a>
+</details><details><summary>Libraries</summary>
+<a href="/Floral/Libraries/Pool.html">• Pool</a>
+<a href="/Floral/Libraries/SDL.html">• SDL</a>
+<a href="/Floral/Libraries/Timer.html">• Timer</a>
+<a href="/Floral/Libraries/Widget.html">• Widget</a>
 </details><details><summary>Modules</summary>
 <a href="/Floral/Modules/modules.html">• modules</a>
 </details><details><summary>Syntax</summary>
@@ -187,33 +189,33 @@
 </details><details><summary>Threading</summary>
 <a href="/Floral/Threading/Threading.html">• Threading</a>
 </details><details><summary>Types</summary>
+<a href="/Floral/Types/Lists.html">• Lists</a>
+<a href="/Floral/Types/Numbers.html">• Numbers</a>
+<a href="/Floral/Types/Signal.html">• Signal</a>
+<a href="/Floral/Types/Strings.html">• Strings</a>
 <a href="/Floral/Types/Structs.html">• Structs</a>
 <a href="/Floral/Types/Types.html">• Types</a>
 </details><details><summary>Variables</summary>
 <a href="/Floral/Variables/Variables.html">• Variables</a>
     </div>
 
-    <div id="__main__"><h1 id="io-methods">IO methods</h1>
-<p>User input and output are accessed through the global <code>io</code> object.</p>
-<h2 id="prompt">prompt</h2>
-<p>Displays a message and waits for the user to type a line, returning it as a <code>String</code>.</p>
-<pre><code>let name = io.prompt("Enter your name: ")
-print("Hello,", name)</code></pre>
-<p>(As with everything) <code>prompt</code> can also be spawned to read input on a background thread while the main thread continues:</p>
-<pre><code>let handler = spawn io.prompt("Enter something: ")
-
-while(!handler.done()):
-    print("waiting...")
-    sleepMs(500)
-
-print("You entered:", await handler)</code></pre></div>
+    <div id="__main__"><h1 id="web">web</h1>
+<p>HTTP requests, through the built-in <code>web</code> object.</p>
+<h2 id="fetch">fetch</h2>
+<p>Fetches the contents of a URL and returns the response body as a <code>String</code>. Returns an empty string on error.</p>
+<pre><code>let body = web.fetch("example.com")
+print(body)</code></pre>
+<p>(As with everything) <code>fetch</code> can be spawned to run concurrently:</p>
+<pre><code>let handler = spawn web.fetch("example.com")
+print("fetching...")
+print(await handler)</code></pre></div>
 
     <div id="__right__"></div>
 
     <script>
         // Lightweight Floral highlighter; keyword list mirrors vscode-floral-highlight/syntaxes/daisy.tmLanguage.json
         (() => {
-            const KW = "if|elif|else|while|repeat|break|continue|return|end|try|catch|spawn|await|import|export|as|lock|let|def|class|type|lambda|declare|exposes|local|extends|const|shared|unsafe|this|true|false|None"
+            const KW = "if|elif|else|while|repeat|break|continue|return|end|try|catch|spawn|await|import|export|from|as|is|of|lock|let|def|function|class|type|lambda|lam|declare|exposes|local|extends|const|shared|unsafe|this|true|false|None"
             const re = new RegExp([
                 "(\\/\\/.*)",                    // comment
                 "(\"(?:\\\\.|[^\"\\\\])*\")",     // string

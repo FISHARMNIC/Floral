@@ -164,22 +164,24 @@
     <div id="__link_train__"><a href="/Floral">Floral</a> > <a href="/Floral/Types">Types</a> > <a href="/Floral/Types/Types">Types</a></div>
     <div class="sidenav">
         <a href="https://fisharmnic.github.io/Floral/" style="font-size: larger; background-color:#7a7a7a">Home</a>
-        </details><details><summary>Classes</summary>
+        </details><details><summary>Builtins</summary>
+<a href="/Floral/Builtins/File.html">• File</a>
+<a href="/Floral/Builtins/Global.html">• Global</a>
+<a href="/Floral/Builtins/IO.html">• IO</a>
+<a href="/Floral/Builtins/Math.html">• Math</a>
+<a href="/Floral/Builtins/Process.html">• Process</a>
+<a href="/Floral/Builtins/Web.html">• Web</a>
+</details><details><summary>Classes</summary>
 <a href="/Floral/Classes/Classes.html">• Classes</a>
 </details><details><summary>Control</summary>
 <a href="/Floral/Control/Control.html">• Control</a>
 </details><details><summary>Functions</summary>
 <a href="/Floral/Functions/Functions.html">• Functions</a>
-</details><details><summary>Methods</summary>
-<a href="/Floral/Methods/Files.html">• Files</a>
-<a href="/Floral/Methods/Integers.html">• Integers</a>
-<a href="/Floral/Methods/IO.html">• IO</a>
-<a href="/Floral/Methods/Lists.html">• Lists</a>
-<a href="/Floral/Methods/Process.html">• Process</a>
-<a href="/Floral/Methods/Signal.html">• Signal</a>
-<a href="/Floral/Methods/Strings.html">• Strings</a>
-<a href="/Floral/Methods/Timer.html">• Timer</a>
-<a href="/Floral/Methods/Web.html">• Web</a>
+</details><details><summary>Libraries</summary>
+<a href="/Floral/Libraries/Pool.html">• Pool</a>
+<a href="/Floral/Libraries/SDL.html">• SDL</a>
+<a href="/Floral/Libraries/Timer.html">• Timer</a>
+<a href="/Floral/Libraries/Widget.html">• Widget</a>
 </details><details><summary>Modules</summary>
 <a href="/Floral/Modules/modules.html">• modules</a>
 </details><details><summary>Syntax</summary>
@@ -187,6 +189,10 @@
 </details><details><summary>Threading</summary>
 <a href="/Floral/Threading/Threading.html">• Threading</a>
 </details><details><summary>Types</summary>
+<a href="/Floral/Types/Lists.html">• Lists</a>
+<a href="/Floral/Types/Numbers.html">• Numbers</a>
+<a href="/Floral/Types/Signal.html">• Signal</a>
+<a href="/Floral/Types/Strings.html">• Strings</a>
 <a href="/Floral/Types/Structs.html">• Structs</a>
 <a href="/Floral/Types/Types.html">• Types</a>
 </details><details><summary>Variables</summary>
@@ -227,7 +233,12 @@
 <tr>
 <td><code>Byte</code></td>
 <td>8-bit unsigned integer, 0-255 (<code>uint8_t</code>)</td>
-<td><code>let Byte b = 65.toByte()</code></td>
+<td><code>let Byte b = (65).toByte()</code></td>
+</tr>
+<tr>
+<td><code>Complex</code></td>
+<td>Complex number with <code>Float</code> parts</td>
+<td><code>complex(1.0, 2.0)</code></td>
 </tr>
 <tr>
 <td><code>None</code></td>
@@ -236,11 +247,12 @@
 </tr>
 </tbody>
 </table>
+<p>Their methods and conversions are on <a href="/Floral/Types/Numbers.html">Numbers</a> and <a href="/Floral/Types/Strings.html">Strings</a>.</p>
 <p><code>Float</code> values print with up to 17 significant digits: <code>3.5</code> prints as <code>3.5</code>, but <code>0.1</code> prints as <code>0.10000000000000001</code>.</p>
 <h2 id="generic-types">Generic types</h2>
 <p>Generic types take a type parameter in angle brackets.</p>
 <h3 id="listt"><code>List&lt;T&gt;</code></h3>
-<p>An ordered, resizable list of elements of type <code>T</code>. See <a href="/Floral/Methods/Lists.html">Lists</a> for methods and <code>genlist</code>.</p>
+<p>An ordered, resizable list of elements of type <code>T</code>. See <a href="/Floral/Types/Lists.html">Lists</a> for methods and <code>genlist</code>.</p>
 <pre><code>let List&lt;String&gt; names = ["alice", "bob"]
 let nums = [1, 2, 3]    // inferred as List&lt;Integer&gt;</code></pre>
 <p>An empty list has no elements to infer from, so it needs a type:</p>
@@ -255,33 +267,9 @@ let result = await h    // result is Integer</code></pre>
 <h3 id="futurestring"><code>Future&lt;String&gt;</code></h3>
 <p>What <code>receive()</code> gives. <code>await</code> it to get the message, see <a href="/Floral/Threading/Threading.html">Threading</a>.</p>
 <h3 id="signalt"><code>Signal&lt;T&gt;</code></h3>
-<p>A synchronisation primitive for broadcasting a value to waiting threads. Declare as <code>shared</code> so multiple threads can access it.</p>
-<table>
-<thead>
-<tr>
-<th id="method">Method</th>
-<th id="description">Description</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td><code>.wait()</code></td>
-<td>Blocks until <code>.notify()</code> is called; returns the value of type <code>T</code></td>
-</tr>
-<tr>
-<td><code>.notify(value?)</code></td>
-<td>Wakes all waiting threads and sets the carried value; defaults to zero value of <code>T</code></td>
-</tr>
-</tbody>
-</table>
-<pre><code>shared Signal&lt;String&gt; sig
-
-def listener:
-    let msg = sig.wait()
-    print("received:", msg)
-
-spawn listener()
-sig.notify("hello")</code></pre>
+<p>Hands a value to every thread waiting for it, see <a href="/Floral/Types/Signal.html">Signals</a>.</p>
+<h3 id="channelt"><code>Channel&lt;T&gt;</code></h3>
+<p>A queue that any number of threads send to and receive from, see <a href="/Floral/Threading/Threading.html">Channels</a>.</p>
 <h3 id="timeoutresponset"><code>TimeoutResponse&lt;T&gt;</code></h3>
 <p>Returned by <code>timeoutMs</code>. Contains the result of a timed wait on a <code>Handler&lt;T&gt;</code> or a <code>Future&lt;String&gt;</code>.</p>
 <table>
@@ -339,14 +327,18 @@ while(let node = walker):
 print(twice?.(4))    // None</code></pre>
 <p>A <code>shared T?</code> (a global, or a shared class field such as <code>shared Node? next</code>) takes its lock once for each <code>x?</code>, <code>x!</code>, <code>x.valueOr(d)</code> and assignment. <code>x!</code> gives a copy, so two of them can see different values, and <code>x!.push(1)</code> changes the value inside under the lock. Read a shared optional with <code>if (let n = x):</code>: <code>if(x?):</code> followed by <code>x!</code> warns, since another thread can empty it in between.</p>
 <pre><code>class Node:
+    let value = 1
     shared Node? next
+
+    def getValue() -&gt; Int:
+        return value
 
     def nextValue() -&gt; Int:
         if(let n = next):      // one locked read
-            return n.value()
+            return n.getValue()
         return -1</code></pre>
 <h2 id="type-aliases">Type aliases</h2>
-<p><code>type Name = OtherType</code> is another name for a type:</p>
+<p><code>type Name = OtherType</code> is another name for a type. Like structs and classes, it can be used above its declaration.</p>
 <pre><code>type Id = Int | String
 type Numbers = List&lt;Int&gt;
 
@@ -388,7 +380,7 @@ def worker2(shared String msg):
     <script>
         // Lightweight Floral highlighter; keyword list mirrors vscode-floral-highlight/syntaxes/daisy.tmLanguage.json
         (() => {
-            const KW = "if|elif|else|while|repeat|break|continue|return|end|try|catch|spawn|await|import|export|as|lock|let|def|class|type|lambda|declare|exposes|local|extends|const|shared|unsafe|this|true|false|None"
+            const KW = "if|elif|else|while|repeat|break|continue|return|end|try|catch|spawn|await|import|export|from|as|is|of|lock|let|def|function|class|type|lambda|lam|declare|exposes|local|extends|const|shared|unsafe|this|true|false|None"
             const re = new RegExp([
                 "(\\/\\/.*)",                    // comment
                 "(\"(?:\\\\.|[^\"\\\\])*\")",     // string

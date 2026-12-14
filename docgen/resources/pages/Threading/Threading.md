@@ -107,7 +107,7 @@ These only make sense on the calling thread, so `spawn` on them is a compile err
 
 ## send / receive
 
-Threads communicate with their parent through a message channel. Messages are strings.
+Threads communicate with their parent through a message channel. Messages are strings; for other types use a [Channel](#channels).
 
 Inside a spawned function, `thread.parent` is the channel to the thread that spawned it. `thread.parent.send` sends a message to the parent:
 

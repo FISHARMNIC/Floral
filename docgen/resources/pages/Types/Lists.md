@@ -1,6 +1,6 @@
 # Lists
 
-Methods are called with dot syntax: `list.method(args)`.
+Methods are called with dot syntax: `list.method(args)`. Waiting for the first of several threads with `next()` is on [Threading](/Floral/Threading/Threading.html).
 
 ## Creating lists
 
@@ -17,6 +17,7 @@ An empty list needs a type: `let List<Int> a = []`.
 `a + b` makes a new list with the items of both, and `a += b` is `a = a + b`: other names for the old list keep it as it was. `[x]` adds one item. The items are of one type (an `Int` list may be added to a `Float` list). As with `[x, y]`, the new list refers to the same nested lists, structs and objects; from a `const` list, nested lists and structs are copied.
 
 ```
+let a = [1, 2]
 let b = a + [3, 4]
 ```
 
@@ -33,8 +34,9 @@ let b = a + [3, 4]
 The callback returns a `Bool`, and may take the index like the callback of `map`. `find` gives the first matching item as a `T?`, `findIndex` its position (`-1` if none), `some` and `every` a `Bool`.
 
 ```
-if (const job = jobs.find(lambda(const Job j) -> Bool: j.id == 3)):
-    print(job)
+let numbers = [1, 2, 3]
+if (let n = numbers.find(lambda(Int x) -> Bool: x > 1)):
+    print(n)   // 2
 ```
 
 ## at / slice
@@ -66,7 +68,7 @@ let n = [1, 2, 3].length()   // 3
 
 ## map
 
-Applies a function to each element and returns a new list. The callback must have an explicit return type.
+Applies a function to each element and returns a new list. The function is a lambda or a named function.
 
 ```
 let nums   = [1, 2, 3]
@@ -81,7 +83,10 @@ let parsed  = strings.map(toInteger)
 `list.parallelMap(fn)` spawns `fn(item)` for every item, awaits them all and returns the results in list order. It takes the name of a function; the same rules as for `spawn` apply to the items, and the first error is thrown as by `await`.
 
 ```
-let results = jobs.parallelMap(work)
+def work(Int n) -> Int:
+    return n * n
+
+let results = [1, 2, 3].parallelMap(work)
 ```
 
 ## filter
@@ -97,7 +102,8 @@ let evens = [1, 2, 3, 4].filter(lambda(Int x) -> Bool: x % 2 == 0)
 Calls a function on each element. What the callback returns is ignored.
 
 ```
-jobs.forEach(lambda(const Job job): spawn worker(job))
+["a", "b"].forEach(lambda(String s): print(s))
+[1, 2].forEach(print)
 ```
 
 ## The index
@@ -133,6 +139,10 @@ let List<Int> nums = [3, 1, 2]
 nums.sort()                                        // [1, 2, 3]
 nums.sort(lambda(Int a, Int b) -> Int: b - a)      // [3, 2, 1]
 ```
+
+## Changing a list
+
+The methods below change the list, so they are not allowed on a `const` one.
 
 ## push
 
@@ -184,4 +194,13 @@ Removes the element at the given index. Mutates in place.
 
 ```
 nums.delete(1)   // removes index 1
+```
+
+## resize
+
+Sets the length. New items are zero values.
+
+```
+let l = [1]
+l.resize(3)   // [1, 0, 0]
 ```

@@ -8,8 +8,11 @@
 | `Float` | 64-bit float | `3.14` |
 | `String` | UTF-8 string | `"hello"` |
 | `Bool` | true or false | `true` |
-| `Byte` | 8-bit unsigned integer, 0-255 (`uint8_t`) | `let Byte b = 65.toByte()` |
+| `Byte` | 8-bit unsigned integer, 0-255 (`uint8_t`) | `let Byte b = (65).toByte()` |
+| `Complex` | Complex number with `Float` parts | `complex(1.0, 2.0)` |
 | `None` | No value (return type only) | |
+
+Their methods and conversions are on [Numbers](/Floral/Types/Numbers.html) and [Strings](/Floral/Types/Strings.html).
 
 `Float` values print with up to 17 significant digits: `3.5` prints as `3.5`, but `0.1` prints as `0.10000000000000001`.
 
@@ -19,7 +22,7 @@ Generic types take a type parameter in angle brackets.
 
 ### `List<T>`
 
-An ordered, resizable list of elements of type `T`. See [Lists](/Floral/Methods/Lists.html) for methods and `genlist`.
+An ordered, resizable list of elements of type `T`. See [Lists](/Floral/Types/Lists.html) for methods and `genlist`.
 
 ```
 let List<String> names = ["alice", "bob"]
@@ -50,23 +53,11 @@ What `receive()` gives. `await` it to get the message, see [Threading](/Floral/T
 
 ### `Signal<T>`
 
-A synchronisation primitive for broadcasting a value to waiting threads. Declare as `shared` so multiple threads can access it.
+Hands a value to every thread waiting for it, see [Signals](/Floral/Types/Signal.html).
 
-| Method | Description |
-|--------|-------------|
-| `.wait()` | Blocks until `.notify()` is called; returns the value of type `T` |
-| `.notify(value?)` | Wakes all waiting threads and sets the carried value; defaults to zero value of `T` |
+### `Channel<T>`
 
-```
-shared Signal<String> sig
-
-def listener:
-    let msg = sig.wait()
-    print("received:", msg)
-
-spawn listener()
-sig.notify("hello")
-```
+A queue that any number of threads send to and receive from, see [Channels](/Floral/Threading/Threading.html).
 
 ### `TimeoutResponse<T>`
 
@@ -139,17 +130,21 @@ A `shared T?` (a global, or a shared class field such as `shared Node? next`) ta
 
 ```
 class Node:
+    let value = 1
     shared Node? next
+
+    def getValue() -> Int:
+        return value
 
     def nextValue() -> Int:
         if(let n = next):      // one locked read
-            return n.value()
+            return n.getValue()
         return -1
 ```
 
 ## Type aliases
 
-`type Name = OtherType` is another name for a type:
+`type Name = OtherType` is another name for a type. Like structs and classes, it can be used above its declaration.
 
 ```
 type Id = Int | String
@@ -157,6 +152,7 @@ type Numbers = List<Int>
 
 let Id id = 5
 ```
+
 
 It cannot be generic, and `shared`, `const` and `unsafe` go on the variable, not on the alias. A union cannot be assigned to a wider union yet.
 

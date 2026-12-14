@@ -161,25 +161,27 @@
 
 <body style="background-color: rgb(72,72,72);">
 
-    <div id="__link_train__"><a href="/Floral">Floral</a> > <a href="/Floral/Methods">Methods</a> > <a href="/Floral/Methods/Timer">Timer</a></div>
+    <div id="__link_train__"><a href="/Floral">Floral</a> > <a href="/Floral/Builtins">Builtins</a> > <a href="/Floral/Builtins/Math">Math</a></div>
     <div class="sidenav">
         <a href="https://fisharmnic.github.io/Floral/" style="font-size: larger; background-color:#7a7a7a">Home</a>
-        </details><details><summary>Classes</summary>
+        </details><details><summary>Builtins</summary>
+<a href="/Floral/Builtins/File.html">• File</a>
+<a href="/Floral/Builtins/Global.html">• Global</a>
+<a href="/Floral/Builtins/IO.html">• IO</a>
+<a href="/Floral/Builtins/Math.html">• Math</a>
+<a href="/Floral/Builtins/Process.html">• Process</a>
+<a href="/Floral/Builtins/Web.html">• Web</a>
+</details><details><summary>Classes</summary>
 <a href="/Floral/Classes/Classes.html">• Classes</a>
 </details><details><summary>Control</summary>
 <a href="/Floral/Control/Control.html">• Control</a>
 </details><details><summary>Functions</summary>
 <a href="/Floral/Functions/Functions.html">• Functions</a>
-</details><details><summary>Methods</summary>
-<a href="/Floral/Methods/Files.html">• Files</a>
-<a href="/Floral/Methods/Integers.html">• Integers</a>
-<a href="/Floral/Methods/IO.html">• IO</a>
-<a href="/Floral/Methods/Lists.html">• Lists</a>
-<a href="/Floral/Methods/Process.html">• Process</a>
-<a href="/Floral/Methods/Signal.html">• Signal</a>
-<a href="/Floral/Methods/Strings.html">• Strings</a>
-<a href="/Floral/Methods/Timer.html">• Timer</a>
-<a href="/Floral/Methods/Web.html">• Web</a>
+</details><details><summary>Libraries</summary>
+<a href="/Floral/Libraries/Pool.html">• Pool</a>
+<a href="/Floral/Libraries/SDL.html">• SDL</a>
+<a href="/Floral/Libraries/Timer.html">• Timer</a>
+<a href="/Floral/Libraries/Widget.html">• Widget</a>
 </details><details><summary>Modules</summary>
 <a href="/Floral/Modules/modules.html">• modules</a>
 </details><details><summary>Syntax</summary>
@@ -187,29 +189,61 @@
 </details><details><summary>Threading</summary>
 <a href="/Floral/Threading/Threading.html">• Threading</a>
 </details><details><summary>Types</summary>
+<a href="/Floral/Types/Lists.html">• Lists</a>
+<a href="/Floral/Types/Numbers.html">• Numbers</a>
+<a href="/Floral/Types/Signal.html">• Signal</a>
+<a href="/Floral/Types/Strings.html">• Strings</a>
 <a href="/Floral/Types/Structs.html">• Structs</a>
 <a href="/Floral/Types/Types.html">• Types</a>
 </details><details><summary>Variables</summary>
 <a href="/Floral/Variables/Variables.html">• Variables</a>
     </div>
 
-    <div id="__main__"><h1 id="timer">Timer</h1>
-<p>A stopwatch, from the <code>timer</code> library: <code>import &lt;timer&gt; as T</code>.</p>
-<pre><code>import &lt;timer&gt; as T
-
-const t = T.Timer()      // the clock starts here
-sleepMs(100)
-let ms = t.elapsed()     // milliseconds since the start, an Int
-t.start()                // start again from zero</code></pre>
-<p>Or bring the name in directly: <code>import Timer from &lt;timer&gt;</code>, then <code>Timer()</code>.</p>
-<p>A <code>Timer</code> is an object, so every thread that sees it reads the same clock, and restarting it from any thread is safe. For a clock of your own, make one in each thread.</p></div>
+    <div id="__main__"><h1 id="math">math</h1>
+<pre><code>print(math.sqrt(2.0))
+print(math.randomInt(1, 6))</code></pre>
+<table>
+<thead>
+<tr>
+<th id="functions">Functions</th>
+<th id="take_and_give">Take and give</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>sin</code> <code>cos</code> <code>tan</code> <code>asin</code> <code>acos</code> <code>atan</code> <code>sqrt</code> <code>exp</code> <code>log</code> <code>log2</code> <code>log10</code> <code>floor</code> <code>ceil</code> <code>round</code> <code>abs</code></td>
+<td><code>Float</code> to <code>Float</code></td>
+</tr>
+<tr>
+<td><code>atan2(y, x)</code> <code>pow(base, exp)</code> <code>min(a, b)</code> <code>max(a, b)</code></td>
+<td>two <code>Float</code>s to <code>Float</code></td>
+</tr>
+<tr>
+<td><code>absInt(x)</code> <code>minInt(a, b)</code> <code>maxInt(a, b)</code></td>
+<td><code>Int</code> to <code>Int</code></td>
+</tr>
+<tr>
+<td><code>random()</code></td>
+<td>a <code>Float</code> from 0 up to 1</td>
+</tr>
+<tr>
+<td><code>randomInt(min, max)</code></td>
+<td>an <code>Int</code> from <code>min</code> to <code>max</code></td>
+</tr>
+<tr>
+<td><code>pi()</code></td>
+<td>3.14159…</td>
+</tr>
+</tbody>
+</table>
+<p><code>**</code> raises to a power without <code>math</code>.</p></div>
 
     <div id="__right__"></div>
 
     <script>
         // Lightweight Floral highlighter; keyword list mirrors vscode-floral-highlight/syntaxes/daisy.tmLanguage.json
         (() => {
-            const KW = "if|elif|else|while|repeat|break|continue|return|end|try|catch|spawn|await|import|export|as|lock|let|def|class|type|lambda|declare|exposes|local|extends|const|shared|unsafe|this|true|false|None"
+            const KW = "if|elif|else|while|repeat|break|continue|return|end|try|catch|spawn|await|import|export|from|as|is|of|lock|let|def|function|class|type|lambda|lam|declare|exposes|local|extends|const|shared|unsafe|this|true|false|None"
             const re = new RegExp([
                 "(\\/\\/.*)",                    // comment
                 "(\"(?:\\\\.|[^\"\\\\])*\")",     // string

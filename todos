@@ -1,4 +1,5 @@
 FIX
+* a one line block closed with `end` is a syntax error (`if(x): break end`, `def noop: end`): accept it
 * held-object rule (walker.ts `origins`/`into`) rejects some safe code: passing a field object to a function value with a `const`
     parameter, and returning a new object from a function that was given one
 * speed: our own reference counter, cheap until a second thread starts (proposal, prototype first)

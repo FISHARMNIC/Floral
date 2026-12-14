@@ -10,19 +10,16 @@ def greet(String name):
     print("goodbye", name)
 ```
 
-A block can also be closed with `end`. It is required only for a block written inline on the same line as its header:
+A short block can be written on the line of its header. It ends with the line, and takes no `end`:
 
 ```
-if(x > 0): print("positive") end
-
-while(running): tick() end
-
-def noop: end
+let x = 5
+if(x > 0): print("positive")
 ```
 
-`end` on its own line is optional for indented blocks, which close by dedent.
+`end` on its own line is allowed after an indented block, and changes nothing.
 
-Lambdas never use `end` - their body is always a single expression:
+A lambda is not a block: its body is one expression.
 
 ```
 let double = lambda(Int x) -> Int: x * 2
@@ -73,9 +70,19 @@ print("double is ${x * 2}")
 print("type: ${x.toString()}")
 ```
 
+## Assignment
+
+`x = value` assigns, and `x += value` is short for `x = x + value` (also for strings and lists). There is no `-=`, `*=` or `++`.
+
+```
+let total = 1
+total += 2
+total = total * 3
+```
+
 ## Semicolons
 
-Semicolons are optional and ignored. They may be used for style or to separate statements on one line.
+Semicolons are optional. They separate statements on one line.
 
 ```
 let x = 1; let y = 2

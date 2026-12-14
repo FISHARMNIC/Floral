@@ -161,25 +161,27 @@
 
 <body style="background-color: rgb(72,72,72);">
 
-    <div id="__link_train__"><a href="/Floral">Floral</a> > <a href="/Floral/Methods">Methods</a> > <a href="/Floral/Methods/Lists">Lists</a></div>
+    <div id="__link_train__"><a href="/Floral">Floral</a> > <a href="/Floral/Types">Types</a> > <a href="/Floral/Types/Lists">Lists</a></div>
     <div class="sidenav">
         <a href="https://fisharmnic.github.io/Floral/" style="font-size: larger; background-color:#7a7a7a">Home</a>
-        </details><details><summary>Classes</summary>
+        </details><details><summary>Builtins</summary>
+<a href="/Floral/Builtins/File.html">• File</a>
+<a href="/Floral/Builtins/Global.html">• Global</a>
+<a href="/Floral/Builtins/IO.html">• IO</a>
+<a href="/Floral/Builtins/Math.html">• Math</a>
+<a href="/Floral/Builtins/Process.html">• Process</a>
+<a href="/Floral/Builtins/Web.html">• Web</a>
+</details><details><summary>Classes</summary>
 <a href="/Floral/Classes/Classes.html">• Classes</a>
 </details><details><summary>Control</summary>
 <a href="/Floral/Control/Control.html">• Control</a>
 </details><details><summary>Functions</summary>
 <a href="/Floral/Functions/Functions.html">• Functions</a>
-</details><details><summary>Methods</summary>
-<a href="/Floral/Methods/Files.html">• Files</a>
-<a href="/Floral/Methods/Integers.html">• Integers</a>
-<a href="/Floral/Methods/IO.html">• IO</a>
-<a href="/Floral/Methods/Lists.html">• Lists</a>
-<a href="/Floral/Methods/Process.html">• Process</a>
-<a href="/Floral/Methods/Signal.html">• Signal</a>
-<a href="/Floral/Methods/Strings.html">• Strings</a>
-<a href="/Floral/Methods/Timer.html">• Timer</a>
-<a href="/Floral/Methods/Web.html">• Web</a>
+</details><details><summary>Libraries</summary>
+<a href="/Floral/Libraries/Pool.html">• Pool</a>
+<a href="/Floral/Libraries/SDL.html">• SDL</a>
+<a href="/Floral/Libraries/Timer.html">• Timer</a>
+<a href="/Floral/Libraries/Widget.html">• Widget</a>
 </details><details><summary>Modules</summary>
 <a href="/Floral/Modules/modules.html">• modules</a>
 </details><details><summary>Syntax</summary>
@@ -187,6 +189,10 @@
 </details><details><summary>Threading</summary>
 <a href="/Floral/Threading/Threading.html">• Threading</a>
 </details><details><summary>Types</summary>
+<a href="/Floral/Types/Lists.html">• Lists</a>
+<a href="/Floral/Types/Numbers.html">• Numbers</a>
+<a href="/Floral/Types/Signal.html">• Signal</a>
+<a href="/Floral/Types/Strings.html">• Strings</a>
 <a href="/Floral/Types/Structs.html">• Structs</a>
 <a href="/Floral/Types/Types.html">• Types</a>
 </details><details><summary>Variables</summary>
@@ -194,21 +200,23 @@
     </div>
 
     <div id="__main__"><h1 id="lists">Lists</h1>
-<p>Methods are called with dot syntax: <code>list.method(args)</code>.</p>
+<p>Methods are called with dot syntax: <code>list.method(args)</code>. Waiting for the first of several threads with <code>next()</code> is on <a href="/Floral/Threading/Threading.html">Threading</a>.</p>
 <h2 id="creating-lists">Creating lists</h2>
 <p><code>genlist&lt;T&gt;(n)</code> makes a list of <code>n</code> zero values of type <code>T</code> (<code>0</code> for <code>Int</code>, <code>""</code> for <code>String</code>, <code>false</code> for <code>Bool</code>):</p>
 <pre><code>let zeros = genlist&lt;Int&gt;(5)   // [0, 0, 0, 0, 0]</code></pre>
 <p>An empty list needs a type: <code>let List&lt;Int&gt; a = []</code>.</p>
 <h2 id="joining">Joining</h2>
 <p><code>a + b</code> makes a new list with the items of both, and <code>a += b</code> is <code>a = a + b</code>: other names for the old list keep it as it was. <code>[x]</code> adds one item. The items are of one type (an <code>Int</code> list may be added to a <code>Float</code> list). As with <code>[x, y]</code>, the new list refers to the same nested lists, structs and objects; from a <code>const</code> list, nested lists and structs are copied.</p>
-<pre><code>let b = a + [3, 4]</code></pre>
+<pre><code>let a = [1, 2]
+let b = a + [3, 4]</code></pre>
 <h2 id="includes--indexof--lastindexof">includes / indexOf / lastIndexOf</h2>
 <p><code>includes(x)</code> says whether an item equals <code>x</code>, as <code>==</code> does. <code>indexOf(x)</code> and <code>lastIndexOf(x)</code> give its position, <code>-1</code> if there is none. Functions, handlers, channels and signals cannot be compared.</p>
 <pre><code>[1, 2, 3, 2].lastIndexOf(2)   // 3</code></pre>
 <h2 id="find--findindex--some--every">find / findIndex / some / every</h2>
 <p>The callback returns a <code>Bool</code>, and may take the index like the callback of <code>map</code>. <code>find</code> gives the first matching item as a <code>T?</code>, <code>findIndex</code> its position (<code>-1</code> if none), <code>some</code> and <code>every</code> a <code>Bool</code>.</p>
-<pre><code>if (const job = jobs.find(lambda(const Job j) -&gt; Bool: j.id == 3)):
-    print(job)</code></pre>
+<pre><code>let numbers = [1, 2, 3]
+if (let n = numbers.find(lambda(Int x) -&gt; Bool: x &gt; 1)):
+    print(n)   // 2</code></pre>
 <h2 id="at--slice">at / slice</h2>
 <p><code>at(i)</code> is the item at <code>i</code>, and <code>slice(start, end)</code> a new list of the items from <code>start</code> up to <code>end</code>, which defaults to the length. Negative positions count from the end.</p>
 <pre><code>[1, 2, 3].at(-1)      // 3
@@ -222,7 +230,7 @@ l.reverse()      // [3, 2, 1]</code></pre>
 <p>Returns the number of elements.</p>
 <pre><code>let n = [1, 2, 3].length()   // 3</code></pre>
 <h2 id="map">map</h2>
-<p>Applies a function to each element and returns a new list. The callback must have an explicit return type.</p>
+<p>Applies a function to each element and returns a new list. The function is a lambda or a named function.</p>
 <pre><code>let nums   = [1, 2, 3]
 let doubled = nums.map(lambda(Int x) -&gt; Int: x * 2)
 
@@ -230,13 +238,17 @@ let strings = ["1", "2", "3"]
 let parsed  = strings.map(toInteger)</code></pre>
 <h2 id="parallelmap">parallelMap</h2>
 <p><code>list.parallelMap(fn)</code> spawns <code>fn(item)</code> for every item, awaits them all and returns the results in list order. It takes the name of a function; the same rules as for <code>spawn</code> apply to the items, and the first error is thrown as by <code>await</code>.</p>
-<pre><code>let results = jobs.parallelMap(work)</code></pre>
+<pre><code>def work(Int n) -&gt; Int:
+    return n * n
+
+let results = [1, 2, 3].parallelMap(work)</code></pre>
 <h2 id="filter">filter</h2>
 <p>Returns a new list containing only elements for which the callback returns true.</p>
 <pre><code>let evens = [1, 2, 3, 4].filter(lambda(Int x) -&gt; Bool: x % 2 == 0)</code></pre>
 <h2 id="foreach">forEach</h2>
 <p>Calls a function on each element. What the callback returns is ignored.</p>
-<pre><code>jobs.forEach(lambda(const Job job): spawn worker(job))</code></pre>
+<pre><code>["a", "b"].forEach(lambda(String s): print(s))
+[1, 2].forEach(print)</code></pre>
 <h2 id="the-index">The index</h2>
 <p>The callbacks of <code>map</code>, <code>filter</code> and <code>forEach</code> may take the item's index as a second <code>Int</code> parameter.</p>
 <pre><code>let numbered = ["a", "b"].map(lambda(String s, Int i) -&gt; String: "${i}: ${s}")   // ["0: a", "1: b"]</code></pre>
@@ -251,6 +263,8 @@ let parsed  = strings.map(toInteger)</code></pre>
 <pre><code>let List&lt;Int&gt; nums = [3, 1, 2]
 nums.sort()                                        // [1, 2, 3]
 nums.sort(lambda(Int a, Int b) -&gt; Int: b - a)      // [3, 2, 1]</code></pre>
+<h2 id="changing-a-list">Changing a list</h2>
+<p>The methods below change the list, so they are not allowed on a <code>const</code> one.</p>
 <h2 id="push">push</h2>
 <p>Appends an element to the end of the list. Mutates in place.</p>
 <pre><code>let List&lt;Int&gt; nums = [1, 2, 3]
@@ -272,14 +286,18 @@ while(let job = jobs.tryPopFront()):
     print(job)</code></pre>
 <h2 id="delete">delete</h2>
 <p>Removes the element at the given index. Mutates in place.</p>
-<pre><code>nums.delete(1)   // removes index 1</code></pre></div>
+<pre><code>nums.delete(1)   // removes index 1</code></pre>
+<h2 id="resize">resize</h2>
+<p>Sets the length. New items are zero values.</p>
+<pre><code>let l = [1]
+l.resize(3)   // [1, 0, 0]</code></pre></div>
 
     <div id="__right__"></div>
 
     <script>
         // Lightweight Floral highlighter; keyword list mirrors vscode-floral-highlight/syntaxes/daisy.tmLanguage.json
         (() => {
-            const KW = "if|elif|else|while|repeat|break|continue|return|end|try|catch|spawn|await|import|export|as|lock|let|def|class|type|lambda|declare|exposes|local|extends|const|shared|unsafe|this|true|false|None"
+            const KW = "if|elif|else|while|repeat|break|continue|return|end|try|catch|spawn|await|import|export|from|as|is|of|lock|let|def|function|class|type|lambda|lam|declare|exposes|local|extends|const|shared|unsafe|this|true|false|None"
             const re = new RegExp([
                 "(\\/\\/.*)",                    // comment
                 "(\"(?:\\\\.|[^\"\\\\])*\")",     // string

@@ -161,25 +161,27 @@
 
 <body style="background-color: rgb(72,72,72);">
 
-    <div id="__link_train__"><a href="/Floral">Floral</a> > <a href="/Floral/Methods">Methods</a> > <a href="/Floral/Methods/Integers">Integers</a></div>
+    <div id="__link_train__"><a href="/Floral">Floral</a> > <a href="/Floral/Builtins">Builtins</a> > <a href="/Floral/Builtins/Global">Global</a></div>
     <div class="sidenav">
         <a href="https://fisharmnic.github.io/Floral/" style="font-size: larger; background-color:#7a7a7a">Home</a>
-        </details><details><summary>Classes</summary>
+        </details><details><summary>Builtins</summary>
+<a href="/Floral/Builtins/File.html">• File</a>
+<a href="/Floral/Builtins/Global.html">• Global</a>
+<a href="/Floral/Builtins/IO.html">• IO</a>
+<a href="/Floral/Builtins/Math.html">• Math</a>
+<a href="/Floral/Builtins/Process.html">• Process</a>
+<a href="/Floral/Builtins/Web.html">• Web</a>
+</details><details><summary>Classes</summary>
 <a href="/Floral/Classes/Classes.html">• Classes</a>
 </details><details><summary>Control</summary>
 <a href="/Floral/Control/Control.html">• Control</a>
 </details><details><summary>Functions</summary>
 <a href="/Floral/Functions/Functions.html">• Functions</a>
-</details><details><summary>Methods</summary>
-<a href="/Floral/Methods/Files.html">• Files</a>
-<a href="/Floral/Methods/Integers.html">• Integers</a>
-<a href="/Floral/Methods/IO.html">• IO</a>
-<a href="/Floral/Methods/Lists.html">• Lists</a>
-<a href="/Floral/Methods/Process.html">• Process</a>
-<a href="/Floral/Methods/Signal.html">• Signal</a>
-<a href="/Floral/Methods/Strings.html">• Strings</a>
-<a href="/Floral/Methods/Timer.html">• Timer</a>
-<a href="/Floral/Methods/Web.html">• Web</a>
+</details><details><summary>Libraries</summary>
+<a href="/Floral/Libraries/Pool.html">• Pool</a>
+<a href="/Floral/Libraries/SDL.html">• SDL</a>
+<a href="/Floral/Libraries/Timer.html">• Timer</a>
+<a href="/Floral/Libraries/Widget.html">• Widget</a>
 </details><details><summary>Modules</summary>
 <a href="/Floral/Modules/modules.html">• modules</a>
 </details><details><summary>Syntax</summary>
@@ -187,27 +189,76 @@
 </details><details><summary>Threading</summary>
 <a href="/Floral/Threading/Threading.html">• Threading</a>
 </details><details><summary>Types</summary>
+<a href="/Floral/Types/Lists.html">• Lists</a>
+<a href="/Floral/Types/Numbers.html">• Numbers</a>
+<a href="/Floral/Types/Signal.html">• Signal</a>
+<a href="/Floral/Types/Strings.html">• Strings</a>
 <a href="/Floral/Types/Structs.html">• Structs</a>
 <a href="/Floral/Types/Types.html">• Types</a>
 </details><details><summary>Variables</summary>
 <a href="/Floral/Variables/Variables.html">• Variables</a>
     </div>
 
-    <div id="__main__"><h1 id="integer-methods">Integer methods</h1>
-<p>Methods are called with dot syntax: <code>n.method()</code>.</p>
-<h2 id="tostring">toString</h2>
-<p>Converts the integer to its string representation.</p>
-<pre><code>let s = 42.toString()   // "42"</code></pre>
-<h2 id="tofloat">toFloat</h2>
-<p>Converts the integer to a float.</p>
-<pre><code>let f = 7.toFloat()   // 7.0</code></pre></div>
+    <div id="__main__"><h1 id="built-in-functions">Built-in functions</h1>
+<p>These need no import.</p>
+<table>
+<thead>
+<tr>
+<th id="function">Function</th>
+<th id="does">Does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>print(a, b, ...)</code></td>
+<td>Writes its arguments, separated by spaces.</td>
+</tr>
+<tr>
+<td><code>toInteger(s)</code>, <code>toFloat(s)</code></td>
+<td>Parse a <code>String</code>.</td>
+</tr>
+<tr>
+<td><code>toString(x)</code></td>
+<td>Any value as text.</td>
+</tr>
+<tr>
+<td><code>copy(x)</code></td>
+<td>A deep copy of a list, struct, <code>T?</code> or class object, see <a href="/Floral/Variables/Variables.html">Variables</a>.</td>
+</tr>
+<tr>
+<td><code>shareCopy(x)</code></td>
+<td>A new <code>shared</code> value holding a deep copy.</td>
+</tr>
+<tr>
+<td><code>complex(re, im)</code></td>
+<td>A <a href="/Floral/Types/Numbers.html">Complex</a> number.</td>
+</tr>
+<tr>
+<td><code>sleepMs(ms)</code></td>
+<td>Pauses this thread.</td>
+</tr>
+<tr>
+<td><code>waitUntil(condition)</code></td>
+<td>Waits for a condition on shared variables, see <a href="/Floral/Threading/Threading.html">Threading</a>.</td>
+</tr>
+<tr>
+<td><code>timeoutMs(handle, ms)</code></td>
+<td>Waits for a thread or a message for a limited time.</td>
+</tr>
+<tr>
+<td><code>cancelWhen(handle, condition)</code></td>
+<td>Cancels a thread once a condition is true.</td>
+</tr>
+</tbody>
+</table>
+<p><code>send</code>, <code>receive</code>, <code>canReceive</code> and <code>pending</code> are short for the <code>thread.parent</code> methods inside a thread. A function of your own with one of these names takes precedence.</p></div>
 
     <div id="__right__"></div>
 
     <script>
         // Lightweight Floral highlighter; keyword list mirrors vscode-floral-highlight/syntaxes/daisy.tmLanguage.json
         (() => {
-            const KW = "if|elif|else|while|repeat|break|continue|return|end|try|catch|spawn|await|import|export|as|lock|let|def|class|type|lambda|declare|exposes|local|extends|const|shared|unsafe|this|true|false|None"
+            const KW = "if|elif|else|while|repeat|break|continue|return|end|try|catch|spawn|await|import|export|from|as|is|of|lock|let|def|function|class|type|lambda|lam|declare|exposes|local|extends|const|shared|unsafe|this|true|false|None"
             const re = new RegExp([
                 "(\\/\\/.*)",                    // comment
                 "(\"(?:\\\\.|[^\"\\\\])*\")",     // string

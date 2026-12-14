@@ -38,6 +38,21 @@ catch {
     args = {};
 }
 
+const USAGE = `Usage:
+*    bud --run examples/showcase.bud       | compile and run
+*    bud examples/showcase.bud -o a.out    | compile to binary
+*    bud examples/showcase.bud --generate  | generate C++ code
+*    bud examples/showcase.bud --check     | print errors and warnings as JSON (--stdin reads the source from stdin)
+*    bud examples/showcase.bud --graph     | print who calls and spawns what as JSON
+*    bud shaders.bud --metal -o out.metal  | GPU functions to Metal Shading Language
+*    bud --run examples/showcase.bud -w    | run again after every change (works with any of the above)
+*    bud --docs                            | link to the documentation`;
+
+if (process.argv.includes('--help') || process.argv.includes('-h')) {
+    console.log(USAGE);
+    process.exit(0);
+}
+
 if (args.docs) {
     console.log('https://fisharmnic.github.io/Floral/');
     process.exit(0);
@@ -56,15 +71,7 @@ const extraCflags = args.cflags ?? '';
 const shouldTime = args.time;
 
 if (!session.inputFileStack.getActive() || (!shouldSave && !shouldRun && !shouldGenerate && !args.check && !args.metal)) {
-    console.error(`Usage:
-*    bud --run examples/showcase.bud       | compile and run
-*    bud examples/showcase.bud -o a.out    | compile to binary
-*    bud examples/showcase.bud --generate  | generate C++ code
-*    bud examples/showcase.bud --check     | print errors and warnings as JSON (--stdin reads the source from stdin)
-*    bud examples/showcase.bud --graph     | print who calls and spawns what as JSON
-*    bud shaders.bud --metal -o out.metal  | GPU functions to Metal Shading Language
-*    bud --run examples/showcase.bud -w    | run again after every change (works with any of the above)
-*    bud --docs                            | link to the documentation`);
+    console.error(USAGE);
     process.exit(1);
 }
 

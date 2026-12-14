@@ -166,19 +166,17 @@ else {
 }
 }
 export std::shared_ptr<bud_timer_1::Timer> timer = {};
-export Daisy::LocalList<Daisy::Threads::Handler<Daisy::_Local<ExitStatus>>> wd_handles = {};
 export Daisy::LocalList<Daisy::_Local<ExitStatus>> res = {};
 
 extern "C++" {
 int main()
 {
-    Daisy::builtin::file::_exe_path = "/Users/nico/Documents/DaisyLang/discard/p.bud";
+    Daisy::builtin::file::_exe_path = "p.bud";
 
     bud_timer_1::_daisyInit();
     jobs = Daisy::LocalList<Daisy::_Local<Job>>(Daisy::List<Daisy::_Local<Job>>{Daisy::_Local<Job>(((Job){.name = Daisy::String("SENSOR   "), .timeout_ms = static_cast<Daisy::Integer>(100)})), Daisy::_Local<Job>(((Job){.name = Daisy::String("TIMER    "), .timeout_ms = static_cast<Daisy::Integer>(200)})), Daisy::_Local<Job>(((Job){.name = Daisy::String("HOUSEKEEP"), .timeout_ms = static_cast<Daisy::Integer>(50)}))});
     timer = bud_timer_1::Timer::_Daisy_new();
-    wd_handles = Daisy::util::listmap(Daisy::deepCopy(jobs).get(), [&](const auto job, auto...) { return Daisy::Threads::spawn(watchdog_run, job.get()); });
-    res = Daisy::Threads::awaitAll(wd_handles.get());
+    res = Daisy::Threads::awaitAll(Daisy::util::listmap(Daisy::deepCopy(jobs).get(), [=](const auto __sp0, auto...) mutable { return Daisy::Threads::spawn(watchdog_run, __sp0.get()); }).get());
     Daisy::builtin::io::print((Daisy::String("All tasks exited in ") + Daisy::util::toString(timer->elapsed(Daisy::Threads::activeSlaveChannel)) + Daisy::String("ms\n")));
     Daisy::builtin::io::print(Daisy::util::listjoin(Daisy::util::listmap(res.get(), [&](const auto status, auto...) { return (Daisy::String("JOB[") + Daisy::util::toString(status.get().job.get().name) + Daisy::String("] EXIT[") + Daisy::util::toString(status.get().message) + Daisy::String("] ")); }).get(), Daisy::String("\n")));
     Daisy::builtin::io::print((Daisy::String("\n") + Daisy::util::toString(Daisy::util::listjoin(task_log->with([&](auto &__self) { return Daisy::deepCopy(Daisy::util::listmap(__self, [&](auto s, auto i, auto...) { return (Daisy::String("(") + Daisy::util::toString(Daisy::util::strpadend(Daisy::util::toString(i), static_cast<Daisy::Integer>(3))) + Daisy::String(") : ") + Daisy::util::toString(s)); })); }).get(), Daisy::String("\n")))));
@@ -194,37 +192,34 @@ int main()
 <br><br>
 
 ## Usage
-* install: `npm install -g && npm run build`
+* install: `npm install && npm run build && npm link`
 * run: `bud --run examples/showcase.bud`
-* `examples/libs/exec.bud` runs `bud` itself, so it needs `bud` on your PATH (e.g. `npm link`)
+* `examples/libs/exec.bud` runs `bud` itself, so it needs `bud` on your PATH
 * compile: `bud examples/showcase.bud -o a.out`
 * rerun on every save: `bud --run examples/showcase.bud --watch`
-* see generated code: `bud examples/showcase.bud --generate`  
-* documentation link: `bud --docs`
+* see the generated code: `bud examples/showcase.bud --generate`
+* open the documentation: `bud --docs`
 
 ## Status
-* variables: `let, shared, const, declare`
+* variables: `let, shared, const, unsafe, declare`
 * optionals: `Int? x`, `if(let n = x): ...` (also `elif`/`while`)
-* control flow: `if, elif, else, while, repeat, break, continue`, `a if cond else b`
+* control flow: `if, elif, else, while, repeat (counted or over a list), break, continue`, `a if cond else b`
 * locking: `lock(x): ...`, plus a warning on read-then-write races to shared variables
 * error handling: `try: ... catch(e): ...`
-* operators: `**` (exponentiation, Integer or Float)
-* functions and lambdas: `lambda(Int n) -> String: ...`
+* functions: defaults, named arguments, overloading, untyped parameters, lambdas, used in any order
 * types
-  * primitives: `Integer, String, Bool, Float, Byte, Complex, None`
-  * templates: `Handler, Future, List, Timeout, Signal`, `genlist<Int>(n)`
-  * custom structs: `type` (with `==`)
+  * primitives: `Int, Float, String, Bool, Byte, Complex, None`
+  * generic: `List, Handler, Future, Channel, Signal, TimeoutResponse, Function`, `genlist<Int>(n)`
+  * custom structs (`type`), aliases (`type Id = Int`), unions (`Int | String`, with `is`)
   * classes: `class Dog extends Animal:`, `this`, `local class`, field `exposes(get: ..., set: ...)`
   * string interpolation: `"my name is ${name}"`
 * `unsafe` for opting out of the thread-safety checks
-* threading: `spawn, await (also await a, b, c, or a list of handlers), timeout, signal`
-* the `thread` object: `thread.parent.send/receive/..., await thread.children`, or just `send(), receive(), canReceive(), pending()`
-* `receive()` gives a future: `await` it, or `timeoutMs(receive(), ms)`
-* spawned handler methods `.send, .receive, .done, .pending, ...etc`
-* js-like methods: `.split, .join, .map, ...etc`
-* type conversions: `.toInteger(), .toString(), ...etc` (first class versions too)
-* built-in libraries: `web, io, file, process, math`, plus `<sdl>`, `<widget>`, `<pool>`
-* import/export: `export def fn: ..., import "module" as myModule`, `import <sdl> as sdl`
+* threading: `spawn`, `await` (one, `a, b, c` or a list of handlers), `timeoutMs`, `cancelWhen`, channels, signals
+* the `thread` object: `thread.parent.send/receive`, `await thread.children`, or just `send(), receive(), canReceive(), pending()`
+* JS-like string and list methods: `.split, .join, .map, .find, ...`
+* built in: `file, io, math, process, web`
+* libraries: `<timer>`, `<pool>`, `<sdl>`, `<widget>`
+* import/export: `export def fn: ...`, `import "module" as myModule`, `import Timer from <timer>`
 * tooling: `bud --watch`, `bud --check`, `bud --metal` (Metal shaders written in Floral), VS Code extension
 
 ## AI Disclosure

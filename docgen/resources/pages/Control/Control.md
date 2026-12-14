@@ -97,11 +97,16 @@ catch(e):
 
 Thread cancellation (from `timeoutMs`) is never caught, so it always unwinds the thread.
 
+## Testing a union
+
+`x is T` asks which type a [union](/Floral/Types/Types.html) holds.
+
 ## Operators
 
 | Operator | Meaning |
 |----------|---------|
 | `**` | exponentiation |
+| `x += y` | short for `x = x + y`, the only one of its kind |
 | `==, !=` | equality |
 | `<, >, <=, >=` | comparison |
 | `+, -, *, /, %` | arithmetic |

@@ -1,12 +1,12 @@
 # Modules
 
-Files can be imported and exported in a JS-like fashion
+Files import from each other much as in JavaScript.
 
 ```
 // file 1
 export type Human = {String name, Int age}
 
-export def worker(Int a, shared String shaStr, Human human):
+export def worker(Int a, shared String shaStr, const Human human):
     print("Got a: ${a}")
     shaStr = "OKAY"
     print("Hello ${human.name} who is ${human.age} years old")
@@ -14,7 +14,7 @@ export def worker(Int a, shared String shaStr, Human human):
 
 ```
 // file 2
-import "module_export" as myModule;
+import "module_export" as myModule
 
 let a = 123
 shared b = "hi"
@@ -30,7 +30,7 @@ The path is relative to the importing file. A library kept elsewhere is imported
 import <sdl> as sdl
 ```
 
-Libraries come with `bud`, in the `lib/` folder of its install: `import <name>` finds `name.bud` or `name/name.bud` there (`<sdl>`, `<gui>`, `<pool>`).
+Libraries come with `bud`, in the `lib/` folder of its install: `import <name>` finds `name.bud` or `name/name.bud` there. They are [timer](/Floral/Libraries/Timer.html), [pool](/Floral/Libraries/Pool.html), [sdl](/Floral/Libraries/SDL.html) and [widget](/Floral/Libraries/Widget.html).
 
 Your own library folders can be added with a `"libs"` entry in a `.bconfig`: a folder, or a list of folders, relative to it. `bud` uses the nearest `.bconfig` that has one, from the main file's folder up, and looks there before its own `lib/`.
 

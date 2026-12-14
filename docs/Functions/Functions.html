@@ -164,22 +164,24 @@
     <div id="__link_train__"><a href="/Floral">Floral</a> > <a href="/Floral/Functions">Functions</a> > <a href="/Floral/Functions/Functions">Functions</a></div>
     <div class="sidenav">
         <a href="https://fisharmnic.github.io/Floral/" style="font-size: larger; background-color:#7a7a7a">Home</a>
-        </details><details><summary>Classes</summary>
+        </details><details><summary>Builtins</summary>
+<a href="/Floral/Builtins/File.html">• File</a>
+<a href="/Floral/Builtins/Global.html">• Global</a>
+<a href="/Floral/Builtins/IO.html">• IO</a>
+<a href="/Floral/Builtins/Math.html">• Math</a>
+<a href="/Floral/Builtins/Process.html">• Process</a>
+<a href="/Floral/Builtins/Web.html">• Web</a>
+</details><details><summary>Classes</summary>
 <a href="/Floral/Classes/Classes.html">• Classes</a>
 </details><details><summary>Control</summary>
 <a href="/Floral/Control/Control.html">• Control</a>
 </details><details><summary>Functions</summary>
 <a href="/Floral/Functions/Functions.html">• Functions</a>
-</details><details><summary>Methods</summary>
-<a href="/Floral/Methods/Files.html">• Files</a>
-<a href="/Floral/Methods/Integers.html">• Integers</a>
-<a href="/Floral/Methods/IO.html">• IO</a>
-<a href="/Floral/Methods/Lists.html">• Lists</a>
-<a href="/Floral/Methods/Process.html">• Process</a>
-<a href="/Floral/Methods/Signal.html">• Signal</a>
-<a href="/Floral/Methods/Strings.html">• Strings</a>
-<a href="/Floral/Methods/Timer.html">• Timer</a>
-<a href="/Floral/Methods/Web.html">• Web</a>
+</details><details><summary>Libraries</summary>
+<a href="/Floral/Libraries/Pool.html">• Pool</a>
+<a href="/Floral/Libraries/SDL.html">• SDL</a>
+<a href="/Floral/Libraries/Timer.html">• Timer</a>
+<a href="/Floral/Libraries/Widget.html">• Widget</a>
 </details><details><summary>Modules</summary>
 <a href="/Floral/Modules/modules.html">• modules</a>
 </details><details><summary>Syntax</summary>
@@ -187,6 +189,10 @@
 </details><details><summary>Threading</summary>
 <a href="/Floral/Threading/Threading.html">• Threading</a>
 </details><details><summary>Types</summary>
+<a href="/Floral/Types/Lists.html">• Lists</a>
+<a href="/Floral/Types/Numbers.html">• Numbers</a>
+<a href="/Floral/Types/Signal.html">• Signal</a>
+<a href="/Floral/Types/Strings.html">• Strings</a>
 <a href="/Floral/Types/Structs.html">• Structs</a>
 <a href="/Floral/Types/Types.html">• Types</a>
 </details><details><summary>Variables</summary>
@@ -240,7 +246,7 @@ def greet(String name):
 </table>
 <p>Class objects are always references, so a parameter that takes one must be marked: <code>const</code> to only read it, <code>shared</code> to change it (the argument is then made with <code>shared x = ...</code>, or is a new object such as <code>Bag()</code>; <code>shared Bag?</code> also takes <code>None</code>). An override marks its parameters as the base does. A <code>const</code> parameter is not copied on a call, so if the same data is changed during the call (through a global, say) the function sees the change.</p>
 <p>Only <code>unsafe</code> data can be passed to an <code>unsafe</code> parameter. Such a parameter cannot be reassigned, change its items or fields instead, and a function that has one cannot be used as a value.</p>
-<p>A plain list or struct parameter gives a warning, because copying large data on every call is slow. If the function never changes it, mark it <code>const</code>. If it does, the caller will not see the change: use <code>shared</code> to change the caller's value, or take it as <code>const</code> and copy it with <code>copy()</code> when a copy is what you want:</p>
+<p>A plain list or struct parameter is an error when the function never changes it (copying it on every call would be wasted: mark it <code>const</code>), and when it does change it (the caller would not see the change): use <code>shared</code> to change the caller's value, or take it as <code>const</code> and copy it with <code>copy()</code> when a copy is what you want:</p>
 <pre><code>def fill(shared List&lt;Int&gt; items):
     items.push(1)
 
@@ -305,23 +311,32 @@ let Function&lt;Int, String, String&gt; f = total</code></pre>
         return hi
     return x</code></pre>
 <h2 id="lambdas">Lambdas</h2>
-<p>Anonymous functions are written with <code>lam</code> or <code>lambda</code>. A return type annotation is required when passing to methods like <code>map</code>. Parameters that take an object, list or struct are marked <code>const</code> or <code>shared</code> like function parameters (lists and structs also allow <code>unsafe</code>).</p>
+<p>Anonymous functions are written with <code>lam</code> or <code>lambda</code>. The return type can usually be left out. Parameters that take an object, list or struct are marked <code>const</code> or <code>shared</code> like function parameters (lists and structs also allow <code>unsafe</code>).</p>
 <pre><code>let double = lambda(Int x) -&gt; Int: x * 2
 
 let nums = [1, 2, 3]
 let tripled = nums.map(lambda(Int x) -&gt; Int: x * 3)</code></pre>
-<p>A lambda body is a single expression. Lambdas capture the surrounding scope by reference.</p>
-<h2 id="first-class-functions">First-class functions</h2>
-<p>Named functions and built-in converters can be passed directly without wrapping in a lambda:</p>
+<p>A lambda body is a single expression. A lambda keeps the values its local variables had when it was made. Lists, structs and objects are the same ones, not copies, and globals and <code>shared</code> values are read when it runs.</p>
+<pre><code>def demo:
+    let n = 1
+    let f = lam() -&gt; Int: n
+    n = 2
+    print(f())   // 1
+
+demo()</code></pre>
+<h2 id="functions-as-values">Functions as values</h2>
+<p>A named function, or a builtin such as <code>print</code>, <code>toString</code> or <code>toInteger</code>, can be passed where a function is expected:</p>
 <pre><code>let strings = ["1", "2", "3"]
-let nums = strings.map(toInteger)</code></pre></div>
+let nums = strings.map(toInteger)
+nums.forEach(print)</code></pre>
+<p>A function can also be kept in a variable or a struct field and called there. <code>spawn f</code> without a call is a function that starts <code>f</code> on a new thread, see <a href="/Floral/Threading/Threading.html">Threading</a>.</p></div>
 
     <div id="__right__"></div>
 
     <script>
         // Lightweight Floral highlighter; keyword list mirrors vscode-floral-highlight/syntaxes/daisy.tmLanguage.json
         (() => {
-            const KW = "if|elif|else|while|repeat|break|continue|return|end|try|catch|spawn|await|import|export|as|lock|let|def|class|type|lambda|declare|exposes|local|extends|const|shared|unsafe|this|true|false|None"
+            const KW = "if|elif|else|while|repeat|break|continue|return|end|try|catch|spawn|await|import|export|from|as|is|of|lock|let|def|function|class|type|lambda|lam|declare|exposes|local|extends|const|shared|unsafe|this|true|false|None"
             const re = new RegExp([
                 "(\\/\\/.*)",                    // comment
                 "(\"(?:\\\\.|[^\"\\\\])*\")",     // string

@@ -164,22 +164,24 @@
     <div id="__link_train__"><a href="/Floral">Floral</a> > <a href="/Floral/index">index</a></div>
     <div class="sidenav">
         <a href="https://fisharmnic.github.io/Floral/" style="font-size: larger; background-color:#7a7a7a">Home</a>
-        </details><details><summary>Classes</summary>
+        </details><details><summary>Builtins</summary>
+<a href="/Floral/Builtins/File.html">• File</a>
+<a href="/Floral/Builtins/Global.html">• Global</a>
+<a href="/Floral/Builtins/IO.html">• IO</a>
+<a href="/Floral/Builtins/Math.html">• Math</a>
+<a href="/Floral/Builtins/Process.html">• Process</a>
+<a href="/Floral/Builtins/Web.html">• Web</a>
+</details><details><summary>Classes</summary>
 <a href="/Floral/Classes/Classes.html">• Classes</a>
 </details><details><summary>Control</summary>
 <a href="/Floral/Control/Control.html">• Control</a>
 </details><details><summary>Functions</summary>
 <a href="/Floral/Functions/Functions.html">• Functions</a>
-</details><details><summary>Methods</summary>
-<a href="/Floral/Methods/Files.html">• Files</a>
-<a href="/Floral/Methods/Integers.html">• Integers</a>
-<a href="/Floral/Methods/IO.html">• IO</a>
-<a href="/Floral/Methods/Lists.html">• Lists</a>
-<a href="/Floral/Methods/Process.html">• Process</a>
-<a href="/Floral/Methods/Signal.html">• Signal</a>
-<a href="/Floral/Methods/Strings.html">• Strings</a>
-<a href="/Floral/Methods/Timer.html">• Timer</a>
-<a href="/Floral/Methods/Web.html">• Web</a>
+</details><details><summary>Libraries</summary>
+<a href="/Floral/Libraries/Pool.html">• Pool</a>
+<a href="/Floral/Libraries/SDL.html">• SDL</a>
+<a href="/Floral/Libraries/Timer.html">• Timer</a>
+<a href="/Floral/Libraries/Widget.html">• Widget</a>
 </details><details><summary>Modules</summary>
 <a href="/Floral/Modules/modules.html">• modules</a>
 </details><details><summary>Syntax</summary>
@@ -187,6 +189,10 @@
 </details><details><summary>Threading</summary>
 <a href="/Floral/Threading/Threading.html">• Threading</a>
 </details><details><summary>Types</summary>
+<a href="/Floral/Types/Lists.html">• Lists</a>
+<a href="/Floral/Types/Numbers.html">• Numbers</a>
+<a href="/Floral/Types/Signal.html">• Signal</a>
+<a href="/Floral/Types/Strings.html">• Strings</a>
 <a href="/Floral/Types/Structs.html">• Structs</a>
 <a href="/Floral/Types/Types.html">• Types</a>
 </details><details><summary>Variables</summary>
@@ -194,25 +200,39 @@
     </div>
 
     <div id="__main__"><h1 id="floral">Floral</h1>
-<p>Floral is a thread-focused language that compiles to C++. Concurrency is a first-class concept: threads are spawned like function calls and communicate through message passing.</p>
+<p>Floral is a thread-focused language with a Python-like syntax that compiles to C++. Any function can be <code>spawn</code>ed and <code>await</code>ed, threads talk by message passing, and the compiler checks what threads share.</p>
 <h2 id="quick-example">Quick example</h2>
 <pre><code>shared counter = 0
 
-def worker(shared Int n, Int steps) -&gt; Int:
-    while(n &lt; steps):
+def worker(shared Int n, Int steps):
+    repeat(let i = 0, steps):
         n = n + 1
-    return n
 
-let handle = spawn worker(counter, 10)
-let result = await handle
-print("result:", result)</code></pre></div>
+let a = spawn worker(counter, 100)
+let b = spawn worker(counter, 100)
+await a, b
+print("result:", counter)   // 200</code></pre>
+<h2 id="where-to-look">Where to look</h2>
+<ul>
+<li><a href="/Floral/Syntax/Syntax.html">Syntax</a>, <a href="/Floral/Variables/Variables.html">Variables</a>, <a href="/Floral/Control/Control.html">Control flow</a>, <a href="/Floral/Functions/Functions.html">Functions</a>, <a href="/Floral/Classes/Classes.html">Classes</a></li>
+<li><strong>Types</strong>: <a href="/Floral/Types/Types.html">overview</a>, <a href="/Floral/Types/Numbers.html">numbers</a>, <a href="/Floral/Types/Strings.html">strings</a>, <a href="/Floral/Types/Lists.html">lists</a>, <a href="/Floral/Types/Structs.html">structs</a>, <a href="/Floral/Types/Signal.html">signals</a></li>
+<li><a href="/Floral/Threading/Threading.html">Threading</a> and <a href="/Floral/Modules/modules.html">Modules</a></li>
+<li><strong>Built in</strong>, no import needed: <a href="/Floral/Builtins/Global.html">functions</a>, <a href="/Floral/Builtins/File.html">file</a>, <a href="/Floral/Builtins/IO.html">io</a>, <a href="/Floral/Builtins/Math.html">math</a>, <a href="/Floral/Builtins/Process.html">process</a>, <a href="/Floral/Builtins/Web.html">web</a></li>
+<li><strong>Libraries</strong>, imported by name: <a href="/Floral/Libraries/Timer.html">timer</a>, <a href="/Floral/Libraries/Pool.html">pool</a>, <a href="/Floral/Libraries/SDL.html">sdl</a>, <a href="/Floral/Libraries/Widget.html">widget</a></li>
+</ul>
+<h2 id="running-a-program">Running a program</h2>
+<pre><code class="sh language-sh">bud --run main.bud            # build and run
+bud main.bud -o app           # build a program
+bud --run main.bud --watch    # run again on every save
+bud main.bud --check          # errors and warnings only
+bud main.bud --generate       # write the C++</code></pre></div>
 
     <div id="__right__"></div>
 
     <script>
         // Lightweight Floral highlighter; keyword list mirrors vscode-floral-highlight/syntaxes/daisy.tmLanguage.json
         (() => {
-            const KW = "if|elif|else|while|repeat|break|continue|return|end|try|catch|spawn|await|import|export|as|lock|let|def|class|type|lambda|declare|exposes|local|extends|const|shared|unsafe|this|true|false|None"
+            const KW = "if|elif|else|while|repeat|break|continue|return|end|try|catch|spawn|await|import|export|from|as|is|of|lock|let|def|function|class|type|lambda|lam|declare|exposes|local|extends|const|shared|unsafe|this|true|false|None"
             const re = new RegExp([
                 "(\\/\\/.*)",                    // comment
                 "(\"(?:\\\\.|[^\"\\\\])*\")",     // string

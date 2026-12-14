@@ -161,25 +161,27 @@
 
 <body style="background-color: rgb(72,72,72);">
 
-    <div id="__link_train__"><a href="/Floral">Floral</a> > <a href="/Floral/Methods">Methods</a> > <a href="/Floral/Methods/Signal">Signal</a></div>
+    <div id="__link_train__"><a href="/Floral">Floral</a> > <a href="/Floral/Libraries">Libraries</a> > <a href="/Floral/Libraries/SDL">SDL</a></div>
     <div class="sidenav">
         <a href="https://fisharmnic.github.io/Floral/" style="font-size: larger; background-color:#7a7a7a">Home</a>
-        </details><details><summary>Classes</summary>
+        </details><details><summary>Builtins</summary>
+<a href="/Floral/Builtins/File.html">• File</a>
+<a href="/Floral/Builtins/Global.html">• Global</a>
+<a href="/Floral/Builtins/IO.html">• IO</a>
+<a href="/Floral/Builtins/Math.html">• Math</a>
+<a href="/Floral/Builtins/Process.html">• Process</a>
+<a href="/Floral/Builtins/Web.html">• Web</a>
+</details><details><summary>Classes</summary>
 <a href="/Floral/Classes/Classes.html">• Classes</a>
 </details><details><summary>Control</summary>
 <a href="/Floral/Control/Control.html">• Control</a>
 </details><details><summary>Functions</summary>
 <a href="/Floral/Functions/Functions.html">• Functions</a>
-</details><details><summary>Methods</summary>
-<a href="/Floral/Methods/Files.html">• Files</a>
-<a href="/Floral/Methods/Integers.html">• Integers</a>
-<a href="/Floral/Methods/IO.html">• IO</a>
-<a href="/Floral/Methods/Lists.html">• Lists</a>
-<a href="/Floral/Methods/Process.html">• Process</a>
-<a href="/Floral/Methods/Signal.html">• Signal</a>
-<a href="/Floral/Methods/Strings.html">• Strings</a>
-<a href="/Floral/Methods/Timer.html">• Timer</a>
-<a href="/Floral/Methods/Web.html">• Web</a>
+</details><details><summary>Libraries</summary>
+<a href="/Floral/Libraries/Pool.html">• Pool</a>
+<a href="/Floral/Libraries/SDL.html">• SDL</a>
+<a href="/Floral/Libraries/Timer.html">• Timer</a>
+<a href="/Floral/Libraries/Widget.html">• Widget</a>
 </details><details><summary>Modules</summary>
 <a href="/Floral/Modules/modules.html">• modules</a>
 </details><details><summary>Syntax</summary>
@@ -187,34 +189,82 @@
 </details><details><summary>Threading</summary>
 <a href="/Floral/Threading/Threading.html">• Threading</a>
 </details><details><summary>Types</summary>
+<a href="/Floral/Types/Lists.html">• Lists</a>
+<a href="/Floral/Types/Numbers.html">• Numbers</a>
+<a href="/Floral/Types/Signal.html">• Signal</a>
+<a href="/Floral/Types/Strings.html">• Strings</a>
 <a href="/Floral/Types/Structs.html">• Structs</a>
 <a href="/Floral/Types/Types.html">• Types</a>
 </details><details><summary>Variables</summary>
 <a href="/Floral/Variables/Variables.html">• Variables</a>
     </div>
 
-    <div id="__main__"><h1 id="signal">Signal</h1>
-<p>A <code>Signal&lt;T&gt;</code> lets threads block until another thread sends a value. Declare one as a shared variable so all threads can access it.</p>
-<pre><code>shared Signal&lt;Int&gt; sig
+    <div id="__main__"><h1 id="sdl">SDL</h1>
+<p>A window to draw in, with keyboard, mouse and sound. It needs SDL2 installed.</p>
+<pre><code>import &lt;sdl&gt; as sdl
 
-def worker:
-    print("waiting...")
-    let val = sig.wait()
-    print("got", val)
-end
-
-spawn worker()
-sleepMs(10) // if notify triggers before wait, thread will never see it
-sig.notify(42)</code></pre>
-<p><code>.wait()</code> blocks the calling thread until <code>.notify()</code> is called and returns the value passed to <code>notify</code>. All threads currently waiting on the signal are unblocked at once.</p>
-<p><code>.notify(value)</code> sets the signal's value and wakes every waiting thread. If no value is given it uses the zero value of <code>T</code>.</p></div>
+sdl.window("demo", 400, 300, 0, 0, true)
+let running = true
+while(running):
+    while(sdl.pollEvent()):
+        if(sdl.eventIs(sdl.SDL_QUIT)):
+            running = false
+    sdl.clear(sdl.Color{red: 0, green: 0, blue: 0})
+    sdl.line(0.0, 0.0, sdl.mouseX(), sdl.mouseY(), sdl.Color{red: 255, green: 255, blue: 255})
+    sdl.present()
+sdl.stop()</code></pre>
+<p>Window calls belong on the main thread.</p>
+<h2 id="window-and-drawing">Window and drawing</h2>
+<table>
+<thead>
+<tr>
+<th id="function">Function</th>
+<th id="does">Does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>window(title, width, height, pixelsWide, pixelsHigh, vsync)</code></td>
+<td>Opens the window. The pixel size is for <code>show</code>, 0 to draw shapes.</td>
+</tr>
+<tr>
+<td><code>clear(color)</code>, <code>present()</code></td>
+<td>Start and show a frame of shapes.</td>
+</tr>
+<tr>
+<td><code>line(x1, y1, x2, y2, color)</code>, <code>point(x, y, color)</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>rect(x, y, w, h, color)</code>, <code>fillRect(...)</code></td>
+<td>Outline or filled.</td>
+</tr>
+<tr>
+<td><code>show(pixels, width)</code></td>
+<td>Shows an <code>unsafe List&lt;Byte&gt;</code> of red, green, blue bytes, row by row.</td>
+</tr>
+<tr>
+<td><code>setTitle</code>, <code>windowWidth</code>, <code>windowHeight</code>, <code>resizable</code>, <code>fullscreen</code>, <code>showCursor</code></td>
+<td></td>
+</tr>
+<tr>
+<td><code>hint(name, value)</code></td>
+<td>An SDL hint, before <code>window</code>.</td>
+</tr>
+</tbody>
+</table>
+<h2 id="events">Events</h2>
+<p>Call <code>pollEvent()</code> until it is false, and ask about each event with <code>eventIs(sdl.SDL_...)</code>. Then <code>keyCode</code>, <code>keyName</code>, <code>keyMod</code>, <code>keyRepeat</code>, <code>text</code>, <code>mouseButton</code>, <code>clicks</code>, <code>eventX</code>, <code>eventY</code>, <code>windowEvent</code>, <code>eventWidth</code>, <code>eventHeight</code>, <code>droppedFile</code>, <code>wheelX</code>, <code>wheelY</code>, <code>pinch</code>, <code>mouseDX</code> and <code>mouseDY</code> tell about it.</p>
+<p>For the state right now: <code>mouseX</code>, <code>mouseY</code>, <code>mouseDown(button)</code>, <code>mouseHeld</code>, <code>keyHeld(scancode)</code>, <code>modHeld(mod)</code> and <code>captureMouse(on)</code>. <code>key()</code> is a simpler way to read keys: the next character pressed, -1 to quit, 0 when there is none.</p>
+<h2 id="sound">Sound</h2>
+<p><code>audioOpen(rate)</code> opens stereo output, <code>audioQueue(samples)</code> adds an <code>unsafe List&lt;Float&gt;</code> of samples (left, right, left, …), and <code>audioQueued()</code> says how much is still waiting.</p></div>
 
     <div id="__right__"></div>
 
     <script>
         // Lightweight Floral highlighter; keyword list mirrors vscode-floral-highlight/syntaxes/daisy.tmLanguage.json
         (() => {
-            const KW = "if|elif|else|while|repeat|break|continue|return|end|try|catch|spawn|await|import|export|as|lock|let|def|class|type|lambda|declare|exposes|local|extends|const|shared|unsafe|this|true|false|None"
+            const KW = "if|elif|else|while|repeat|break|continue|return|end|try|catch|spawn|await|import|export|from|as|is|of|lock|let|def|function|class|type|lambda|lam|declare|exposes|local|extends|const|shared|unsafe|this|true|false|None"
             const re = new RegExp([
                 "(\\/\\/.*)",                    // comment
                 "(\"(?:\\\\.|[^\"\\\\])*\")",     // string

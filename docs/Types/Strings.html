@@ -161,25 +161,27 @@
 
 <body style="background-color: rgb(72,72,72);">
 
-    <div id="__link_train__"><a href="/Floral">Floral</a> > <a href="/Floral/Methods">Methods</a> > <a href="/Floral/Methods/Strings">Strings</a></div>
+    <div id="__link_train__"><a href="/Floral">Floral</a> > <a href="/Floral/Types">Types</a> > <a href="/Floral/Types/Strings">Strings</a></div>
     <div class="sidenav">
         <a href="https://fisharmnic.github.io/Floral/" style="font-size: larger; background-color:#7a7a7a">Home</a>
-        </details><details><summary>Classes</summary>
+        </details><details><summary>Builtins</summary>
+<a href="/Floral/Builtins/File.html">• File</a>
+<a href="/Floral/Builtins/Global.html">• Global</a>
+<a href="/Floral/Builtins/IO.html">• IO</a>
+<a href="/Floral/Builtins/Math.html">• Math</a>
+<a href="/Floral/Builtins/Process.html">• Process</a>
+<a href="/Floral/Builtins/Web.html">• Web</a>
+</details><details><summary>Classes</summary>
 <a href="/Floral/Classes/Classes.html">• Classes</a>
 </details><details><summary>Control</summary>
 <a href="/Floral/Control/Control.html">• Control</a>
 </details><details><summary>Functions</summary>
 <a href="/Floral/Functions/Functions.html">• Functions</a>
-</details><details><summary>Methods</summary>
-<a href="/Floral/Methods/Files.html">• Files</a>
-<a href="/Floral/Methods/Integers.html">• Integers</a>
-<a href="/Floral/Methods/IO.html">• IO</a>
-<a href="/Floral/Methods/Lists.html">• Lists</a>
-<a href="/Floral/Methods/Process.html">• Process</a>
-<a href="/Floral/Methods/Signal.html">• Signal</a>
-<a href="/Floral/Methods/Strings.html">• Strings</a>
-<a href="/Floral/Methods/Timer.html">• Timer</a>
-<a href="/Floral/Methods/Web.html">• Web</a>
+</details><details><summary>Libraries</summary>
+<a href="/Floral/Libraries/Pool.html">• Pool</a>
+<a href="/Floral/Libraries/SDL.html">• SDL</a>
+<a href="/Floral/Libraries/Timer.html">• Timer</a>
+<a href="/Floral/Libraries/Widget.html">• Widget</a>
 </details><details><summary>Modules</summary>
 <a href="/Floral/Modules/modules.html">• modules</a>
 </details><details><summary>Syntax</summary>
@@ -187,30 +189,35 @@
 </details><details><summary>Threading</summary>
 <a href="/Floral/Threading/Threading.html">• Threading</a>
 </details><details><summary>Types</summary>
+<a href="/Floral/Types/Lists.html">• Lists</a>
+<a href="/Floral/Types/Numbers.html">• Numbers</a>
+<a href="/Floral/Types/Signal.html">• Signal</a>
+<a href="/Floral/Types/Strings.html">• Strings</a>
 <a href="/Floral/Types/Structs.html">• Structs</a>
 <a href="/Floral/Types/Types.html">• Types</a>
 </details><details><summary>Variables</summary>
 <a href="/Floral/Variables/Variables.html">• Variables</a>
     </div>
 
-    <div id="__main__"><h1 id="string-methods">String methods</h1>
+    <div id="__main__"><h1 id="strings">Strings</h1>
 <p>Methods are called with dot syntax: <code>str.method(args)</code>.</p>
+<p>A string cannot be indexed with <code>[]</code>, use <code>at</code>. <code>+</code> joins two strings, and <code>"${x}"</code> puts a value into one.</p>
 <h2 id="length">length</h2>
 <p>Returns the number of characters.</p>
 <pre><code>let n = "hello".length()   // 5</code></pre>
 <h2 id="at">at</h2>
 <p>Returns the character at a given index. Negative indices count from the end.</p>
-<pre><code>let ch = "hello".at(0)    // "h"
-let ch = "hello".at(-1)   // "o"</code></pre>
+<pre><code>let first = "hello".at(0)    // "h"
+let last = "hello".at(-1)    // "o"</code></pre>
 <h2 id="slice">slice</h2>
 <p>Returns a substring from <code>start</code> (inclusive) to <code>end</code> (exclusive). Negative indices count from the end. <code>end</code> defaults to the length of the string.</p>
-<pre><code>let s = "hello world".slice(6, 11)   // "world"
-let s = "hello".slice(1)             // "ello"</code></pre>
+<pre><code>let word = "hello world".slice(6, 11)   // "world"
+let rest = "hello".slice(1)             // "ello"</code></pre>
 <h2 id="padstart--padend">padStart / padEnd</h2>
 <p>Pads the string to <code>length</code> characters, at the start or the end. <code>fill</code> defaults to a space and is repeated, and cut, to fit. A string already that long comes back unchanged.</p>
-<pre><code>let s = "7".padStart(3, "0")     // "007"
-let s = "ab".padEnd(5)           // "ab   "
-let s = "x".padStart(6, "ab")    // "ababax"</code></pre>
+<pre><code>let a = "7".padStart(3, "0")     // "007"
+let b = "ab".padEnd(5)           // "ab   "
+let c = "x".padStart(6, "ab")    // "ababax"</code></pre>
 <h2 id="includes--startswith--endswith">includes / startsWith / endsWith</h2>
 <pre><code>"hello".includes("ell")    // true
 "hello".startsWith("he")   // true</code></pre>
@@ -230,18 +237,20 @@ let s = "x".padStart(6, "ab")    // "ababax"</code></pre>
 <p>Splits the string by a delimiter and returns a <code>List&lt;String&gt;</code>.</p>
 <pre><code>let parts = "a,b,c".split(",")   // ["a", "b", "c"]</code></pre>
 <h2 id="tointeger">toInteger</h2>
-<p>Parses the string as an integer.</p>
+<p>Parses the number at the start of the string: <code>"12x"</code> gives 12. A string with no number there is an error that <code>try</code> can catch.</p>
 <pre><code>let n = "42".toInteger()   // 42</code></pre>
 <h2 id="tofloat">toFloat</h2>
 <p>Parses the string as a float.</p>
-<pre><code>let f = "3.14".toFloat()</code></pre></div>
+<pre><code>let f = "3.14".toFloat()</code></pre>
+<h2 id="tostring">toString</h2>
+<p>The string itself, so that code can call <code>toString()</code> on any simple value.</p></div>
 
     <div id="__right__"></div>
 
     <script>
         // Lightweight Floral highlighter; keyword list mirrors vscode-floral-highlight/syntaxes/daisy.tmLanguage.json
         (() => {
-            const KW = "if|elif|else|while|repeat|break|continue|return|end|try|catch|spawn|await|import|export|as|lock|let|def|class|type|lambda|declare|exposes|local|extends|const|shared|unsafe|this|true|false|None"
+            const KW = "if|elif|else|while|repeat|break|continue|return|end|try|catch|spawn|await|import|export|from|as|is|of|lock|let|def|function|class|type|lambda|lam|declare|exposes|local|extends|const|shared|unsafe|this|true|false|None"
             const re = new RegExp([
                 "(\\/\\/.*)",                    // comment
                 "(\"(?:\\\\.|[^\"\\\\])*\")",     // string

@@ -8,7 +8,8 @@ VS Code support for the Floral programming language (`.bud` files).
 
 - **Errors and warnings** from the real compiler, as you type
 - **Completion** for keywords, your declarations, built-ins, methods after `.`, and imported modules
-- **Hover** with signatures and the `//` comments above a declaration
+- **Hover** with signatures and the `//` comments above a declaration, and the narrowed type of a union inside `if (x is T):`
+- **Inline hints** showing where a value is passed as a `ref` or a `copy`
 - **Go to definition**, including into imported files
 - **Signature help** while typing arguments
 - **Outline** and breadcrumbs

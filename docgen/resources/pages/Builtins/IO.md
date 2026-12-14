@@ -1,6 +1,6 @@
-# IO methods
+# io
 
-User input and output are accessed through the global `io` object.
+User input and output, through the built-in `io` object. `io.print` writes one value; the [print](/Floral/Builtins/Global.html) function takes any number.
 
 ## prompt
 

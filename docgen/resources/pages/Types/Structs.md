@@ -16,6 +16,8 @@ let p = Point { x: 10, y: 20 }
 let alice = Person { name: "Alice", age: 30 }
 ```
 
+A struct type can be used above its declaration, and two structs can refer to each other through a `T?` or a list. A struct that needs itself to be made (`type N = {N next}`) is an error, and so is naming a field twice.
+
 A field given by a variable of the same name can be written once: `LogEntry{text, time}` is `LogEntry{text: text, time: time}`.
 
 ## Field access
@@ -65,4 +67,12 @@ Individual fields cannot be marked shared, share the whole struct instead.
 
 ## Structs and threads
 
-Structs are copied when passed to a spawned function. Use `shared` only if the thread needs to mutate the same instance the caller holds.
+A struct is copied when passed to a spawned function. Use `shared` only if the thread needs to change the same value the caller holds.
+
+## Generic structs
+
+```
+type Pair<A, B> = {A first, B second}
+
+let p = Pair<Int, String>{first: 1, second: "one"}
+```

@@ -36,7 +36,7 @@ Class objects are always references, so a parameter that takes one must be marke
 
 Only `unsafe` data can be passed to an `unsafe` parameter. Such a parameter cannot be reassigned, change its items or fields instead, and a function that has one cannot be used as a value.
 
-A plain list or struct parameter gives a warning, because copying large data on every call is slow. If the function never changes it, mark it `const`. If it does, the caller will not see the change: use `shared` to change the caller's value, or take it as `const` and copy it with `copy()` when a copy is what you want:
+A plain list or struct parameter is an error when the function never changes it (copying it on every call would be wasted: mark it `const`), and when it does change it (the caller would not see the change): use `shared` to change the caller's value, or take it as `const` and copy it with `copy()` when a copy is what you want:
 
 ```
 def fill(shared List<Int> items):
@@ -141,7 +141,7 @@ def clamp(Int x, Int lo, Int hi) -> Int:
 
 ## Lambdas
 
-Anonymous functions are written with `lam` or `lambda`. A return type annotation is required when passing to methods like `map`. Parameters that take an object, list or struct are marked `const` or `shared` like function parameters (lists and structs also allow `unsafe`).
+Anonymous functions are written with `lam` or `lambda`. The return type can usually be left out. Parameters that take an object, list or struct are marked `const` or `shared` like function parameters (lists and structs also allow `unsafe`).
 
 ```
 let double = lambda(Int x) -> Int: x * 2
@@ -150,13 +150,26 @@ let nums = [1, 2, 3]
 let tripled = nums.map(lambda(Int x) -> Int: x * 3)
 ```
 
-A lambda body is a single expression. Lambdas capture the surrounding scope by reference.
+A lambda body is a single expression. A lambda keeps the values its local variables had when it was made. Lists, structs and objects are the same ones, not copies, and globals and `shared` values are read when it runs.
 
-## First-class functions
+```
+def demo:
+    let n = 1
+    let f = lam() -> Int: n
+    n = 2
+    print(f())   // 1
 
-Named functions and built-in converters can be passed directly without wrapping in a lambda:
+demo()
+```
+
+## Functions as values
+
+A named function, or a builtin such as `print`, `toString` or `toInteger`, can be passed where a function is expected:
 
 ```
 let strings = ["1", "2", "3"]
 let nums = strings.map(toInteger)
+nums.forEach(print)
 ```
+
+A function can also be kept in a variable or a struct field and called there. `spawn f` without a call is a function that starts `f` on a new thread, see [Threading](/Floral/Threading/Threading.html).

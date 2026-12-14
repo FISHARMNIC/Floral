@@ -164,22 +164,24 @@
     <div id="__link_train__"><a href="/Floral">Floral</a> > <a href="/Floral/Classes">Classes</a> > <a href="/Floral/Classes/Classes">Classes</a></div>
     <div class="sidenav">
         <a href="https://fisharmnic.github.io/Floral/" style="font-size: larger; background-color:#7a7a7a">Home</a>
-        </details><details><summary>Classes</summary>
+        </details><details><summary>Builtins</summary>
+<a href="/Floral/Builtins/File.html">• File</a>
+<a href="/Floral/Builtins/Global.html">• Global</a>
+<a href="/Floral/Builtins/IO.html">• IO</a>
+<a href="/Floral/Builtins/Math.html">• Math</a>
+<a href="/Floral/Builtins/Process.html">• Process</a>
+<a href="/Floral/Builtins/Web.html">• Web</a>
+</details><details><summary>Classes</summary>
 <a href="/Floral/Classes/Classes.html">• Classes</a>
 </details><details><summary>Control</summary>
 <a href="/Floral/Control/Control.html">• Control</a>
 </details><details><summary>Functions</summary>
 <a href="/Floral/Functions/Functions.html">• Functions</a>
-</details><details><summary>Methods</summary>
-<a href="/Floral/Methods/Files.html">• Files</a>
-<a href="/Floral/Methods/Integers.html">• Integers</a>
-<a href="/Floral/Methods/IO.html">• IO</a>
-<a href="/Floral/Methods/Lists.html">• Lists</a>
-<a href="/Floral/Methods/Process.html">• Process</a>
-<a href="/Floral/Methods/Signal.html">• Signal</a>
-<a href="/Floral/Methods/Strings.html">• Strings</a>
-<a href="/Floral/Methods/Timer.html">• Timer</a>
-<a href="/Floral/Methods/Web.html">• Web</a>
+</details><details><summary>Libraries</summary>
+<a href="/Floral/Libraries/Pool.html">• Pool</a>
+<a href="/Floral/Libraries/SDL.html">• SDL</a>
+<a href="/Floral/Libraries/Timer.html">• Timer</a>
+<a href="/Floral/Libraries/Widget.html">• Widget</a>
 </details><details><summary>Modules</summary>
 <a href="/Floral/Modules/modules.html">• modules</a>
 </details><details><summary>Syntax</summary>
@@ -187,6 +189,10 @@
 </details><details><summary>Threading</summary>
 <a href="/Floral/Threading/Threading.html">• Threading</a>
 </details><details><summary>Types</summary>
+<a href="/Floral/Types/Lists.html">• Lists</a>
+<a href="/Floral/Types/Numbers.html">• Numbers</a>
+<a href="/Floral/Types/Signal.html">• Signal</a>
+<a href="/Floral/Types/Strings.html">• Strings</a>
 <a href="/Floral/Types/Structs.html">• Structs</a>
 <a href="/Floral/Types/Types.html">• Types</a>
 </details><details><summary>Variables</summary>
@@ -338,15 +344,17 @@ show(Dog("rex"))</code></pre>
 <p><code>show</code> prints <code>rex says woof</code>: a method called on an <code>Animal</code> runs the version of the object's own class. A <code>Dog</code> can be passed or stored wherever an <code>Animal</code> is expected, also in a <code>List&lt;Animal&gt;</code> (a literal <code>[Dog(...), Cat(...)]</code> is one), but a <code>List&lt;Dog&gt;</code> cannot be passed as a <code>List&lt;Animal&gt;</code>. An <code>Animal</code> cannot go where a <code>Dog</code> is expected.</p>
 <p>Inside a child, <code>super.name(...)</code> calls the parent's version of a method, also one the child overrides: <code>return "${super.sound()}!"</code>.</p>
 <p>If the parent has a constructor, a child's constructor must call it with <code>super(...)</code>. A child without a constructor of its own is created with the parent's arguments. A child cannot reuse a parent's field or method name for a field. A <code>local class</code> can only extend, or be extended by, another <code>local class</code>.</p>
+<h2 id="order">Order</h2>
+<p>A class can be used above its declaration, also by the class it extends from being declared after it. The one thing that does not work yet is two classes calling each other's methods.</p>
 <h2 id="not-supported-yet">Not supported yet</h2>
-<p>Using a method as a value. Inheritance from or by generic classes or classes of other modules, and turning an <code>Animal</code> back into a <code>Dog</code>.</p></div>
+<p>Using a method as a value. Overloading methods (constructors can be overloaded). Inheritance from or by generic classes or classes of other modules, and turning an <code>Animal</code> back into a <code>Dog</code>.</p></div>
 
     <div id="__right__"></div>
 
     <script>
         // Lightweight Floral highlighter; keyword list mirrors vscode-floral-highlight/syntaxes/daisy.tmLanguage.json
         (() => {
-            const KW = "if|elif|else|while|repeat|break|continue|return|end|try|catch|spawn|await|import|export|as|lock|let|def|class|type|lambda|declare|exposes|local|extends|const|shared|unsafe|this|true|false|None"
+            const KW = "if|elif|else|while|repeat|break|continue|return|end|try|catch|spawn|await|import|export|from|as|is|of|lock|let|def|function|class|type|lambda|lam|declare|exposes|local|extends|const|shared|unsafe|this|true|false|None"
             const re = new RegExp([
                 "(\\/\\/.*)",                    // comment
                 "(\"(?:\\\\.|[^\"\\\\])*\")",     // string

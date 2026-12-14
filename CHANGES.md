@@ -23,6 +23,7 @@ This branch is a code audit of Floral (the language that compiles to C++20). It 
 - **Arithmetic on a `Bool` and `return` at the top level are errors** (`true + true`, `true + 1`, `-true`). Both could build before; a top level `return 1` set the exit code.
 - **A field named twice (in a type or a literal), a struct that needs itself to be made, and a second `type` alias of one name are errors.** All built before.
 - **A call of a function held in a struct field is checked like any function value** (`callValue`, `walker.ts`). It did not check the number or types of arguments, and could pass an object only its class may use to another thread (`tests/shouldfail/field_call_held.bud`).
+- **`bud --help` and `-h` print the usage** instead of crashing (`build.ts`).
 - **Messages quote the source**, not the generated C++, and say `Int` rather than `Integer`. Syntax errors are one line and say when a word is reserved.
 - **An error nothing catches** prints `error: ...` without the C++ library's `libc++abi: terminating` line.
 - `@@@FAILS@@@` now takes the text the failure must print, and a clang error fails the test. `node dist/snapshot.js <folder>` records what the compiler makes of every test, `node dist/fuzz.js <folder>` hunts for programs that crash it or reach clang.

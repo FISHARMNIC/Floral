@@ -1,6 +1,6 @@
-# File methods
+# file
 
-File operations are accessed through the global `file` object.
+Files and folders, through the built-in `file` object.
 
 ## resolve
 
@@ -15,8 +15,8 @@ let path = file.resolve("data.txt")
 Reads the entire contents of a file and returns it as a string. Returns an empty string on error.
 
 ```
-let contents = file.read("/etc/hostname")
-let contents = file.read(file.resolve("data.txt"))
+let host = file.read("/etc/hostname")
+let data = file.read(file.resolve("data.txt"))
 ```
 
 ## write
